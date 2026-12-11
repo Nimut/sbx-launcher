@@ -1,12 +1,13 @@
 /// <reference types="vite/client" />
 import {Fragment,useEffect,useMemo,useRef,useState,type DragEvent,type FormEvent} from 'react';
-import {Box,Layers,Star,Folder,FolderPlus,Search,RefreshCw,Terminal,Copy,ChevronDown,ChevronRight,ArrowUpRight,Check,PanelLeft,Pencil,Trash2} from 'lucide-react';
+import {Box,Layers,Star,Folder,FolderPlus,Search,RefreshCw,Terminal,Copy,ChevronDown,ChevronRight,ArrowUpRight,Check,PanelLeft,Pencil,Trash2,Sun,Moon} from 'lucide-react';
 import {version} from '../../backend/tauri.conf.json';
 import * as api from '../services/sbxApi';
 import {command,deleteGroup,emptySettings,filterRows,groupHierarchy,groupSections,moveSandbox,rowsFrom,type Filter,type GroupSection,type Row,type Sandbox,type Settings} from '../models/sandbox';
 
 import SandboxEditor from '../components/SandboxEditor';
 import useResizableColumns from '../components/useResizableColumns';
+import useTheme from '../components/useTheme';
 
 const sandboxDragType='application/x-sbx-sandbox';
 const errText=(e:unknown)=>e instanceof Error?e.message:String(e);
@@ -16,6 +17,7 @@ const statusFor=(status:string)=>{const s=status.toLowerCase();return s==='runni
 const buildNumber=import.meta.env.VITE_BUILD_NUMBER;
 
 export default function App(){
+  const {theme,toggleTheme,error:themeError}=useTheme();
   const [items,setItems]=useState<Sandbox[]>([]),[settings,setSettings]=useState<Settings>(emptySettings);
   const [filter,setFilter]=useState<Filter>({kind:'all'}),[search,setSearch]=useState(''),[selected,setSelected]=useState('');
   const [collapsed,setCollapsed]=useState<Record<string,boolean>>({}),[error,setError]=useState(''),[message,setMessage]=useState('');
@@ -181,7 +183,7 @@ export default function App(){
   }
   const status=(r:Row)=>{const [label,cls]=statusFor(r.status);return <span className={'status '+cls}><i/>{label}</span>;};
   return <div ref={columns.appRef} style={columns.style} data-resizing={columns.resizing||undefined} className={'app'+(!sidebar?' sidebar-hidden':'')+(columns.detailsBelow?' details-below':'')}>
-    <header className="topbar"><div className="brand"><div className="brand-icon"><Layers size={21}/></div><div><strong>SBX Launcher</strong></div></div><div className="top-actions"><button className="icon-btn" title="Seitenleiste umschalten" aria-label="Seitenleiste umschalten" onClick={()=>setSidebar(x=>!x)}><PanelLeft size={18}/></button><button onClick={()=>window.dispatchEvent(new Event('sbx-refresh'))}><RefreshCw size={15}/> Aktualisieren</button></div></header>
+    <header className="topbar"><div className="brand"><div className="brand-icon"><Layers size={21}/></div><div><strong>SBX Launcher</strong></div></div><div className="top-actions"><button className="icon-btn" title={theme==='dark'?'Helle Ansicht aktivieren':'Dunkle Ansicht aktivieren'} aria-label="Dunkle Ansicht" aria-pressed={theme==='dark'} onClick={toggleTheme}>{theme==='dark'?<Sun size={18}/>:<Moon size={18}/>}</button><button className="icon-btn" title="Seitenleiste umschalten" aria-label="Seitenleiste umschalten" onClick={()=>setSidebar(x=>!x)}><PanelLeft size={18}/></button><button onClick={()=>window.dispatchEvent(new Event('sbx-refresh'))}><RefreshCw size={15}/> Aktualisieren</button></div></header>
     <aside id="sidebar" className="sidebar">
       <button className={'nav '+(filter.kind==='all'?'active':'')} onClick={()=>nav({kind:'all'})}><Layers size={17}/> Alle Sandboxes <span>{rows.length}</span></button>
       <button className={'nav '+(filter.kind==='favorites'?'active':'')} onClick={()=>nav({kind:'favorites'})}><Star size={17}/> Favoriten <span>{rows.filter(x=>x.favorite).length}</span></button>
@@ -230,6 +232,7 @@ export default function App(){
       {error&&<div role="alert" className="alert">{error}</div>}
       {preferencesError&&<div role="alert" className="alert">Einstellungen: {preferencesError}</div>}
       {columns.error&&<div role="alert" className="alert">{columns.error}</div>}
+      {themeError&&<div role="alert" className="alert">{themeError}</div>}
       {!ready&&<div className="alert">Einstellungen nicht geladen.</div>}
       {loading&&<p className="empty">Sandboxes werden geladen …</p>}
       {!loading&&!sections.length&&<div className="empty"><Box size={30}/><h3>{search?'Keine Treffer':'Keine Sandboxes'}</h3></div>}

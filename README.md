@@ -16,6 +16,10 @@ ist, kann Windows SmartScreen beim Start eine Warnung anzeigen.
 Beim Schließen merkt sich der Launcher Fenstergröße, Position und Maximierungszustand und stellt sie beim nächsten
 Start wieder her. Wenn du das Fenster maximiert schließt, startet es wieder maximiert.
 
+Beim ersten Start übernimmt der Launcher die helle oder dunkle Darstellung des Betriebssystems. Über den
+Sonne/Mond-Schalter in der Kopfleiste wechselst du jederzeit zwischen beiden Ansichten. Der aktuelle Modus wird
+lokal gespeichert und beim nächsten Start wiederhergestellt, unabhängig von der dann geltenden OS-Einstellung.
+
 Ziehe die Trennlinien neben der Seitenleiste und der Detailansicht, um deren Breiten anzupassen. Die Oberfläche
 speichert die gewählten Breiten lokal und stellt sie beim nächsten Start wieder her. Bei weniger Platz werden sie
 an die Fenstergröße angepasst. Reicht der Platz für drei Spalten nicht aus, rutscht die Detailansicht unter die Liste:
