@@ -84,11 +84,22 @@ npm run tauri dev
 ```
 
 Mit `npm run tauri build -- --bundles nsis -- --locked` erstellst du die Windows-Anwendung und den Installer. Die EXE liegt
-anschließend unter `target/release/sbx-launcher.exe`, der Installer unter `target/release/bundle/nsis/`. GitHub Actions
-stellt beide Dateien im Artefakt `SBX-Launcher-Windows-x64` bereit.
+anschließend unter `target/release/sbx-launcher.exe`, der Installer unter `target/release/bundle/nsis/`.
 
 Die CI verwendet `npm ci` und Cargo mit `--locked`, damit die Builds die in den Lockdateien festgelegten
 Abhängigkeiten verwenden.
+
+## GitHub-Releases
+
+Bei Branch-Pushes und Pull Requests laufen die Frontend- und Rust-Tests samt Frontend-Buildprüfung.
+Um die beiden Windows-EXEs ohne Veröffentlichung zu erstellen, starte **Windows EXE and installer** unter
+**Actions → Run workflow** manuell. Die Dateien stehen anschließend im Artefakt `SBX-Launcher-Windows-x64` bereit.
+
+Ein Push des zur Projektversion passenden Tags im Format `vMAJOR.MINOR.PATCH` startet den Release-Lauf. GitHub Actions
+führt die Tests aus, erstellt die Windows-EXEs und veröffentlicht sie aus demselben Lauf.
+
+Unter **Releases** stehen Anwendung, NSIS-Installer, `SHA256.txt`, README und Lizenz einzeln bereit. Die Versionsnummer
+steht in der Tauri-Konfiguration, den npm- und Cargo-Manifesten und deren Lockfiles.
 
 ## Windows-x64-Build unter Linux
 
@@ -108,8 +119,8 @@ kannst du Cargo-Ausgaben für spätere Builds wiederverwenden. Die fertigen Date
 
 ### Buildnummern
 
-Das Skript zählt erfolgreich erstellte lokale Windows-Builds ab 1. In der Fußzeile steht dann zum Beispiel **v0.1.0 ·
-Build 1**. Der Zähler liegt lokal in `.sbx-build/number`.
+Das Skript zählt erfolgreich erstellte lokale Windows-Builds ab 1. Die Fußzeile zeigt die Versionsnummer und die
+Buildnummer an. Der Zähler liegt lokal in `.sbx-build/number`.
 
 Für einen Release-Build verwendest du `./scripts/build-windows.sh --release`. Bei Erfolg setzt das Skript den Zähler
 zurück. Die Release-Oberfläche zeigt nur die Versionsnummer, und der nächste Testbuild beginnt wieder bei 1.
