@@ -8,6 +8,7 @@ import {command,deleteGroup,emptySettings,filterRows,groupHierarchy,groupSection
 import SandboxEditor from '../components/SandboxEditor';
 import useResizableColumns from '../components/useResizableColumns';
 import useTheme from '../components/useTheme';
+import type {Theme,ViewSettings} from '../models/view';
 
 const sandboxDragType='application/x-sbx-sandbox';
 const errText=(e:unknown)=>e instanceof Error?e.message:String(e);
@@ -16,26 +17,27 @@ const statusFor=(status:string)=>{const s=status.toLowerCase();return s==='runni
 
 const buildNumber=import.meta.env.VITE_BUILD_NUMBER;
 
-export default function App(){
-  const {theme,toggleTheme,error:themeError}=useTheme();
-  const [items,setItems]=useState<Sandbox[]>([]),[settings,setSettings]=useState<Settings>(emptySettings);
+type AppProps = {settings:Settings|null;initialView:ViewSettings;initialTheme:Theme;preferencesError?:string};
+
+export default function App({settings:initialSettings,initialView,initialTheme,preferencesError}:AppProps){
+  const ready = initialSettings!==null;
+  const {theme,toggleTheme,error:themeError}=useTheme(initialTheme,ready);
+  const [items,setItems]=useState<Sandbox[]>([]),[settings,setSettings]=useState(initialSettings ?? emptySettings);
   const [filter,setFilter]=useState<Filter>({kind:'all'}),[search,setSearch]=useState(''),[selected,setSelected]=useState('');
   const [collapsed,setCollapsed]=useState<Record<string,boolean>>({}),[error,setError]=useState(''),[message,setMessage]=useState('');
-  const [preferencesError,setPreferencesError]=useState('');
   const [searchCollapsed,setSearchCollapsed]=useState<Record<string,boolean>>({});
   const addGroupButton=useRef<HTMLButtonElement>(null);
-  const [busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[ready,setReady]=useState(false);
+  const [busy,setBusy]=useState(false),[loading,setLoading]=useState(true);
   const [newGroup,setNewGroup]=useState(''),[parentGroup,setParentGroup]=useState<string|null>(null);
   const [editingGroups,setEditingGroups]=useState(false);
   const [groupToDelete,setGroupToDelete]=useState<string|null>(null);
   const [draggedSandbox,setDraggedSandbox]=useState<Row|null>(null);
   const [dropTarget,setDropTarget]=useState<string|null>(null);
   const [updatedAt,setUpdatedAt]=useState<number|null>(null),[sidebar,setSidebar]=useState(true);
-  const columns=useResizableColumns(sidebar);
+  const columns=useResizableColumns(sidebar,initialView.columns,ready);
   useEffect(()=>{
     let active=true; let inFlight=false;
     async function refresh(){if(inFlight)return;inFlight=true;try{const data=await api.inventory();if(active)setItems(data);if(active){setUpdatedAt(Date.now());setError('');}}catch(e){if(active)setError(errText(e));}finally{inFlight=false;if(active)setLoading(false);}}
-    api.loadPreferences().then(s=>{if(active){setSettings(s);setReady(true);}}).catch(e=>{if(active)setPreferencesError(errText(e));});
     void refresh();const timer=window.setInterval(refresh,30000);const listener=()=>void refresh();window.addEventListener('sbx-refresh',listener);
     return ()=>{active=false;window.clearInterval(timer);window.removeEventListener('sbx-refresh',listener);};
   },[]);

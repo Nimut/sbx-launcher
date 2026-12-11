@@ -1,5 +1,5 @@
-use serde::Serialize;
-use std::{fs, io::Write, path::{Path, PathBuf}};
+use serde::{Deserialize, Serialize};
+use std::{fs, io::Write, path::{Path, PathBuf}, sync::Mutex};
 use crate::models::{Result, Settings, valid_name};
 
 pub fn data_dir() -> Result<PathBuf> {
@@ -12,17 +12,86 @@ pub fn data_dir() -> Result<PathBuf> {
     Ok(dir)
 }
 
-pub fn load_settings(dir: &Path) -> Result<Settings> {
-    match fs::read(dir.join("groups.json")) {
-        Ok(data) => {
-            let mut s: Settings = serde_json::from_slice(&data).map_err(|e| format!("groups.json ist ungültig: {e}"))?;
-            s.groups.extend(s.entries.values().filter(|e| !e.group.is_empty()).map(|e| e.group.clone()));
-            validate_settings(&s)?;
-            Ok(s)
-        },
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Settings::default()),
-        Err(e) => Err(e.to_string()),
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Theme {
+    Light,
+    Dark,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ColumnSizes {
+    pub sidebar: u32,
+    pub details: u32,
+    pub details_height: u32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ViewSettings {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub theme: Option<Theme>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub columns: Option<ColumnSizes>,
+}
+
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Preferences {
+    #[serde(flatten)]
+    pub settings: Settings,
+    pub view: ViewSettings,
+}
+
+const SETTINGS_FILE: &str = "settings.json";
+static SETTINGS_LOCK: Mutex<()> = Mutex::new(());
+
+fn read_json<T: serde::de::DeserializeOwned>(dir: &Path, name: &str) -> Result<Option<T>> {
+    match fs::read(dir.join(name)) {
+        Ok(data) => serde_json::from_slice(&data)
+            .map(Some)
+            .map_err(|error| format!("{name} ist ungültig: {error}")),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(format!("{name}: {error}")),
     }
+}
+
+fn read_preferences(dir: &Path, legacy_view: ViewSettings) -> Result<(Preferences, bool)> {
+    let (mut preferences, migrated) = match read_json::<Preferences>(dir, SETTINGS_FILE)? {
+        Some(preferences) => (preferences, false),
+        None => {
+            let legacy = read_json::<Settings>(dir, "groups.json")?;
+            let migrated = legacy.is_some() || legacy_view != ViewSettings::default();
+            (Preferences { settings: legacy.unwrap_or_default(), view: legacy_view }, migrated)
+        }
+    };
+    let settings = &mut preferences.settings;
+    settings.groups.extend(settings.entries.values()
+        .filter(|entry| !entry.group.is_empty()).map(|entry| entry.group.clone()));
+    validate_settings(settings)?;
+    validate_view(&preferences.view)?;
+    Ok((preferences, migrated))
+}
+
+pub fn load_preferences(dir: &Path, legacy_view: ViewSettings) -> Result<Preferences> {
+    let _guard = SETTINGS_LOCK.lock().map_err(|error| error.to_string())?;
+    let (preferences, migrated) = read_preferences(dir, legacy_view)?;
+    if migrated {
+        save_json(&dir.join(SETTINGS_FILE), &preferences)?;
+    }
+    Ok(preferences)
+}
+
+fn validate_view(view: &ViewSettings) -> Result<()> {
+    if let Some(sizes) = view.columns {
+        for (value, minimum) in [(sizes.sidebar, 180), (sizes.details, 240), (sizes.details_height, 160)] {
+            if !(minimum..=10_000).contains(&value) {
+                return Err("Ungültige Spaltengrößen".into());
+            }
+        }
+    }
+    Ok(())
 }
 
 fn save_json(path: &Path, value: &impl Serialize) -> Result<()> {
@@ -60,7 +129,20 @@ pub fn validate_settings(settings: &Settings) -> Result<()> {
     Ok(())
 }
 
-pub fn save_settings(dir: &Path, settings: &Settings) -> Result<()> {
-    save_json(&dir.join("groups.json"), settings)
+pub fn save_settings(dir: &Path, settings: Settings) -> Result<()> {
+    validate_settings(&settings)?;
+    let _guard = SETTINGS_LOCK.lock().map_err(|error| error.to_string())?;
+    let (mut preferences, _) = read_preferences(dir, ViewSettings::default())?;
+    preferences.settings = settings;
+    save_json(&dir.join(SETTINGS_FILE), &preferences)
+}
+
+pub fn save_view(dir: &Path, view: ViewSettings) -> Result<()> {
+    validate_view(&view)?;
+    let _guard = SETTINGS_LOCK.lock().map_err(|error| error.to_string())?;
+    let (mut preferences, _) = read_preferences(dir, ViewSettings::default())?;
+    preferences.view.theme = view.theme.or(preferences.view.theme);
+    preferences.view.columns = view.columns.or(preferences.view.columns);
+    save_json(&dir.join(SETTINGS_FILE), &preferences)
 }
 

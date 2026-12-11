@@ -1,15 +1,20 @@
-use crate::{models::{Sandbox, Settings}, preferences, sbx, terminal::Action};
+use crate::{models::{Sandbox, Settings}, preferences::{self, Preferences, ViewSettings}, sbx, terminal::Action};
 
 #[tauri::command]
 pub async fn inventory() -> Result<Vec<Sandbox>, String> {
     tauri::async_runtime::spawn_blocking(sbx::list_sandboxes).await.map_err(|e| e.to_string())?
 }
 #[tauri::command]
-pub fn load_preferences() -> Result<Settings, String> { preferences::load_settings(&preferences::data_dir()?) }
+pub fn load_preferences(legacy_view: Option<ViewSettings>) -> Result<Preferences, String> {
+    preferences::load_preferences(&preferences::data_dir()?, legacy_view.unwrap_or_default())
+}
 #[tauri::command]
 pub fn save_preferences(settings: Settings) -> Result<(), String> {
-    preferences::validate_settings(&settings)?;
-    preferences::save_settings(&preferences::data_dir()?, &settings)
+    preferences::save_settings(&preferences::data_dir()?, settings)
+}
+#[tauri::command]
+pub fn save_view_preferences(view: ViewSettings) -> Result<(), String> {
+    preferences::save_view(&preferences::data_dir()?, view)
 }
 #[tauri::command]
 pub async fn launch_sandbox(name: String, kind: String) -> Result<(), String> {

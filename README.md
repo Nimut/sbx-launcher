@@ -60,9 +60,9 @@ Gruppe. Löschst du eine Hauptgruppe, findest du ihre Sandboxes unter **Ohne Gru
 
 ## Lokale Daten
 
-Der Launcher speichert Gruppenzuordnungen, Anzeigenamen, Favoriten und Notizen in
-`%LOCALAPPDATA%\SBX-Launcher\groups.json`. Sichere die Datei vor einem Update und verwende jeweils eine
-Launcher-Instanz, wenn du Einstellungen bearbeitest.
+Die Datei `%LOCALAPPDATA%\SBX-Launcher\settings.json` speichert Gruppenzuordnungen, Anzeigenamen, Favoriten
+und Notizen. Der Abschnitt `view` enthält das Farbschema und die Spaltengrößen. Beim ersten Start werden vorhandene
+Daten aus `groups.json` und dem WebView-Speicher übernommen. Die alte `groups.json` bleibt als Sicherung erhalten.
 
 Der Fensterzustand wird separat in `%APPDATA%\local.sbx.launcher\.window-state.json` gespeichert.
 

@@ -19,7 +19,7 @@ fn main() {
                 )
                 .build(),
         )
-        .invoke_handler(tauri::generate_handler![commands::inventory, commands::load_preferences, commands::save_preferences, commands::launch_sandbox])
+        .invoke_handler(tauri::generate_handler![commands::inventory, commands::load_preferences, commands::save_preferences, commands::save_view_preferences, commands::launch_sandbox])
         .run(tauri::generate_context!())
         .expect("SBX Launcher konnte nicht gestartet werden");
 }
