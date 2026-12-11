@@ -1,6 +1,6 @@
 /// <reference types="vite/client" />
 import {Fragment,useEffect,useMemo,useRef,useState,type DragEvent,type FormEvent} from 'react';
-import {Box,Layers,Star,Folder,FolderPlus,Search,RefreshCw,Terminal,Copy,ChevronDown,ChevronRight,ArrowUpRight,Check,PanelLeft,Trash2} from 'lucide-react';
+import {Box,Layers,Star,Folder,FolderPlus,Search,RefreshCw,Terminal,Copy,ChevronDown,ChevronRight,ArrowUpRight,Check,PanelLeft,Pencil,Trash2} from 'lucide-react';
 import {version} from '../../backend/tauri.conf.json';
 import * as api from '../services/sbxApi';
 import {command,deleteGroup,emptySettings,filterRows,groupHierarchy,groupSections,moveSandbox,rowsFrom,type Filter,type GroupSection,type Row,type Sandbox,type Settings} from '../models/sandbox';
@@ -23,6 +23,7 @@ export default function App(){
   const addGroupButton=useRef<HTMLButtonElement>(null);
   const [busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[ready,setReady]=useState(false);
   const [newGroup,setNewGroup]=useState(''),[parentGroup,setParentGroup]=useState<string|null>(null);
+  const [editingGroups,setEditingGroups]=useState(false);
   const [groupToDelete,setGroupToDelete]=useState<string|null>(null);
   const [draggedSandbox,setDraggedSandbox]=useState<Row|null>(null);
   const [dropTarget,setDropTarget]=useState<string|null>(null);
@@ -184,8 +185,14 @@ export default function App(){
       <button className={'nav '+(filter.kind==='favorites'?'active':'')} onClick={()=>nav({kind:'favorites'})}><Star size={17}/> Favoriten <span>{rows.filter(x=>x.favorite).length}</span></button>
       <button className={'nav '+(filter.kind==='ungrouped'?'active':'')} onClick={()=>nav({kind:'ungrouped'})} {...sandboxDropProps('')}><Box size={17}/> Ohne Gruppe <span>{groupCount('')}</span></button>
       <div className="side-section groups-heading">GRUPPEN
-        <button ref={addGroupButton} className="icon-btn" title="Neue Gruppe" aria-label="Neue Gruppe" aria-expanded={parentGroup!==null}
-          disabled={!ready||busy} onClick={toggleGroupForm}><FolderPlus size={17}/></button>
+        <div className="group-actions">
+          <button className="icon-btn" title={editingGroups?'Bearbeitung beenden':'Gruppen bearbeiten'}
+            aria-label="Gruppen bearbeiten" aria-pressed={editingGroups}
+            disabled={!ready||busy||(!editingGroups&&!groups.size)}
+            onClick={()=>{setEditingGroups(!editingGroups);setGroupToDelete(null);}}><Pencil size={16}/></button>
+          <button ref={addGroupButton} className="icon-btn" title="Neue Gruppe" aria-label="Neue Gruppe" aria-expanded={parentGroup!==null}
+            disabled={!ready||busy} onClick={toggleGroupForm}><FolderPlus size={17}/></button>
+        </div>
       </div>
       {parentGroup===''&&renderGroupForm(0)}
       {[...groups.values()].map(g=><Fragment key={g.name}>
@@ -195,11 +202,11 @@ export default function App(){
             onClick={()=>nav({kind:'group',group:g.name})} {...sandboxDropProps(g.name)}>
             <Folder size={17}/><span className="group-label">{g.name}</span><span>{groupCount(g.name)}</span>
           </button>
-          <button className="icon-btn group-delete" title="Gruppe löschen" aria-label={`Gruppe ${g.path} löschen`}
-            disabled={!ready||busy} onClick={()=>{cancelGroupForm();setGroupToDelete(g.name);}}><Trash2 size={15}/></button>
+          {editingGroups&&<button className="icon-btn group-delete" title="Gruppe löschen" aria-label={`Gruppe ${g.path} löschen`}
+            disabled={!ready||busy} onClick={()=>{cancelGroupForm();setGroupToDelete(g.name);}}><Trash2 size={15}/></button>}
         </div>
         {parentGroup===g.name&&renderGroupForm(g.ancestors.length+1)}
-        {groupToDelete===g.name&&<div className="group-delete-confirm">
+        {editingGroups&&groupToDelete===g.name&&<div className="group-delete-confirm">
           <span>{g.name} mit allen Untergruppen löschen?</span>
           <div><button disabled={busy} onClick={()=>removeGroup(g.name)}>Löschen</button><button onClick={()=>setGroupToDelete(null)}>Abbrechen</button></div>
         </div>}

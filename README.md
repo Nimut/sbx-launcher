@@ -40,8 +40,9 @@ bearbeitest du in der Detailansicht unter **Organisation**. Mit **Speichern** ü
 Wenn du eine Gruppe auswählst, siehst du auch die Sandboxes ihrer Untergruppen. In der Übersicht kannst du eine Gruppe
 samt ihren Untergruppen einklappen.
 
-Beim Löschen einer Gruppe werden alle darunterliegenden Gruppen mitgelöscht. Die zugehörigen Sandboxes wechseln in
-die übergeordnete Gruppe. Löschst du eine Hauptgruppe, findest du ihre Sandboxes anschließend unter **Ohne Gruppe**.
+Klicke neben dem Plus auf **Gruppen bearbeiten**, um die Papierkörbe einzublenden. Beim Löschen einer Gruppe werden
+alle darunterliegenden Gruppen mitgelöscht. Die zugehörigen Sandboxes wechseln in die übergeordnete Gruppe. Löschst
+du eine Hauptgruppe, findest du ihre Sandboxes anschließend unter **Ohne Gruppe**.
 
 ## Lokale Daten
 

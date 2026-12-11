@@ -9,6 +9,8 @@
 .nav[data-drop-active] { background: #314e85; border-color: var(--accent); }
 
 .sidebar-group { display: flex; align-items: center; gap: 2px; }
+.group-actions { display: flex; align-items: center; gap: 4px; }
+.group-actions .icon-btn[aria-pressed="true"] { background: #243651; color: var(--accent); }
 .sidebar-group .nav { flex: 1; min-width: 0; }
 .group-delete { flex: 0 0 26px; color: var(--muted); }
 .group-delete-confirm { padding: 6px; overflow-wrap: anywhere; }
