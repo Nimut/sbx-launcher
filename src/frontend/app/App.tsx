@@ -6,6 +6,7 @@ import * as api from '../services/sbxApi';
 import {command,deleteGroup,emptySettings,filterRows,groupHierarchy,groupSections,moveSandbox,rowsFrom,type Filter,type GroupSection,type Row,type Sandbox,type Settings} from '../models/sandbox';
 
 import SandboxEditor from '../components/SandboxEditor';
+import useResizableColumns from '../components/useResizableColumns';
 
 const sandboxDragType='application/x-sbx-sandbox';
 const errText=(e:unknown)=>e instanceof Error?e.message:String(e);
@@ -28,6 +29,7 @@ export default function App(){
   const [draggedSandbox,setDraggedSandbox]=useState<Row|null>(null);
   const [dropTarget,setDropTarget]=useState<string|null>(null);
   const [updatedAt,setUpdatedAt]=useState<number|null>(null),[sidebar,setSidebar]=useState(true);
+  const columns=useResizableColumns(sidebar);
   useEffect(()=>{
     let active=true; let inFlight=false;
     async function refresh(){if(inFlight)return;inFlight=true;try{const data=await api.inventory();if(active)setItems(data);if(active){setUpdatedAt(Date.now());setError('');}}catch(e){if(active)setError(errText(e));}finally{inFlight=false;if(active)setLoading(false);}}
@@ -178,9 +180,9 @@ export default function App(){
     </section>;
   }
   const status=(r:Row)=>{const [label,cls]=statusFor(r.status);return <span className={'status '+cls}><i/>{label}</span>;};
-  return <div className={'app '+(!sidebar?'sidebar-hidden':'')}>
+  return <div ref={columns.appRef} style={columns.style} data-resizing={columns.resizing||undefined} className={'app'+(!sidebar?' sidebar-hidden':'')+(columns.detailsBelow?' details-below':'')}>
     <header className="topbar"><div className="brand"><div className="brand-icon"><Layers size={21}/></div><div><strong>SBX Launcher</strong></div></div><div className="top-actions"><button className="icon-btn" title="Seitenleiste umschalten" aria-label="Seitenleiste umschalten" onClick={()=>setSidebar(x=>!x)}><PanelLeft size={18}/></button><button onClick={()=>window.dispatchEvent(new Event('sbx-refresh'))}><RefreshCw size={15}/> Aktualisieren</button></div></header>
-    <aside className="sidebar">
+    <aside id="sidebar" className="sidebar">
       <button className={'nav '+(filter.kind==='all'?'active':'')} onClick={()=>nav({kind:'all'})}><Layers size={17}/> Alle Sandboxes <span>{rows.length}</span></button>
       <button className={'nav '+(filter.kind==='favorites'?'active':'')} onClick={()=>nav({kind:'favorites'})}><Star size={17}/> Favoriten <span>{rows.filter(x=>x.favorite).length}</span></button>
       <button className={'nav '+(filter.kind==='ungrouped'?'active':'')} onClick={()=>nav({kind:'ungrouped'})} {...sandboxDropProps('')}><Box size={17}/> Ohne Gruppe <span>{groupCount('')}</span></button>
@@ -222,16 +224,19 @@ export default function App(){
       {!settings.groups.length&&parentGroup===null&&<p className="side-empty">Noch keine Gruppen.</p>}
       <div className="sidebar-foot"><span className="live-dot"/> {running} laufend <span>·</span> {rows.length} gesamt</div>
     </aside>
-    <main className="main"><div className="heading"><div><h1>{filterTitle}</h1><p>{visible.length} / {rows.length}</p></div></div>
+    {sidebar&&<div className="column-resizer sidebar-resizer" {...columns.handleProps('sidebar')}/>}
+    <main ref={columns.mainRef} className="main"><div className="heading"><div><h1>{filterTitle}</h1><p>{visible.length} / {rows.length}</p></div></div>
       <div className="search"><Search size={18}/><input aria-label="Sandboxes suchen" placeholder="Suchen …" value={search} onChange={e=>updateSearch(e.target.value)}/>{search&&<button onClick={()=>updateSearch('')} className="icon-btn" title="Suche löschen">×</button>}</div>
       {error&&<div role="alert" className="alert">{error}</div>}
       {preferencesError&&<div role="alert" className="alert">Einstellungen: {preferencesError}</div>}
+      {columns.error&&<div role="alert" className="alert">{columns.error}</div>}
       {!ready&&<div className="alert">Einstellungen nicht geladen.</div>}
       {loading&&<p className="empty">Sandboxes werden geladen …</p>}
       {!loading&&!sections.length&&<div className="empty"><Box size={30}/><h3>{search?'Keine Treffer':'Keine Sandboxes'}</h3></div>}
       <div className="list">{sections.map(section=>renderSection(section,0))}</div>
     </main>
-    <aside className="details">{row?<><div className="detail-top"><div className="detail-icon"><Box size={28}/></div><h2>{titleFor(row)}</h2>{row.label&&row.label!==row.name&&<p>{row.name}</p>}{status(row)}</div><div className="detail-body"><div className="meta"><span>Agent</span><strong>{row.agent||'Unbekannt'}</strong></div><div className="meta"><span>Gruppe</span><strong>{groupLabel(row.group)||'Ohne Gruppe'}</strong></div>
+    <div className="column-resizer details-resizer" {...columns.handleProps('details')}/>
+    <aside id="details" className="details">{row?<><div className="detail-top"><div className="detail-icon"><Box size={28}/></div><h2>{titleFor(row)}</h2>{row.label&&row.label!==row.name&&<p>{row.name}</p>}{status(row)}</div><div className="detail-body"><div className="meta"><span>Agent</span><strong>{row.agent||'Unbekannt'}</strong></div><div className="meta"><span>Gruppe</span><strong>{groupLabel(row.group)||'Ohne Gruppe'}</strong></div>
       {<div className="launch-buttons"><button disabled={busy} className="primary" onClick={()=>start(row,'start')}><Terminal size={17}/> Öffnen <ArrowUpRight size={15}/></button><button disabled={busy} onClick={()=>start(row,'shell')}>Linux-Shell</button></div>}
       <label className="command-label">Startbefehl</label><div className="command"><input readOnly aria-label="Startbefehl" value={command(row.name)} onFocus={e=>e.target.select()}/><button title="Startbefehl kopieren" aria-label="Startbefehl kopieren" disabled={busy} onClick={()=>copy(row,'start')}><Copy size={16}/></button></div>
       <label className="command-label">Shell-Befehl</label><div className="command"><input readOnly aria-label="Shell-Befehl" value={command(row.name,'shell')} onFocus={e=>e.target.select()}/><button title="Shell-Befehl kopieren" aria-label="Shell-Befehl kopieren" disabled={busy} onClick={()=>copy(row,'shell')}><Copy size={16}/></button></div>

@@ -16,6 +16,15 @@ ist, kann Windows SmartScreen beim Start eine Warnung anzeigen.
 Beim Schließen merkt sich der Launcher Fenstergröße, Position und Maximierungszustand und stellt sie beim nächsten
 Start wieder her. Wenn du das Fenster maximiert schließt, startet es wieder maximiert.
 
+Ziehe die Trennlinien neben der Seitenleiste und der Detailansicht, um deren Breiten anzupassen. Die Oberfläche
+speichert die gewählten Breiten lokal und stellt sie beim nächsten Start wieder her. Bei weniger Platz werden sie
+an die Fenstergröße angepasst. Reicht der Platz für drei Spalten nicht aus, rutscht die Detailansicht unter die Liste:
+Links bleibt die Seitenleiste, rechts stehen Liste und Details untereinander. Die horizontale Trennlinie passt dann
+die Höhe der Detailansicht an; auch diese wird gespeichert. Bei mehr Platz kehren die drei Spalten mit den gewählten
+Breiten zurück. Der Listenbereich bleibt mindestens so breit, dass seine sichtbaren Inhalte vollständig ohne
+Zeilenumbruch erscheinen. Falls nötig, kannst du horizontal scrollen. Die fokussierten Trennlinien lassen sich auch
+mit den Pfeiltasten verschieben; ein Doppelklick setzt die jeweilige Größe auf ihren Standardwert zurück.
+
 ## Sandboxes öffnen und finden
 
 Ein Doppelklick auf eine Sandbox oder ein Klick auf **Öffnen** startet `sbx run --name NAME`. Über **Linux-Shell**
