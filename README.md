@@ -92,11 +92,11 @@ Abhängigkeiten verwenden.
 ## GitHub-Releases
 
 Bei Branch-Pushes und Pull Requests laufen die Frontend- und Rust-Tests samt Frontend-Buildprüfung.
-Um die beiden Windows-EXEs ohne Veröffentlichung zu erstellen, starte **Windows EXE and installer** unter
-**Actions → Run workflow** manuell. Die Dateien stehen anschließend im Artefakt `SBX-Launcher-Windows-x64` bereit.
+Um die beiden Windows-EXEs ohne Veröffentlichung zu erstellen, starte **Manual Windows build** unter
+**Actions → Run workflow** manuell. Die Dateien stehen anschließend im Artefakt `SBX-Launcher-Windows-x64-manual` bereit.
 
-Ein Push des zur Projektversion passenden Tags im Format `vMAJOR.MINOR.PATCH` startet den Release-Lauf. GitHub Actions
-führt die Tests aus, erstellt die Windows-EXEs und veröffentlicht sie aus demselben Lauf.
+Ein Push des zur Projektversion passenden Tags im Format `vMAJOR.MINOR.PATCH` startet **Windows release**. Der
+Workflow führt die Tests aus, erstellt die Windows-EXEs und veröffentlicht sie im selben Lauf.
 
 Unter **Releases** stehen Anwendung, NSIS-Installer, `SHA256.txt`, README und Lizenz einzeln bereit. Die Versionsnummer
 steht in der Tauri-Konfiguration, den npm- und Cargo-Manifesten und deren Lockfiles.
@@ -119,10 +119,13 @@ kannst du Cargo-Ausgaben für spätere Builds wiederverwenden. Die fertigen Date
 
 ### Buildnummern
 
+Beim manuellen GitHub-Build zeigt die Fußzeile den Git-Kurz-Hash als Buildnummer an. Beim getaggten Release zeigt sie
+nur die Versionsnummer.
+
 Das Skript zählt erfolgreich erstellte lokale Windows-Builds ab 1. Die Fußzeile zeigt die Versionsnummer und die
 Buildnummer an. Der Zähler liegt lokal in `.sbx-build/number`.
 
-Für einen Release-Build verwendest du `./scripts/build-windows.sh --release`. Bei Erfolg setzt das Skript den Zähler
+Für einen lokalen Release-Build verwendest du `./scripts/build-windows.sh --release`. Bei Erfolg setzt das Skript den Zähler
 zurück. Die Release-Oberfläche zeigt nur die Versionsnummer, und der nächste Testbuild beginnt wieder bei 1.
 
 ## Projektstruktur
@@ -133,7 +136,9 @@ zurück. Die Release-Oberfläche zeigt nur die Versionsnummer, und der nächste 
 | `src/backend/` | Rust-Backend, Tauri-Konfiguration und App-Icons |
 | `src/tooling/` | Startskript für die Tauri-CLI |
 | `scripts/build-windows.sh` | Windows-x64-Build unter Linux |
-| `.github/workflows/build.yml` | Tests und Windows-Build in GitHub Actions |
+| `.github/workflows/build.yml` | CI-Tests und gemeinsame Windows-Build-Schritte |
+| `.github/workflows/build-manual.yml` | Manueller Windows-Build mit Commit-Hash |
+| `.github/workflows/release.yml` | Windows-Build und Veröffentlichung bei einem passenden Tag |
 
 Starte Tauri aus dem Projektverzeichnis mit `npm run tauri …`, damit das Startskript die Pfade zum Frontend und
 Backend setzt. `dist/`, `target/` und `bin/` enthalten erzeugte Dateien. `Cargo.lock` und `package-lock.json` gehören
