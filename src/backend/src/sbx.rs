@@ -30,12 +30,35 @@ pub fn parse_quiet(text: &str) -> Result<Vec<Sandbox>> {
     Ok(names.into_iter().map(|name| Sandbox { name, ..Default::default() }).collect())
 }
 
-fn sbx_executable() -> &'static str { if cfg!(windows) { "sbx.exe" } else { "sbx" } }
+#[cfg(windows)]
+fn sbx_executable() -> Result<&'static str> { Ok("sbx.exe") }
+
+#[cfg(not(windows))]
+pub fn sbx_executable() -> Result<std::path::PathBuf> {
+    use std::{env, os::unix::fs::PermissionsExt};
+
+    let path = env::var_os("PATH").unwrap_or_default();
+    let mut directories: Vec<_> = env::split_paths(&path).filter(|dir| !dir.as_os_str().is_empty()).collect();
+    #[cfg(target_os = "macos")]
+    {
+        // Apps started from Finder do not inherit the login shell's PATH.
+        directories.extend(["/opt/homebrew/bin", "/usr/local/bin"].map(std::path::PathBuf::from));
+    }
+    #[cfg(target_os = "linux")]
+    if let Some(home) = env::var_os("HOME") {
+        directories.push(std::path::PathBuf::from(home).join(".local/bin"));
+    }
+
+    directories.into_iter()
+        .filter_map(|dir| std::path::absolute(dir.join("sbx")).ok())
+        .find(|path| path.metadata().is_ok_and(|info| info.is_file() && info.permissions().mode() & 0o111 != 0))
+        .ok_or_else(|| "sbx wurde nicht gefunden (Installation/PATH prüfen).".into())
+}
 
 // A bounded background process. Drain stdout/stderr concurrently to avoid pipe deadlocks.
 fn query(args: &[&str]) -> Result<String> {
     use std::io::Read;
-    let mut cmd = Command::new(sbx_executable());
+    let mut cmd = Command::new(sbx_executable()?);
     cmd.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).current_dir(data_dir()?);
     #[cfg(windows)] { use std::os::windows::process::CommandExt; cmd.creation_flags(0x08000000); }
     let mut child = cmd.spawn().map_err(|e| format!("sbx konnte nicht gestartet werden (Installation/PATH prüfen): {e}"))?;

@@ -1,16 +1,38 @@
-name: Windows release
+name: Desktop release
 on:
   push:
     tags: ['v*']
 permissions:
   contents: read
 jobs:
-  build:
-    uses: ./.github/workflows/build.yml
+  validate:
+    runs-on: ubuntu-latest
+    outputs:
+      commit: ${{ steps.tag.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate release tag
+        id: tag
+        run: |
+          expected=$(jq -er '"v" + .version' src/backend/tauri.conf.json)
+          if [[ "$GITHUB_REF_NAME" != "$expected" ]]; then
+            printf 'Der Tag %s stimmt nicht mit der Projektversion %s überein.\n' "$GITHUB_REF_NAME" "$expected" >&2
+            exit 1
+          fi
+          commit=$(git rev-parse HEAD)
+          printf 'commit=%s\n' "$commit" >> "$GITHUB_OUTPUT"
+  windows:
+    needs: validate
+    uses: ./.github/workflows/build-windows.yml
+    with:
+      mode: release
+  native:
+    needs: validate
+    uses: ./.github/workflows/build-native.yml
     with:
       mode: release
   release:
-    needs: build
+    needs: [validate, windows, native]
     runs-on: ubuntu-latest
     concurrency:
       group: release-${{ github.ref_name }}
@@ -20,12 +42,15 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: SBX-Launcher-Windows-x64-release
-          path: windows
+          pattern: SBX-Launcher-*-release
+          merge-multiple: true
+          path: release-artifacts
       - name: Publish release
+        working-directory: release-artifacts
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.ref_name }}
+          RELEASE_COMMIT: ${{ needs.validate.outputs.commit }}
         run: |
           if [[ $(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft) == false ]]; then
             printf 'Release %s ist bereits veröffentlicht.\n' "$RELEASE_TAG"
@@ -33,10 +58,19 @@ jobs:
           fi
 
           existing_commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$RELEASE_TAG" --jq .sha)
-          if [[ "$existing_commit" != "$GITHUB_SHA" ]]; then
+          if [[ "$existing_commit" != "$RELEASE_COMMIT" ]]; then
             printf 'Tag %s zeigt auf einen anderen Commit.\n' "$RELEASE_TAG" >&2
             exit 1
           fi
 
+          packages=(*.exe *.deb *.AppImage *.dmg *.app.tar.gz)
+          for package in "${packages[@]}"; do
+            name=${package// /-}
+            if [[ "$name" != "$package" ]]; then
+              mv -- "$package" "$name"
+            fi
+          done
+          packages=(*.exe *.deb *.AppImage *.dmg *.app.tar.gz)
+          sha256sum -- "${packages[@]}" > SHA256.txt
           gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
-            --verify-tag --generate-notes windows/*.exe windows/SHA256.txt windows/README.md windows/LICENSE
+            --verify-tag --generate-notes "${packages[@]}" SHA256.txt README.md LICENSE

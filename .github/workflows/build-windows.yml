@@ -21,15 +21,6 @@ jobs:
           node-version: '22'
           cache: npm
           cache-dependency-path: package-lock.json
-      - name: Validate release tag
-        if: inputs.mode == 'release'
-        shell: pwsh
-        run: |
-          $config = Get-Content src/backend/tauri.conf.json -Raw | ConvertFrom-Json
-          $tag = "v$($config.version)"
-          if ($env:GITHUB_REF_NAME -cne $tag) {
-            throw "Der Tag $env:GITHUB_REF_NAME stimmt nicht mit der Projektversion $tag überein."
-          }
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
       - name: Install Rust

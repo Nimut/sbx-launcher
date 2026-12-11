@@ -29,26 +29,8 @@ for tool in node npm cargo rustup cargo-xwin clang-cl lld-link llvm-rc llvm-lib 
     fi
 done
 
-state_dir="$project_dir/.sbx-build"
-mkdir -p "$state_dir"
-exec 9>"$state_dir/lock"
-flock 9
-
-counter_file="$state_dir/number"
-next_number=0
-export VITE_BUILD_NUMBER=''
-if ! $release_build; then
-    previous_number=0
-    if [[ -f $counter_file ]]; then
-        previous_number=$(<"$counter_file")
-    fi
-    if [[ ! $previous_number =~ ^(0|[1-9][0-9]{0,14})$ ]]; then
-        printf 'Ungültige Buildnummer in %s\n' "$counter_file" >&2
-        exit 1
-    fi
-    next_number=$((previous_number+1))
-    export VITE_BUILD_NUMBER="$next_number"
-fi
+source "$project_dir/scripts/build-number.sh"
+start_build_number
 
 # npm needs symlinks, which some Windows mounts cannot create.
 build_dir=$(mktemp -d)
@@ -74,9 +56,7 @@ test -s "$release_dir/sbx-launcher.exe"
 test -s "$installer"
 
 # Persist the number after compilation, even if a running launcher blocks copying.
-counter_update=$(mktemp "$state_dir/number.XXXXXX")
-printf '%s\n' "$next_number" > "$counter_update"
-mv -fT -- "$counter_update" "$counter_file"
+save_build_number
 
 # Keep both compiled artifacts available for retry if the mounted destination is locked.
 artifacts="$build_dir/artifacts"

@@ -1,7 +1,7 @@
 use crate::models::{Result, valid_name};
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 use crate::preferences::data_dir;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 use std::process::Command;
 
 #[derive(Clone, Copy)]
@@ -28,7 +28,57 @@ impl Action {
             fallback.args(&args).current_dir(dir).creation_flags(0x00000010);
             fallback.spawn().map(|_| ()).map_err(|e| format!("Terminalstart fehlgeschlagen: {e}"))
         }
-        #[cfg(not(windows))] { let _ = args; Err("Terminalstart ist in diesem Build nur unter Windows implementiert.".into()) }
+        #[cfg(target_os = "linux")]
+        {
+            let sbx = crate::sbx::sbx_executable()?;
+            let dir = data_dir()?;
+            let terminals = [
+                ("gnome-terminal", "--"),
+                ("kgx", "--"),
+                ("konsole", "-e"),
+                ("xfce4-terminal", "-x"),
+                ("xterm", "-e"),
+            ];
+            for (terminal, flag) in terminals {
+                match Command::new(terminal).arg(flag).arg(&sbx).args(&args).current_dir(&dir).spawn() {
+                    Ok(_) => return Ok(()),
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+                    Err(error) => return Err(format!("Terminalstart mit {terminal} fehlgeschlagen: {error}")),
+                }
+            }
+            Err("Kein unterstütztes Terminal gefunden (GNOME Terminal, GNOME Console, Konsole, Xfce Terminal oder xterm).".into())
+        }
+        #[cfg(target_os = "macos")]
+        {
+            const OPEN_TERMINAL: &str = r#"
+on run argv
+    set commandLine to "cd " & quoted form of (item 1 of argv) & " &&"
+    repeat with commandPart in (rest of argv)
+        set commandLine to commandLine & " " & quoted form of (contents of commandPart)
+    end repeat
+    tell application id "com.apple.Terminal"
+        activate
+        do script commandLine
+    end tell
+end run
+"#;
+            let output = Command::new("/usr/bin/osascript")
+                .args(["-e", OPEN_TERMINAL, "--"])
+                .arg(data_dir()?)
+                .arg(crate::sbx::sbx_executable()?)
+                .args(args)
+                .output()
+                .map_err(|error| format!("Terminalstart fehlgeschlagen: {error}"))?;
+            if !output.status.success() {
+                return Err(format!("Terminalstart fehlgeschlagen: {}", String::from_utf8_lossy(&output.stderr).trim()));
+            }
+            Ok(())
+        }
+        #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+        {
+            let _ = args;
+            Err("Terminalstart ist auf diesem System nicht verfügbar.".into())
+        }
     }
 }
 

@@ -1,17 +1,24 @@
 # SBX Launcher
 
-Mit dem SBX Launcher verwaltest und öffnest du deine bestehenden Docker Sandboxes unter Windows. Du kannst sie nach
-Projekten gruppieren, häufig genutzte Sandboxes als Favoriten markieren und lokale Notizen hinterlegen.
+Mit dem SBX Launcher verwaltest und öffnest du deine bestehenden Docker Sandboxes unter Windows, macOS und Linux.
+Du kannst sie nach Projekten gruppieren, als Favoriten markieren und mit lokalen Notizen versehen.
 
 ## Starten
 
-Du brauchst Windows mit WebView2 und eine funktionierende `sbx.exe` im Benutzer-PATH. Mit `sbx ls --json` kannst du
-prüfen, ob `sbx` deine Sandboxes auflistet. Windows Terminal ist optional. Docker Desktop, Rust und Node.js brauchst du
-zum Starten des Launchers nicht.
+Du brauchst eine funktionierende `sbx`-Installation. Mit `sbx ls --json` kannst du prüfen, ob sie deine Sandboxes
+auflistet. Die [Docker-Dokumentation](https://docs.docker.com/ai/sandboxes/install) nennt die Systemvoraussetzungen.
 
-Starte `sbx-launcher.exe` direkt oder verwende den Installer `SBX Launcher_<Version>_x64-setup.exe`. Der Windows-Build
-unter Linux legt beide Dateien in `bin/` ab. Der Launcher läuft mit normalen Benutzerrechten. Da die EXE unsigniert
-ist, kann Windows SmartScreen beim Start eine Warnung anzeigen.
+| Plattform | Starten |
+| --- | --- |
+| Windows x64 | `sbx-launcher.exe` direkt starten oder den NSIS-Installer verwenden. |
+| macOS | Die DMG öffnen oder die App aus dem TAR.GZ entpacken und nach **Programme** ziehen. |
+| Linux | Das DEB installieren oder das AppImage mit `chmod +x DATEI.AppImage` ausführbar machen und starten. |
+
+Windows benötigt WebView2 und `sbx.exe` im Benutzer-PATH. Die macOS-App ist universal. Die Unterstützung durch `sbx`
+richtet sich nach den Voraussetzungen von Docker. AppImages können auf Linux FUSE 2 benötigen.
+
+Für die Builds sind keine Entwicklerzertifikate oder Apple-Notarisierung eingerichtet. Windows und macOS können
+beim Öffnen eine Sicherheitsmeldung anzeigen.
 
 Beim Schließen merkt sich der Launcher Fenstergröße, Position und Maximierungszustand und stellt sie beim nächsten
 Start wieder her. Wenn du das Fenster maximiert schließt, startet es wieder maximiert.
@@ -33,7 +40,9 @@ mit den Pfeiltasten verschieben; ein Doppelklick setzt die jeweilige Größe auf
 
 Ein Doppelklick auf eine Sandbox oder ein Klick auf **Öffnen** startet `sbx run --name NAME`. Über **Linux-Shell**
 öffnest du mit `sbx exec -it NAME bash` eine Shell in der Sandbox. Beide Befehle kannst du auch aus der Detailansicht
-kopieren. Der Launcher verwendet Windows Terminal, sofern es verfügbar ist, und öffnet sonst eine eigene Konsole.
+kopieren. Unter Windows verwendet der Launcher Windows Terminal oder eine eigene Konsole. Unter macOS öffnet er
+Terminal.app. Beim ersten Start kann macOS um die Erlaubnis bitten, Terminal zu steuern. Unter Linux wird ein Terminal
+wie GNOME Terminal, GNOME Console, Konsole, Xfce Terminal oder xterm benötigt.
 
 Der Status wird alle 30 Sekunden aktualisiert. Über **Aktualisieren** kannst du die Liste jederzeit neu laden. Falls
 `sbx ls --json` fehlschlägt, liest der Launcher die Namen über `sbx ls -q`. In diesem Fall stehen Status und Agent
@@ -60,11 +69,17 @@ Gruppe. Löschst du eine Hauptgruppe, findest du ihre Sandboxes unter **Ohne Gru
 
 ## Lokale Daten
 
-Die Datei `%LOCALAPPDATA%\SBX-Launcher\settings.json` speichert Gruppenzuordnungen, Anzeigenamen, Favoriten
-und Notizen. Der Abschnitt `view` enthält das Farbschema und die Spaltengrößen. Beim ersten Start werden vorhandene
-Daten aus `groups.json` und dem WebView-Speicher übernommen. Die alte `groups.json` bleibt als Sicherung erhalten.
+Die Datei `settings.json` speichert Gruppenzuordnungen, Anzeigenamen, Favoriten und Notizen.
+Der Abschnitt `view` enthält das Farbschema und die Spaltengrößen. Beim ersten Start werden vorhandene Daten aus
+`groups.json` und dem WebView-Speicher übernommen. Die alte `groups.json` bleibt als Sicherung erhalten.
 
-Der Fensterzustand wird separat in `%APPDATA%\local.sbx.launcher\.window-state.json` gespeichert.
+| Plattform | Verzeichnis |
+| --- | --- |
+| Windows | `%LOCALAPPDATA%\SBX-Launcher` |
+| macOS | `~/Library/Application Support/SBX-Launcher` |
+| Linux | `$XDG_DATA_HOME/SBX-Launcher` oder standardmäßig `~/.local/share/SBX-Launcher` |
+
+Der Fensterzustand wird separat im Anwendungsdatenverzeichnis des Betriebssystems gespeichert.
 
 Der Launcher ruft vorhandene Sandboxes ab und öffnet sie über `sbx`. Die Sandbox-Isolation, Netzwerkregeln und
 Sicherheitsrichtlinien verwaltet `sbx` weiterhin. Der Produktionsbuild lädt seine Oberfläche aus lokal gebündelten
@@ -83,8 +98,8 @@ cargo test --locked --workspace
 npm run tauri dev
 ```
 
-Mit `npm run tauri build -- --bundles nsis -- --locked` erstellst du die Windows-Anwendung und den Installer. Die EXE liegt
-anschließend unter `target/release/sbx-launcher.exe`, der Installer unter `target/release/bundle/nsis/`.
+Mit `npm run tauri build -- --bundles nsis -- --locked` erstellst du die Windows-Anwendung und den Installer. Die EXE
+liegt unter `target/release/sbx-launcher.exe`, der Installer unter `target/release/bundle/nsis/`.
 
 Die CI verwendet `npm ci` und Cargo mit `--locked`, damit die Builds die in den Lockdateien festgelegten
 Abhängigkeiten verwenden. GitHub Actions speichert npm-Downloads und bereits kompilierte Rust-Abhängigkeiten
@@ -95,41 +110,62 @@ Jeder Windows-Build erzeugt seine eigenen EXEs.
 ## GitHub-Releases
 
 Bei Branch-Pushes und Pull Requests laufen die Frontend- und Rust-Tests samt Frontend-Buildprüfung.
-Um die beiden Windows-EXEs ohne Veröffentlichung zu erstellen, starte **Manual Windows build** unter
-**Actions → Run workflow** manuell. Die Dateien stehen anschließend im Artefakt `SBX-Launcher-Windows-x64-manual` bereit.
+Starte **Manual desktop build** unter **Actions → Run workflow**, um alle Pakete ohne Veröffentlichung zu bauen.
+Der Lauf stellt drei getrennte Actions-Artefakte bereit:
 
-Ein Push des zur Projektversion passenden Tags im Format `vMAJOR.MINOR.PATCH` startet **Windows release**. Der
-Workflow führt die Tests aus, erstellt die Windows-EXEs und veröffentlicht sie im selben Lauf.
+| Plattform | Inhalt |
+| --- | --- |
+| Windows x64 | Direkt startbare EXE und NSIS-Installer |
+| macOS Universal | DMG und separat gepackte App für Apple Silicon und Intel |
+| Linux x64 | DEB und AppImage, gebaut auf Ubuntu 22.04 |
 
-Unter **Releases** stehen Anwendung, NSIS-Installer, `SHA256.txt`, README und Lizenz einzeln bereit. Die Versionsnummer
+Ein Push des zur Projektversion passenden Tags im Format `vMAJOR.MINOR.PATCH` startet **Desktop release**. Der
+Workflow führt die Tests aus, baut die Pakete für Windows, Linux und macOS und veröffentlicht sie im selben Lauf.
+
+Unter **Releases** stehen alle Pakete, `SHA256.txt`, README und Lizenz einzeln bereit. Die Versionsnummer
 steht in der Tauri-Konfiguration, den npm- und Cargo-Manifesten und deren Lockfiles.
 
-## Windows-x64-Build unter Linux
+## Lokale Buildziele auswählen
 
-Für den Build brauchst du Node.js ab 22.12 mit npm und Rust stable über rustup. Unter Debian kannst du die übrigen
-Werkzeuge und Systembibliotheken so installieren.
+Das Skript nimmt ein oder mehrere Ziele entgegen. Node.js ab 22.12 mit npm und Rust stable über rustup werden für
+alle Ziele benötigt.
 
 ```bash
-sudo apt-get install build-essential pkg-config clang lld llvm nsis util-linux \
-  libgtk-3-dev libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev
-cargo install --locked cargo-xwin --version 0.24.2
-./scripts/build-windows.sh
+bash scripts/build.sh windows        # Windows x64 aus einer Linux-Umgebung
+bash scripts/build.sh linux          # Linux in der Architektur des Build-Rechners
+bash scripts/build.sh windows linux  # Beide Ziele unter Linux
+bash scripts/build.sh macos          # Universelles DMG auf einem Mac mit Xcode
 ```
 
-Das Skript führt die Frontend- und Rust-Tests aus und baut die Anwendung für `x86_64-pc-windows-msvc` in einem
-temporären Verzeichnis. Beim ersten Build lädt `cargo-xwin` das Windows SDK und die MSVC-CRT. Mit `CARGO_TARGET_DIR`
-kannst du Cargo-Ausgaben für spätere Builds wiederverwenden. Die fertigen Dateien findest du in `bin/`.
+Für den Linux-Build unter Debian oder Ubuntu installierst du die Paket- und Entwicklungswerkzeuge.
 
-### Buildnummern
+```bash
+sudo apt-get install build-essential pkg-config libgtk-3-dev libwebkit2gtk-4.1-dev \
+  libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf file util-linux
+```
 
-Beim manuellen GitHub-Build zeigt die Fußzeile den Git-Kurz-Hash als Buildnummer an. Beim getaggten Release zeigt sie
-nur die Versionsnummer.
+Für den Windows-Cross-Build unter Linux werden zusätzlich Clang, LLD, LLVM, NSIS und cargo-xwin benötigt.
 
-Das Skript zählt erfolgreich erstellte lokale Windows-Builds ab 1. Die Fußzeile zeigt die Versionsnummer und die
-Buildnummer an. Der Zähler liegt lokal in `.sbx-build/number`.
+```bash
+sudo apt-get install clang lld llvm nsis
+cargo install --locked cargo-xwin --version 0.24.2
+```
 
-Für einen lokalen Release-Build verwendest du `./scripts/build-windows.sh --release`. Bei Erfolg setzt das Skript den Zähler
-zurück. Die Release-Oberfläche zeigt nur die Versionsnummer, und der nächste Testbuild beginnt wieder bei 1.
+Die Pakete aller Plattformen liegen direkt in `bin/`. Die Builds laufen in einem temporären Verzeichnis.
+Mit `CARGO_TARGET_DIR` kannst du Cargo-Ausgaben wiederverwenden. Der erste Windows-Cross-Build lädt das Windows SDK
+und die MSVC-CRT.
+
+## Buildnummern
+
+| Build | Anzeige in der Fußzeile |
+| --- | --- |
+| Manueller GitHub-Build für Windows, Linux oder macOS | Versionsnummer und Git-Kurz-Hash |
+| GitHub-Release per Tag für Windows, Linux oder macOS | Versionsnummer |
+| Lokaler Testbuild für Windows, Linux oder macOS | Versionsnummer und fortlaufende Buildnummer |
+| Lokaler Release-Build mit `bash scripts/build.sh --release <ziel>` | Versionsnummer |
+
+Alle lokalen Ziele nutzen pro Checkout denselben Zähler in `.sbx-build/number`. Ein erfolgreicher lokaler
+Release-Build setzt ihn zurück, sodass der nächste lokale Testbuild wieder bei 1 beginnt.
 
 ## Projektstruktur
 
@@ -138,10 +174,12 @@ zurück. Die Release-Oberfläche zeigt nur die Versionsnummer, und der nächste 
 | `src/frontend/` | React-Oberfläche mit TypeScript, Vite und Lucide-Icons |
 | `src/backend/` | Rust-Backend, Tauri-Konfiguration und App-Icons |
 | `src/tooling/` | Startskript für die Tauri-CLI |
-| `scripts/build-windows.sh` | Windows-x64-Build unter Linux |
-| `.github/workflows/build.yml` | CI-Tests und gemeinsame Windows-Build-Schritte |
-| `.github/workflows/build-manual.yml` | Manueller Windows-Build mit Commit-Hash |
-| `.github/workflows/release.yml` | Windows-Build und Veröffentlichung bei einem passenden Tag |
+| `scripts/build.sh` | Auswahl lokaler Buildziele |
+| `scripts/build-windows.sh` | Windows-x64-Cross-Build unter Linux |
+| `.github/workflows/build-windows.yml` | CI-Tests und gemeinsame Windows-Build-Schritte |
+| `.github/workflows/build-manual.yml` | Manueller Build für Windows, macOS und Linux |
+| `.github/workflows/build-native.yml` | Gemeinsame Build-Schritte für Linux und macOS |
+| `.github/workflows/release.yml` | Builds und Veröffentlichung für alle Plattformen bei einem passenden Tag |
 
 Starte Tauri aus dem Projektverzeichnis mit `npm run tauri …`, damit das Startskript die Pfade zum Frontend und
 Backend setzt. `dist/`, `target/` und `bin/` enthalten erzeugte Dateien. `Cargo.lock` und `package-lock.json` gehören
