@@ -22,3 +22,22 @@ use crate::{models::*, preferences::*, sbx::*, terminal::Action};
     assert_eq!(loaded.entry("my-project").note, "Lokale Notiz");
     assert_eq!(loaded.entry("my-project").group, "Work");
 }
+
+#[test]
+fn subgroup_settings_roundtrip_and_validate_parents() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut settings = Settings::default();
+    settings.groups.extend(["Work".into(), "Infra".into(), "Containers".into()]);
+    settings.group_parents.insert("Infra".into(), "Work".into());
+    settings.group_parents.insert("Containers".into(), "Infra".into());
+
+    validate_settings(&settings).unwrap();
+    save_settings(tmp.path(), &settings).unwrap();
+    let mut loaded = load_settings(tmp.path()).unwrap();
+    assert_eq!(loaded.group_parents, settings.group_parents);
+
+    loaded.group_parents.insert("Work".into(), "Containers".into());
+    assert!(validate_settings(&loaded).is_err());
+    loaded.group_parents.insert("Work".into(), "Missing".into());
+    assert!(validate_settings(&loaded).is_err());
+}

@@ -6,7 +6,7 @@ Docker Desktop wird vom Launcher nicht benötigt; eine funktionsfähige lokale s
 ## Funktionen
 
 - Vorhandene Sandboxes über `sbx ls --json` erkennen; Fallback `sbx ls -q` ohne Status und Agent.
-- Frei benennbare Gruppen, Favoriten, Suche, Anzeigenamen, lokale Notizen und aufklappbare Gruppen.
+- Frei benennbare Gruppen und Untergruppen, Favoriten, Suche, Anzeigenamen, lokale Notizen und aufklappbare Gruppen.
 - Automatische Statusabfrage alle 30 Sekunden, manuelle Aktualisierung.
 - Doppelklick oder „Sandbox öffnen“ startet `sbx run --name NAME` in Windows Terminal, ersatzweise in einer neuen Konsole.
 - „Linux-Shell öffnen“ startet `sbx exec -it NAME bash`.
@@ -80,6 +80,8 @@ Folge-Builds angegeben werden. `bin/` enthält erzeugte Dateien und ist von Git
 ausgeschlossen. `Cargo.lock` und `package-lock.json` gehören ins Repository.
 
 ## Lokale Daten und Sicherheit
+
+Über das Plus neben „Gruppen“ legst du eine Gruppe an. Für eine Untergruppe wählst du im Formular eine übergeordnete Gruppe aus. In der Sandbox-Übersicht zeigt eine Gruppe auch die Sandboxes ihrer Untergruppen an. Bestehende Gruppen ohne übergeordnete Gruppe erscheinen auf der obersten Ebene.
 
 Gruppen, Favoriten und Notizen liegen in `%LOCALAPPDATA%\SBX-Launcher\groups.json`. Vor einem Update ein Backup anlegen. Änderungen müssen ausdrücklich gespeichert werden. Parallelbetrieb mehrerer Launcher-Instanzen ist nicht vorgesehen.
 

@@ -24,6 +24,8 @@ pub struct Entry {
 pub struct Settings {
     pub groups: BTreeSet<String>,
     pub entries: BTreeMap<String, Entry>,
+    #[serde(rename = "groupParents", skip_serializing_if = "BTreeMap::is_empty")]
+    pub group_parents: BTreeMap<String, String>,
 }
 
 impl Settings {

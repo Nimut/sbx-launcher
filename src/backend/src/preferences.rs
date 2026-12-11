@@ -40,6 +40,19 @@ pub fn validate_settings(settings: &Settings) -> Result<()> {
     if settings.groups.len() > 2000 || settings.entries.len() > 10000 { return Err("Zu viele Einträge".into()); }
     let good = |s: &str, max: usize| s.len() <= max && !s.chars().any(|c| c.is_control());
     for group in &settings.groups { if group.trim().is_empty() || !good(group, 256) { return Err("Ungültiger Gruppenname".into()); } }
+    for (group, parent) in &settings.group_parents {
+        if !settings.groups.contains(group) || !settings.groups.contains(parent) {
+            return Err("Gruppe oder übergeordnete Gruppe existiert nicht".into());
+        }
+        let mut current = group;
+        for _ in 0..settings.groups.len() {
+            let Some(parent) = settings.group_parents.get(current) else { break };
+            current = parent;
+        }
+        if settings.group_parents.contains_key(current) {
+            return Err("Gruppenhierarchie enthält einen Zyklus".into());
+        }
+    }
     for (name, entry) in &settings.entries {
         if !valid_name(name) || !good(&entry.group, 256) || !good(&entry.label, 256) || entry.note.len() > 16000 { return Err("Ungültige Einstellungen".into()); }
         if !entry.group.is_empty() && !settings.groups.contains(&entry.group) { return Err("Gruppe existiert nicht".into()); }
