@@ -1,0 +1,16 @@
+# Dependencies and build output
+node_modules/
+/dist/
+/target/
+/src/backend/target/
+/src/backend/gen/
+/bin/
+/release/
+/dist-windows/
+*.tsbuildinfo
+
+# Local IDE and OS files
+/.idea/
+/.openidea/
+.DS_Store
+Thumbs.db
