@@ -4,6 +4,11 @@ import type {Entry, Group, Row} from '../models/sandbox';
 
 export default function Editor({row,groups,disabled,onSave}:{row:Row;groups:Group[];disabled:boolean;onSave:(entry:Entry)=>void}) {
   const [entry,setEntry]=useState<Entry>({label:row.label,group:row.group,favorite:row.favorite,note:row.note});
+  const [savedGroup,setSavedGroup]=useState(row.group);
+  if(savedGroup!==row.group||(entry.group&&!groups.some(group=>group.name===entry.group))){
+    setSavedGroup(row.group);
+    setEntry({...entry,group:row.group});
+  }
   const dirty=entry.label!==row.label||entry.group!==row.group||entry.favorite!==row.favorite||entry.note!==row.note;
   return <form className="editor" onSubmit={e=>{e.preventDefault();onSave(entry);}}>
     <h3>Organisation</h3>

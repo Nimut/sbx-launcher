@@ -4,6 +4,7 @@ export type Settings = {groups:string[]; entries:Record<string,Entry>; groupPare
 export type Group = {name:string; ancestors:string[]; path:string};
 export type Row = Sandbox & Entry;
 export type Filter = {kind:'all'|'favorites'|'ungrouped'} | {kind:'group'; group:string};
+export type GroupSection = {name:string; rows:Row[]; children:GroupSection[]; count:number};
 export const emptyEntry:Entry = {group:'',favorite:false,label:'',note:''};
 export const emptySettings:Settings = {groups:[],entries:{}};
 export const validName = (name:string) => name.length>=2 && name.length<=63 && name.toLowerCase()!=='default' && name.split('.').every(p=>/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/i.test(p));
@@ -33,6 +34,56 @@ export function groupHierarchy(settings:Settings):Map<string,Group> {
   }
   visit('',[]);
   return groups;
+}
+
+export function moveSandbox(settings:Settings, name:string, group:string):Settings {
+  const entry = Object.hasOwn(settings.entries,name) ? settings.entries[name] : emptyEntry;
+  if (entry.group===group || (group!=='' && !settings.groups.includes(group))) return settings;
+  return {...settings,entries:{...settings.entries,[name]:{...entry,group}}};
+}
+
+export function deleteGroup(settings:Settings, name:string):Settings {
+  if (!settings.groups.includes(name)) return settings;
+  const hierarchy = groupHierarchy(settings);
+  const parent = hierarchy.get(name)?.ancestors.at(-1) ?? '';
+  const deleted = new Set([name]);
+  for (const group of hierarchy.values()) {
+    if (group.ancestors.includes(name)) deleted.add(group.name);
+  }
+  const groupParents = Object.fromEntries(Object.entries(settings.groupParents ?? {}).filter(([group])=>!deleted.has(group)));
+  const entries = Object.fromEntries(Object.entries(settings.entries).map(([sandbox,entry])=>
+    [sandbox,deleted.has(entry.group) ? {...entry,group:parent} : entry]));
+  return {...settings,groups:settings.groups.filter(group=>!deleted.has(group)),groupParents,entries};
+}
+
+export function groupSections(groups:Map<string,Group>, rows:Row[], filter:Filter, search:string):GroupSection[] {
+  const sections = new Map<string,GroupSection>();
+  const roots:GroupSection[] = [];
+  const ungrouped:GroupSection = {name:'',rows:[],children:[],count:0};
+  for (const group of groups.values()) {
+    if (filter.kind==='ungrouped') break;
+    if (filter.kind==='group' && group.name!==filter.group && !group.ancestors.includes(filter.group)) continue;
+    const section:GroupSection = {name:group.name,rows:[],children:[],count:0};
+    sections.set(group.name,section);
+    const parent = sections.get(group.ancestors.at(-1) ?? '');
+    (parent?.children ?? roots).push(section);
+  }
+  for (const row of rows) {
+    const section = row.group ? sections.get(row.group) : ungrouped;
+    if (section) section.rows.push(row);
+  }
+  const showEmpty = !search.trim() && (filter.kind==='all' || filter.kind==='group');
+  function hasContent(section:GroupSection):boolean {
+    section.children=section.children.filter(hasContent);
+    section.count=section.rows.length+section.children.reduce((sum,child)=>sum+child.count,0);
+    return showEmpty || section.count>0;
+  }
+  const visible = roots.filter(hasContent);
+  if (ungrouped.rows.length) {
+    ungrouped.count=ungrouped.rows.length;
+    visible.unshift(ungrouped);
+  }
+  return visible;
 }
 
 export function filterRows(rows:Row[],filter:Filter,search:string,groups?:Map<string,Group>):Row[] {

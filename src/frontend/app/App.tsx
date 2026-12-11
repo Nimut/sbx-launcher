@@ -1,24 +1,30 @@
 /// <reference types="vite/client" />
-import {useEffect,useMemo,useState,type FormEvent} from 'react';
-import {Box,Layers,Star,Folder,FolderPlus,Search,RefreshCw,Terminal,Copy,ChevronDown,ChevronRight,ArrowUpRight,Check,PanelLeft} from 'lucide-react';
+import {Fragment,useEffect,useMemo,useRef,useState,type DragEvent,type FormEvent} from 'react';
+import {Box,Layers,Star,Folder,FolderPlus,Search,RefreshCw,Terminal,Copy,ChevronDown,ChevronRight,ArrowUpRight,Check,PanelLeft,Trash2} from 'lucide-react';
 import {version} from '../../backend/tauri.conf.json';
 import * as api from '../services/sbxApi';
-import {command,emptySettings,filterRows,groupHierarchy,rowsFrom,type Filter,type Row,type Sandbox,type Settings} from '../models/sandbox';
+import {command,deleteGroup,emptySettings,filterRows,groupHierarchy,groupSections,moveSandbox,rowsFrom,type Filter,type GroupSection,type Row,type Sandbox,type Settings} from '../models/sandbox';
 
 import SandboxEditor from '../components/SandboxEditor';
 
+const sandboxDragType='application/x-sbx-sandbox';
 const errText=(e:unknown)=>e instanceof Error?e.message:String(e);
 const titleFor=(r:Row)=>r.label||r.name;
 const statusFor=(status:string)=>{const s=status.toLowerCase();return s==='running'?['Läuft','running']:s==='stopped'?['Gestoppt','stopped']:s?[status,'other']:['Unbekannt','other'];};
+
 const buildNumber=import.meta.env.VITE_BUILD_NUMBER;
 
 export default function App(){
   const [items,setItems]=useState<Sandbox[]>([]),[settings,setSettings]=useState<Settings>(emptySettings);
   const [filter,setFilter]=useState<Filter>({kind:'all'}),[search,setSearch]=useState(''),[selected,setSelected]=useState('');
   const [collapsed,setCollapsed]=useState<Record<string,boolean>>({}),[error,setError]=useState(''),[message,setMessage]=useState('');
+  const [searchCollapsed,setSearchCollapsed]=useState<Record<string,boolean>>({});
+  const addGroupButton=useRef<HTMLButtonElement>(null);
   const [busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[ready,setReady]=useState(false);
-  const [newGroup,setNewGroup]=useState(''),[groupForm,setGroupForm]=useState(false);
-  const [parentGroup,setParentGroup]=useState('');
+  const [newGroup,setNewGroup]=useState(''),[parentGroup,setParentGroup]=useState<string|null>(null);
+  const [groupToDelete,setGroupToDelete]=useState<string|null>(null);
+  const [draggedSandbox,setDraggedSandbox]=useState<Row|null>(null);
+  const [dropTarget,setDropTarget]=useState<string|null>(null);
   const [updatedAt,setUpdatedAt]=useState<number|null>(null),[sidebar,setSidebar]=useState(true);
   useEffect(()=>{
     let active=true; let inFlight=false;
@@ -39,7 +45,7 @@ export default function App(){
     }
     return totals;
   },[rows,groups]);
-  const sections=useMemo(()=>{const m=new Map<string,Row[]>();for(const r of visible){const a=m.get(r.group)||[];a.push(r);m.set(r.group,a);}return [...m];},[visible]);
+  const sections=useMemo(()=>groupSections(groups,visible,filter,search),[groups,visible,filter,search]);
   const row=rows.find(r=>r.name===selected);
   useEffect(()=>{if(!visible.some(r=>r.name===selected))setSelected(visible[0]?.name||'');},[visible,selected]);
   const filterTitle=filter.kind==='group'?groupLabel(filter.group):filter.kind==='all'?'Alle Sandboxes':filter.kind==='favorites'?'Favoriten':'Ohne Gruppe';
@@ -48,10 +54,22 @@ export default function App(){
   const running=rows.filter(r=>r.status.toLowerCase()==='running').length;
   async function perform(task:()=>Promise<void>){if(busy)return;setBusy(true);setMessage('');try{await task();}catch(e){setMessage(`Fehler: ${errText(e)}`);}finally{setBusy(false);}}
   async function persist(next:Settings){await api.savePreferences(next);setSettings(next);setMessage('Gespeichert.');}
+  function cancelGroupForm(){
+    setNewGroup('');
+    setParentGroup(null);
+  }
+  function toggleGroupForm(){
+    if(parentGroup!==null){
+      cancelGroupForm();
+      return;
+    }
+    setGroupToDelete(null);
+    setParentGroup(filter.kind==='group' ? filter.group : '');
+  }
   function addGroup(e:FormEvent){
     e.preventDefault();
     const name=newGroup.trim();
-    if(!name)return;
+    if(!name||parentGroup===null)return;
     if(settings.groups.includes(name)){
       setMessage('Fehler: Dieser Gruppenname ist bereits vergeben.');
       return;
@@ -62,44 +80,139 @@ export default function App(){
         groups:[...settings.groups,name],
         groupParents:parentGroup ? {...settings.groupParents,[name]:parentGroup} : settings.groupParents,
       });
-      setNewGroup('');
-      setParentGroup('');
-      setGroupForm(false);
+      cancelGroupForm();
     });
+  }
+  function removeGroup(name:string){
+    const parent=groups.get(name)?.ancestors.at(-1);
+    const next=deleteGroup(settings,name);
+    const remaining=new Set(next.groups);
+    function keepRemaining(current:Record<string,boolean>){
+      return Object.fromEntries(Object.entries(current).filter(([group])=>group===''||remaining.has(group)));
+    }
+    void perform(async()=>{
+      await persist(next);
+      setGroupToDelete(null);
+      setFilter(current=>current.kind==='group'&&!remaining.has(current.group)
+        ? parent ? {kind:'group',group:parent} : {kind:'all'}
+        : current);
+      setCollapsed(keepRemaining);
+      setSearchCollapsed(keepRemaining);
+    });
+  }
+  function startSandboxDrag(event:DragEvent<HTMLButtonElement>, sandbox:Row){
+    event.dataTransfer.effectAllowed='move';
+    event.dataTransfer.setData(sandboxDragType,sandbox.name);
+    setDraggedSandbox(sandbox);
+  }
+  function endSandboxDrag(){
+    setDraggedSandbox(null);
+    setDropTarget(null);
+  }
+  function sandboxDropProps(group:string){
+    const acceptsDrop=ready&&!busy&&draggedSandbox!==null&&draggedSandbox.group!==group;
+    return {
+      'data-drop-ready':acceptsDrop || undefined,
+      'data-drop-active':(acceptsDrop&&dropTarget===group) || undefined,
+      onDragOver(event:DragEvent<HTMLButtonElement>){
+        if(!acceptsDrop||!event.dataTransfer.types.includes(sandboxDragType))return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect='move';
+        setDropTarget(group);
+      },
+      onDragLeave(event:DragEvent<HTMLButtonElement>){
+        if(event.relatedTarget instanceof Node&&event.currentTarget.contains(event.relatedTarget))return;
+        setDropTarget(current=>current===group?null:current);
+      },
+      onDrop(event:DragEvent<HTMLButtonElement>){
+        if(!acceptsDrop||event.dataTransfer.getData(sandboxDragType)!==draggedSandbox?.name)return;
+        event.preventDefault();
+        endSandboxDrag();
+        const next=moveSandbox(settings,draggedSandbox.name,group);
+        if(next!==settings)void perform(()=>persist(next));
+      },
+    };
   }
   function start(r:Row,kind:'start'|'shell'){void perform(async()=>{await api.launch(r.name,kind);setMessage('Terminalstart angefordert.');});}
   function copy(r:Row,kind:'start'|'shell'){void perform(async()=>{await api.copy(command(r.name,kind));setMessage('Kopiert.');});}
-  function nav(f:Filter){setFilter(f);setSearch('');}
+  function updateSearch(value:string){
+    setSearch(value);
+    setSearchCollapsed({});
+  }
+  function nav(f:Filter){setFilter(f);updateSearch('');cancelGroupForm();setGroupToDelete(null);}
+  function renderGroupForm(depth:number){
+    return <form className="group-form" style={{marginInlineStart:Math.min(depth,6)*12}} onSubmit={addGroup}
+      onKeyDown={event=>{
+        if(event.key!=='Escape')return;
+        event.preventDefault();
+        cancelGroupForm();
+        addGroupButton.current?.focus();
+      }}>
+      <input autoFocus value={newGroup} maxLength={80} onChange={event=>setNewGroup(event.target.value)} placeholder="Gruppenname" aria-label="Gruppenname"/>
+      <button aria-label="Gruppe speichern" disabled={busy||!newGroup.trim()}><Check size={16}/></button>
+    </form>;
+  }
+  function renderSection(section:GroupSection,depth:number){
+    const {name,rows:entries,children,count}=section;
+    const collapseState=search.trim()?searchCollapsed:collapsed;
+    const setCollapseState=search.trim()?setSearchCollapsed:setCollapsed;
+    const expanded=!(Object.hasOwn(collapseState,name)&&collapseState[name]);
+    return <section key={name} className="group-section">
+      <button className="section-title" aria-expanded={expanded}
+        onClick={()=>setCollapseState(current=>({...current,[name]:expanded}))}>
+        {expanded?<ChevronDown size={16}/>:<ChevronRight size={16}/>}
+        <Folder size={16}/><span className="section-label">{name||'Ohne Gruppe'}</span><span className="count">{count}</span>
+      </button>
+      {expanded&&<div className="section-content" data-deep={depth>=5 || undefined}>
+        {children.map(child=>renderSection(child,depth+1))}
+        {entries.map(r=><button key={r.name} className={'sandbox '+(selected===r.name?'selected':'')}
+          draggable={ready&&!busy} onDragStart={event=>startSandboxDrag(event,r)} onDragEnd={endSandboxDrag}
+          onClick={()=>setSelected(r.name)} onDoubleClick={()=>{if(!busy)start(r,'start');}}>
+          <span className="sandbox-icon"><Box size={20}/></span>
+          <span className="sandbox-name"><strong>{titleFor(r)}</strong><small>{r.label?r.name:r.agent||'Agent unbekannt'}</small></span>
+          {r.favorite&&<Star size={15} className="star" fill="currentColor"/>}{status(r)}<ChevronRight size={16} className="muted"/>
+        </button>)}
+      </div>}
+    </section>;
+  }
   const status=(r:Row)=>{const [label,cls]=statusFor(r.status);return <span className={'status '+cls}><i/>{label}</span>;};
   return <div className={'app '+(!sidebar?'sidebar-hidden':'')}>
     <header className="topbar"><div className="brand"><div className="brand-icon"><Layers size={21}/></div><div><strong>SBX Launcher</strong></div></div><div className="top-actions"><button className="icon-btn" title="Seitenleiste umschalten" aria-label="Seitenleiste umschalten" onClick={()=>setSidebar(x=>!x)}><PanelLeft size={18}/></button><button onClick={()=>window.dispatchEvent(new Event('sbx-refresh'))}><RefreshCw size={15}/> Aktualisieren</button></div></header>
     <aside className="sidebar">
       <button className={'nav '+(filter.kind==='all'?'active':'')} onClick={()=>nav({kind:'all'})}><Layers size={17}/> Alle Sandboxes <span>{rows.length}</span></button>
       <button className={'nav '+(filter.kind==='favorites'?'active':'')} onClick={()=>nav({kind:'favorites'})}><Star size={17}/> Favoriten <span>{rows.filter(x=>x.favorite).length}</span></button>
-      <button className={'nav '+(filter.kind==='ungrouped'?'active':'')} onClick={()=>nav({kind:'ungrouped'})}><Box size={17}/> Ohne Gruppe <span>{groupCount('')}</span></button>
-      <div className="side-section groups-heading">GRUPPEN {<button className="icon-btn" title="Neue Gruppe" aria-label="Neue Gruppe" disabled={!ready||busy} onClick={()=>setGroupForm(x=>!x)}><FolderPlus size={17}/></button>}</div>
-      {groupForm&&<form className="group-form" onSubmit={addGroup}>
-        {groups.size>0&&<select value={parentGroup} onChange={e=>setParentGroup(e.target.value)} aria-label="Übergeordnete Gruppe">
-          <option value="">Oberste Ebene</option>
-          {[...groups.values()].map(g=><option key={g.name} value={g.name}>{g.path}</option>)}
-        </select>}
-        <div><input autoFocus value={newGroup} maxLength={80} onChange={e=>setNewGroup(e.target.value)} placeholder="Gruppenname" aria-label="Gruppenname"/><button aria-label="Gruppe speichern" disabled={busy||!newGroup.trim()}><Check size={16}/></button></div>
-      </form>}
-      {[...groups.values()].map(g=><button key={g.name} title={g.path} aria-label={g.path}
-        style={{paddingInlineStart:10+Math.min(g.ancestors.length,6)*12}}
-        className={'nav '+(filter.kind==='group'&&filter.group===g.name?'active':'')}
-        onClick={()=>nav({kind:'group',group:g.name})}>
-        <Folder size={17}/><span className="group-label">{g.name}</span><span>{groupCount(g.name)}</span>
-      </button>)}
+      <button className={'nav '+(filter.kind==='ungrouped'?'active':'')} onClick={()=>nav({kind:'ungrouped'})} {...sandboxDropProps('')}><Box size={17}/> Ohne Gruppe <span>{groupCount('')}</span></button>
+      <div className="side-section groups-heading">GRUPPEN
+        <button ref={addGroupButton} className="icon-btn" title="Neue Gruppe" aria-label="Neue Gruppe" aria-expanded={parentGroup!==null}
+          disabled={!ready||busy} onClick={toggleGroupForm}><FolderPlus size={17}/></button>
+      </div>
+      {parentGroup===''&&renderGroupForm(0)}
+      {[...groups.values()].map(g=><Fragment key={g.name}>
+        <div className="sidebar-group">
+          <button title={g.path} aria-label={g.path} style={{paddingInlineStart:10+Math.min(g.ancestors.length,6)*12}}
+            className={'nav '+(filter.kind==='group'&&filter.group===g.name?'active':'')}
+            onClick={()=>nav({kind:'group',group:g.name})} {...sandboxDropProps(g.name)}>
+            <Folder size={17}/><span className="group-label">{g.name}</span><span>{groupCount(g.name)}</span>
+          </button>
+          <button className="icon-btn group-delete" title="Gruppe löschen" aria-label={`Gruppe ${g.path} löschen`}
+            disabled={!ready||busy} onClick={()=>{cancelGroupForm();setGroupToDelete(g.name);}}><Trash2 size={15}/></button>
+        </div>
+        {parentGroup===g.name&&renderGroupForm(g.ancestors.length+1)}
+        {groupToDelete===g.name&&<div className="group-delete-confirm">
+          <span>{g.name} mit allen Untergruppen löschen?</span>
+          <div><button disabled={busy} onClick={()=>removeGroup(g.name)}>Löschen</button><button onClick={()=>setGroupToDelete(null)}>Abbrechen</button></div>
+        </div>}
+      </Fragment>)}
+      {!settings.groups.length&&parentGroup===null&&<p className="side-empty">Noch keine Gruppen.</p>}
       <div className="sidebar-foot"><span className="live-dot"/> {running} laufend <span>·</span> {rows.length} gesamt</div>
     </aside>
     <main className="main"><div className="heading"><div><h1>{filterTitle}</h1><p>{visible.length} / {rows.length}</p></div></div>
-      <div className="search"><Search size={18}/><input aria-label="Sandboxes suchen" placeholder="Suchen …" value={search} onChange={e=>setSearch(e.target.value)}/>{search&&<button onClick={()=>setSearch('')} className="icon-btn" title="Suche löschen">×</button>}</div>
+      <div className="search"><Search size={18}/><input aria-label="Sandboxes suchen" placeholder="Suchen …" value={search} onChange={e=>updateSearch(e.target.value)}/>{search&&<button onClick={()=>updateSearch('')} className="icon-btn" title="Suche löschen">×</button>}</div>
       {error&&<div role="alert" className="alert">{error}</div>}
       {!ready&&<div className="alert">Einstellungen nicht geladen.</div>}
       {loading&&<p className="empty">Sandboxes werden geladen …</p>}
-      {!loading&&!visible.length&&<div className="empty"><Box size={30}/><h3>{search?'Keine Treffer':'Keine Sandboxes'}</h3></div>}
-      <div className="list">{sections.map(([g,entries])=><section key={g}><button className="section-title" onClick={()=>setCollapsed(v=>({...v,[g]:!(Object.hasOwn(v,g)&&v[g])}))}>{Object.hasOwn(collapsed,g)&&collapsed[g]&&!search?<ChevronRight size={16}/>:<ChevronDown size={16}/>} <Folder size={16}/><span>{groupLabel(g)||'Ohne Gruppe'}</span><span className="count">{entries.length}</span></button>{(!(Object.hasOwn(collapsed,g)&&collapsed[g])||search)&&entries.map(r=><button key={r.name} className={'sandbox '+(selected===r.name?'selected':'')} onClick={()=>setSelected(r.name)} onDoubleClick={()=>{if(!busy)start(r,'start');}}><span className="sandbox-icon"><Box size={20}/></span><span className="sandbox-name"><strong>{titleFor(r)}</strong><small>{r.label?r.name:r.agent||'Agent unbekannt'}</small></span>{r.favorite&&<Star size={15} className="star" fill="currentColor"/>}{status(r)}<ChevronRight size={16} className="muted"/></button>)}</section>)}</div>
+      {!loading&&!sections.length&&<div className="empty"><Box size={30}/><h3>{search?'Keine Treffer':'Keine Sandboxes'}</h3></div>}
+      <div className="list">{sections.map(section=>renderSection(section,0))}</div>
     </main>
     <aside className="details">{row?<><div className="detail-top"><div className="detail-icon"><Box size={28}/></div><h2>{titleFor(row)}</h2>{row.label&&row.label!==row.name&&<p>{row.name}</p>}{status(row)}</div><div className="detail-body"><div className="meta"><span>Agent</span><strong>{row.agent||'Unbekannt'}</strong></div><div className="meta"><span>Gruppe</span><strong>{groupLabel(row.group)||'Ohne Gruppe'}</strong></div>
       {<div className="launch-buttons"><button disabled={busy} className="primary" onClick={()=>start(row,'start')}><Terminal size={17}/> Öffnen <ArrowUpRight size={15}/></button><button disabled={busy} onClick={()=>start(row,'shell')}>Linux-Shell</button></div>}
