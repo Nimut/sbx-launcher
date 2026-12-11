@@ -7,6 +7,7 @@ node_modules/
 /bin/
 /release/
 /dist-windows/
+/.sbx-build/
 *.tsbuildinfo
 
 # Local IDE and OS files

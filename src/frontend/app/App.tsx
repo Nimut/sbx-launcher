@@ -1,5 +1,7 @@
+/// <reference types="vite/client" />
 import {useEffect,useMemo,useState,type FormEvent} from 'react';
 import {Box,Layers,Star,Folder,FolderPlus,Search,RefreshCw,Terminal,Copy,ChevronDown,ChevronRight,ArrowUpRight,Check,PanelLeft} from 'lucide-react';
+import {version} from '../../backend/tauri.conf.json';
 import * as api from '../services/sbxApi';
 import {command,emptySettings,filterRows,groupHierarchy,rowsFrom,type Filter,type Row,type Sandbox,type Settings} from '../models/sandbox';
 
@@ -8,6 +10,7 @@ import SandboxEditor from '../components/SandboxEditor';
 const errText=(e:unknown)=>e instanceof Error?e.message:String(e);
 const titleFor=(r:Row)=>r.label||r.name;
 const statusFor=(status:string)=>{const s=status.toLowerCase();return s==='running'?['Läuft','running']:s==='stopped'?['Gestoppt','stopped']:s?[status,'other']:['Unbekannt','other'];};
+const buildNumber=import.meta.env.VITE_BUILD_NUMBER;
 
 export default function App(){
   const [items,setItems]=useState<Sandbox[]>([]),[settings,setSettings]=useState<Settings>(emptySettings);
@@ -104,6 +107,6 @@ export default function App(){
       <label className="command-label">Shell-Befehl</label><div className="command"><input readOnly aria-label="Shell-Befehl" value={command(row.name,'shell')} onFocus={e=>e.target.select()}/><button title="Shell-Befehl kopieren" aria-label="Shell-Befehl kopieren" disabled={busy} onClick={()=>copy(row,'shell')}><Copy size={16}/></button></div>
       {ready?<SandboxEditor key={row.name} row={row} groups={[...groups.values()]} disabled={busy} onSave={entry=>void perform(()=>persist({...settings,entries:{...settings.entries,[row.name]:entry}}))}/>:null}
     </div></>:<div className="empty"><Box size={32}/><p>Sandbox auswählen</p></div>}</aside>
-    <footer><span role="status" className={message.startsWith('Fehler:')?'error-text':''}>{message|| (updatedAt?`Aktualisiert ${new Date(updatedAt).toLocaleTimeString('de-DE')}`:'Bereit')}</span><span>v0.1.0</span></footer>
+    <footer><span role="status" className={message.startsWith('Fehler:')?'error-text':''}>{message|| (updatedAt?`Aktualisiert ${new Date(updatedAt).toLocaleTimeString('de-DE')}`:'Bereit')}</span><span>v{version}{buildNumber&&` · Build ${buildNumber}`}</span></footer>
   </div>;
 }

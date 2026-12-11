@@ -79,6 +79,12 @@ Mit `CARGO_TARGET_DIR` kann ein dauerhaftes Cargo-Ausgabeverzeichnis für
 Folge-Builds angegeben werden. `bin/` enthält erzeugte Dateien und ist von Git
 ausgeschlossen. `Cargo.lock` und `package-lock.json` gehören ins Repository.
 
+Lokale Windows-Builds über dieses Skript zeigen in der Fußzeile beispielsweise
+`v0.1.0 · Build 1`. Der lokale Zähler in `.sbx-build/number` steigt nach
+jedem erfolgreich erstellten Build. `./scripts/build-windows.sh --release`
+erstellt die Anzeige ohne Buildnummer und setzt den Zähler nach erfolgreichem
+Build zurück. Der nächste Testbuild beginnt wieder bei 1.
+
 ## Lokale Daten und Sicherheit
 
 Über das Plus neben „Gruppen“ legst du eine Gruppe an. Für eine Untergruppe wählst du im Formular eine übergeordnete Gruppe aus. In der Sandbox-Übersicht zeigt eine Gruppe auch die Sandboxes ihrer Untergruppen an. Bestehende Gruppen ohne übergeordnete Gruppe erscheinen auf der obersten Ebene.
