@@ -13,9 +13,8 @@
 .group-actions .icon-btn[aria-pressed="true"] { background: #243651; color: var(--accent); }
 .sidebar-group .nav { flex: 1; min-width: 0; }
 .group-delete { flex: 0 0 26px; color: var(--muted); }
-.group-delete-confirm { padding: 6px; overflow-wrap: anywhere; }
-.group-delete-confirm>div { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; }
-.group-delete-confirm button { padding: 5px 7px; }
+.group-delete[data-confirm-delete] { background: #882e35; color: #fff; }
+.group-delete[data-confirm-delete]:hover:not(:disabled) { background: #a63c45; }
 .group-section { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
 .group-section>.section-title { padding: 8px; text-align: left; }
 .section-title svg { flex-shrink: 0; }

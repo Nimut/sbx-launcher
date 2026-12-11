@@ -86,6 +86,7 @@ export default function App(){
     });
   }
   function removeGroup(name:string){
+    setGroupToDelete(null);
     const parent=groups.get(name)?.ancestors.at(-1);
     const next=deleteGroup(settings,name);
     const remaining=new Set(next.groups);
@@ -94,7 +95,6 @@ export default function App(){
     }
     void perform(async()=>{
       await persist(next);
-      setGroupToDelete(null);
       setFilter(current=>current.kind==='group'&&!remaining.has(current.group)
         ? parent ? {kind:'group',group:parent} : {kind:'all'}
         : current);
@@ -202,14 +202,22 @@ export default function App(){
             onClick={()=>nav({kind:'group',group:g.name})} {...sandboxDropProps(g.name)}>
             <Folder size={17}/><span className="group-label">{g.name}</span><span>{groupCount(g.name)}</span>
           </button>
-          {editingGroups&&<button className="icon-btn group-delete" title="Gruppe löschen" aria-label={`Gruppe ${g.path} löschen`}
-            disabled={!ready||busy} onClick={()=>{cancelGroupForm();setGroupToDelete(g.name);}}><Trash2 size={15}/></button>}
+          {editingGroups&&<button className="icon-btn group-delete"
+            title={groupToDelete===g.name?'Erneut klicken, um Gruppe und Untergruppen zu löschen':'Gruppe löschen'}
+            aria-label={groupToDelete===g.name?`Löschen von ${g.path} und allen Untergruppen bestätigen`:`Gruppe ${g.path} löschen`}
+            data-confirm-delete={groupToDelete===g.name||undefined}
+            disabled={!ready||busy}
+            onBlur={()=>setGroupToDelete(current=>current===g.name?null:current)}
+            onKeyDown={event=>{if(event.key==='Escape')setGroupToDelete(null);}}
+            onClick={()=>{
+              if(groupToDelete===g.name)removeGroup(g.name);
+              else {
+                cancelGroupForm();
+                setGroupToDelete(g.name);
+              }
+            }}><Trash2 size={15}/></button>}
         </div>
         {parentGroup===g.name&&renderGroupForm(g.ancestors.length+1)}
-        {editingGroups&&groupToDelete===g.name&&<div className="group-delete-confirm">
-          <span>{g.name} mit allen Untergruppen löschen?</span>
-          <div><button disabled={busy} onClick={()=>removeGroup(g.name)}>Löschen</button><button onClick={()=>setGroupToDelete(null)}>Abbrechen</button></div>
-        </div>}
       </Fragment>)}
       {!settings.groups.length&&parentGroup===null&&<p className="side-empty">Noch keine Gruppen.</p>}
       <div className="sidebar-foot"><span className="live-dot"/> {running} laufend <span>·</span> {rows.length} gesamt</div>
