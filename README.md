@@ -87,7 +87,10 @@ Mit `npm run tauri build -- --bundles nsis -- --locked` erstellst du die Windows
 anschließend unter `target/release/sbx-launcher.exe`, der Installer unter `target/release/bundle/nsis/`.
 
 Die CI verwendet `npm ci` und Cargo mit `--locked`, damit die Builds die in den Lockdateien festgelegten
-Abhängigkeiten verwenden.
+Abhängigkeiten verwenden. GitHub Actions speichert npm-Downloads und bereits kompilierte Rust-Abhängigkeiten
+zwischen kompatiblen Läufen. Manuelle und getaggte Build-Läufe verwenden denselben Cache-Schlüssel für
+Windows-Builds. Ein Tag-Lauf kann den Cache eines manuellen Builds auf dem Standardbranch wiederverwenden.
+Jeder Windows-Build erzeugt seine eigenen EXEs.
 
 ## GitHub-Releases
 
