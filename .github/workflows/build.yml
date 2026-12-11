@@ -16,7 +16,7 @@ jobs:
         with:
           node-version: '22'
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        run: npm ci --no-audit --no-fund
       - name: Install Rust
         run: rustup toolchain install stable --profile minimal
       - name: Test frontend
@@ -24,9 +24,9 @@ jobs:
       - name: Build frontend before Rust tests
         run: npm run build
       - name: Rust tests
-        run: cargo +stable test --manifest-path src/backend/Cargo.toml
+        run: cargo +stable test --locked --manifest-path src/backend/Cargo.toml
       - name: Build Windows EXE and installer
-        run: npm run tauri build -- --bundles nsis
+        run: npm run tauri build -- --bundles nsis -- --locked
       - name: Package
         shell: pwsh
         run: |

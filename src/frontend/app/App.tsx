@@ -18,6 +18,7 @@ export default function App(){
   const [items,setItems]=useState<Sandbox[]>([]),[settings,setSettings]=useState<Settings>(emptySettings);
   const [filter,setFilter]=useState<Filter>({kind:'all'}),[search,setSearch]=useState(''),[selected,setSelected]=useState('');
   const [collapsed,setCollapsed]=useState<Record<string,boolean>>({}),[error,setError]=useState(''),[message,setMessage]=useState('');
+  const [preferencesError,setPreferencesError]=useState('');
   const [searchCollapsed,setSearchCollapsed]=useState<Record<string,boolean>>({});
   const addGroupButton=useRef<HTMLButtonElement>(null);
   const [busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[ready,setReady]=useState(false);
@@ -29,7 +30,7 @@ export default function App(){
   useEffect(()=>{
     let active=true; let inFlight=false;
     async function refresh(){if(inFlight)return;inFlight=true;try{const data=await api.inventory();if(active)setItems(data);if(active){setUpdatedAt(Date.now());setError('');}}catch(e){if(active)setError(errText(e));}finally{inFlight=false;if(active)setLoading(false);}}
-    api.loadPreferences().then(s=>{if(active){setSettings(s);setReady(true);}}).catch(e=>{if(active)setError(`Einstellungen: ${errText(e)}`);});
+    api.loadPreferences().then(s=>{if(active){setSettings(s);setReady(true);}}).catch(e=>{if(active)setPreferencesError(errText(e));});
     void refresh();const timer=window.setInterval(refresh,30000);const listener=()=>void refresh();window.addEventListener('sbx-refresh',listener);
     return ()=>{active=false;window.clearInterval(timer);window.removeEventListener('sbx-refresh',listener);};
   },[]);
@@ -209,6 +210,7 @@ export default function App(){
     <main className="main"><div className="heading"><div><h1>{filterTitle}</h1><p>{visible.length} / {rows.length}</p></div></div>
       <div className="search"><Search size={18}/><input aria-label="Sandboxes suchen" placeholder="Suchen …" value={search} onChange={e=>updateSearch(e.target.value)}/>{search&&<button onClick={()=>updateSearch('')} className="icon-btn" title="Suche löschen">×</button>}</div>
       {error&&<div role="alert" className="alert">{error}</div>}
+      {preferencesError&&<div role="alert" className="alert">Einstellungen: {preferencesError}</div>}
       {!ready&&<div className="alert">Einstellungen nicht geladen.</div>}
       {loading&&<p className="empty">Sandboxes werden geladen …</p>}
       {!loading&&!sections.length&&<div className="empty"><Box size={30}/><h3>{search?'Keine Treffer':'Keine Sandboxes'}</h3></div>}

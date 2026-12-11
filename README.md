@@ -63,9 +63,12 @@ cargo test --locked --workspace
 npm run tauri dev
 ```
 
-Mit `npm run tauri build -- --bundles nsis` erstellst du die Windows-Anwendung und den Installer. Die EXE liegt
+Mit `npm run tauri build -- --bundles nsis -- --locked` erstellst du die Windows-Anwendung und den Installer. Die EXE liegt
 anschließend unter `target/release/sbx-launcher.exe`, der Installer unter `target/release/bundle/nsis/`. GitHub Actions
 stellt beide Dateien im Artefakt `SBX-Launcher-Windows-x64` bereit.
+
+Die CI verwendet `npm ci` und Cargo mit `--locked`, damit die Builds die in den Lockdateien festgelegten
+Abhängigkeiten verwenden.
 
 ## Windows-x64-Build unter Linux
 
