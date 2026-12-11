@@ -13,6 +13,9 @@ Starte `sbx-launcher.exe` direkt oder verwende den Installer `SBX Launcher_<Vers
 unter Linux legt beide Dateien in `bin/` ab. Der Launcher läuft mit normalen Benutzerrechten. Da die EXE unsigniert
 ist, kann Windows SmartScreen beim Start eine Warnung anzeigen.
 
+Beim Schließen merkt sich der Launcher Fenstergröße, Position und Maximierungszustand und stellt sie beim nächsten
+Start wieder her. Wenn du das Fenster maximiert schließt, startet es wieder maximiert.
+
 ## Sandboxes öffnen und finden
 
 Ein Doppelklick auf eine Sandbox oder ein Klick auf **Öffnen** startet `sbx run --name NAME`. Über **Linux-Shell**
@@ -45,6 +48,8 @@ die übergeordnete Gruppe. Löschst du eine Hauptgruppe, findest du ihre Sandbox
 Der Launcher speichert Gruppenzuordnungen, Anzeigenamen, Favoriten und Notizen in
 `%LOCALAPPDATA%\SBX-Launcher\groups.json`. Sichere die Datei vor einem Update und verwende jeweils eine
 Launcher-Instanz, wenn du Einstellungen bearbeitest.
+
+Der Fensterzustand wird separat in `%APPDATA%\local.sbx.launcher\.window-state.json` gespeichert.
 
 Der Launcher ruft vorhandene Sandboxes ab und öffnet sie über `sbx`. Die Sandbox-Isolation, Netzwerkregeln und
 Sicherheitsrichtlinien verwaltet `sbx` weiterhin. Der Produktionsbuild lädt seine Oberfläche aus lokal gebündelten

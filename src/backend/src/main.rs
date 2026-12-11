@@ -10,6 +10,15 @@ mod tests;
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_state_flags(
+                    tauri_plugin_window_state::StateFlags::SIZE
+                        | tauri_plugin_window_state::StateFlags::POSITION
+                        | tauri_plugin_window_state::StateFlags::MAXIMIZED,
+                )
+                .build(),
+        )
         .invoke_handler(tauri::generate_handler![commands::inventory, commands::load_preferences, commands::save_preferences, commands::launch_sandbox])
         .run(tauri::generate_context!())
         .expect("SBX Launcher konnte nicht gestartet werden");
