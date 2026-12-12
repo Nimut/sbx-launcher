@@ -190,12 +190,12 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
           onClick={()=>setSelected(r.name)} onDoubleClick={()=>{if(!busy)start(r,'start');}}>
           <span className="sandbox-icon"><Box size={20}/></span>
           <span className="sandbox-name"><strong>{titleFor(r)}</strong><small>{r.label?r.name:r.agent||'Agent unbekannt'}</small></span>
-          {r.favorite&&<Star size={15} className="star" fill="currentColor"/>}{status(r)}<ChevronRight size={16} className="muted"/>
+          {r.favorite&&<Star size={15} className="star" fill="currentColor"/>}{status(r,true)}<ChevronRight size={16} className="muted"/>
         </button>)}
       </div>}
     </section>;
   }
-  const status=(r:Row)=>{const [label,cls]=statusFor(r.status);return <span className={'status '+cls}><i/>{label}</span>;};
+  const status=(r:Row,compact=false)=>{const [label,cls]=statusFor(r.status);return <span className={'status '+cls+(compact?' compact':'')} title={compact?label:undefined} role={compact?'img':undefined} aria-label={compact?`Status: ${label}`:undefined}><i aria-hidden="true"/>{!compact&&label}</span>;};
   const notices:{id:string;error:FeedbackError;onRetry?:()=>void}[]=[];
   if(!ready)notices.push({id:'preferences-feedback',error:failure('preferences',preferencesError),onRetry:()=>window.location.reload()});
   if(error)notices.push({id:'inventory-feedback',error:failure('inventory',error,{hasData:updatedAt!==null}),onRetry:()=>window.dispatchEvent(new Event('sbx-refresh'))});

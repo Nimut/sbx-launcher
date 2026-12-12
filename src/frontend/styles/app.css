@@ -141,6 +141,7 @@
 .list { min-width: max-content; }
 .sandbox { white-space: nowrap; }
 .sandbox>.status, .sandbox>.muted { flex-shrink: 0; }
+.status.compact { justify-content: center; min-width: 16px; min-height: 20px; }
 .column-resizer {
   position: relative;
   cursor: col-resize;
