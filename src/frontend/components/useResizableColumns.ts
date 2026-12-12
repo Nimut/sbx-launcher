@@ -1,6 +1,7 @@
 import {useEffect,useLayoutEffect,useRef,useState,type CSSProperties,type HTMLAttributes} from 'react';
 import {defaultSizes as defaults,minimumSizes as minimum,maximumSize,type ColumnSizes} from '../models/view';
 import {saveViewPreferences} from '../services/sbxApi';
+import {failure,type FeedbackError} from '../models/feedback';
 
 type Side = 'sidebar' | 'details';
 type Widths = Record<Side,number>;
@@ -24,7 +25,7 @@ export default function useResizableColumns(sidebar:boolean,initial:ColumnSizes|
   const latest = useRef(preferred);
   const [limits,setLimits] = useState({available:Infinity,bodyHeight:Infinity});
   const [resizing,setResizing] = useState<Side|null>(null);
-  const [error,setError] = useState('');
+  const [error,setError] = useState<FeedbackError|null>(null);
   const {available,bodyHeight} = limits;
   const detailsBelow = available<minimum.details+(sidebar ? minimum.sidebar : 0);
   const widths = fitWidths(preferred,available,sidebar,detailsBelow);
@@ -61,8 +62,8 @@ export default function useResizableColumns(sidebar:boolean,initial:ColumnSizes|
 
   function saveSizes() {
     if (persist) {
-      void saveViewPreferences({columns:latest.current}).then(()=>setError(''))
-        .catch(()=>setError('Spaltengrößen konnten nicht gespeichert werden.'));
+      void saveViewPreferences({columns:latest.current}).then(()=>setError(null))
+        .catch(error=>setError(failure('columns',error)));
     }
   }
 
@@ -138,5 +139,5 @@ export default function useResizableColumns(sidebar:boolean,initial:ColumnSizes|
   const style = {
     '--sidebar-width':`${widths.sidebar}px`,'--details-width':`${widths.details}px`,'--details-height':`${detailsHeight}px`,
   } as CSSProperties;
-  return {appRef,mainRef,style,resizing,error,detailsBelow,handleProps};
+  return {appRef,mainRef,style,resizing,error,retry:saveSizes,detailsBelow,handleProps};
 }

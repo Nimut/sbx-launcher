@@ -1,0 +1,35 @@
+export type FailureKind = 'inventory' | 'preferences' | 'save' | 'terminal' | 'shell' | 'clipboard' | 'theme' | 'window' | 'columns' | 'group-name';
+export type FeedbackError = {id:FailureKind;title:string;message:string;details?:string};
+
+export function errorDetails(cause:unknown):string {
+  if (cause == null) return '';
+  if (cause instanceof Error) return cause.message;
+  if (typeof cause === 'string') return cause.trim();
+  try { return JSON.stringify(cause) ?? String(cause); }
+  catch { return String(cause); }
+}
+
+export function failure(kind:FailureKind,cause?:unknown,options:{hasData?:boolean}={}):FeedbackError {
+  const details=errorDetails(cause);
+  const messages:Record<FailureKind,[string,string]> = {
+    inventory:['Aktualisierung fehlgeschlagen','Die Sandbox-Liste konnte nicht geladen werden. Prüfe, ob SBX und Docker verfügbar sind, und versuche es erneut.'],
+    preferences:['Einstellungen nicht geladen','Gruppen, Favoriten und Notizen konnten nicht geladen werden. Versuche es erneut. Deine gespeicherten Einstellungen werden nicht überschrieben.'],
+    save:['Speichern fehlgeschlagen','Die Änderungen konnten nicht gespeichert werden. Prüfe den Zugriff auf das Datenverzeichnis und versuche es erneut.'],
+    terminal:['Terminalstart fehlgeschlagen','Die Sandbox konnte nicht im Terminal geöffnet werden. Prüfe, ob SBX und ein unterstütztes Terminal verfügbar sind.'],
+    shell:['Shellstart fehlgeschlagen','Die Linux-Shell konnte nicht geöffnet werden. Prüfe, ob SBX und ein unterstütztes Terminal verfügbar sind.'],
+    clipboard:['Kopieren fehlgeschlagen','Der Befehl konnte nicht in die Zwischenablage kopiert werden. Du kannst ihn im Befehlsfeld markieren und manuell kopieren.'],
+    theme:['Darstellung nicht gespeichert','Die gewählte Ansicht ist aktiv, konnte aber nicht für den nächsten Start gespeichert werden.'],
+    window:['Fensterdarstellung nicht angepasst','Die gewählte Ansicht ist aktiv. Der Fensterrahmen konnte nicht an die Darstellung angepasst werden.'],
+    columns:['Spaltengrößen nicht gespeichert','Die gewählten Spaltengrößen gelten für diese Sitzung, konnten aber nicht für den nächsten Start gespeichert werden.'],
+    'group-name':['Gruppe bereits vorhanden','Dieser Gruppenname ist bereits vergeben. Wähle einen anderen Namen.'],
+  };
+  let [title,message]=messages[kind];
+  if (kind==='inventory' && /sbx (?:wurde nicht gefunden|konnte nicht gestartet werden)/i.test(details)) {
+    message='SBX konnte nicht gestartet werden. Prüfe, ob SBX installiert und über den PATH erreichbar ist, und versuche es erneut.';
+  }
+  if ((kind==='terminal'||kind==='shell') && /Sandbox existiert nicht mehr/i.test(details)) {
+    message='Diese Sandbox ist nicht mehr verfügbar. Aktualisiere die Liste und wähle eine vorhandene Sandbox aus.';
+  }
+  if (kind==='inventory' && options.hasData) message+=' Die zuletzt geladenen Daten bleiben sichtbar.';
+  return {id:kind,title,message,...(details ? {details} : {})};
+}
