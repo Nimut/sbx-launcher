@@ -5,8 +5,8 @@ pub async fn inventory() -> Result<Vec<Sandbox>, String> {
     tauri::async_runtime::spawn_blocking(sbx::list_sandboxes).await.map_err(|e| e.to_string())?
 }
 #[tauri::command]
-pub fn load_preferences(legacy_view: Option<ViewSettings>) -> Result<Preferences, String> {
-    preferences::load_preferences(&preferences::data_dir()?, legacy_view.unwrap_or_default())
+pub fn load_preferences() -> Result<Preferences, String> {
+    preferences::load_preferences(&preferences::data_dir()?)
 }
 #[tauri::command]
 pub fn save_preferences(settings: Settings) -> Result<(), String> {

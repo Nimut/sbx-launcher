@@ -69,9 +69,8 @@ Gruppe. Löschst du eine Hauptgruppe, findest du ihre Sandboxes unter **Ohne Gru
 
 ## Lokale Daten
 
-Die Datei `settings.json` speichert Gruppenzuordnungen, Anzeigenamen, Favoriten und Notizen.
-Der Abschnitt `view` enthält das Farbschema und die Spaltengrößen. Beim ersten Start werden vorhandene Daten aus
-`groups.json` und dem WebView-Speicher übernommen. Die alte `groups.json` bleibt als Sicherung erhalten.
+Der Launcher speichert deine Gruppenzuordnungen, Anzeigenamen, Favoriten und Notizen zusammen mit dem Farbschema
+und den Spaltengrößen in `settings.json`. Du findest die Datei je nach Betriebssystem hier:
 
 | Plattform | Verzeichnis |
 | --- | --- |
@@ -79,11 +78,12 @@ Der Abschnitt `view` enthält das Farbschema und die Spaltengrößen. Beim erste
 | macOS | `~/Library/Application Support/SBX-Launcher` |
 | Linux | `$XDG_DATA_HOME/SBX-Launcher` oder standardmäßig `~/.local/share/SBX-Launcher` |
 
-Der Fensterzustand wird separat im Anwendungsdatenverzeichnis des Betriebssystems gespeichert.
+Fenstergröße, Position und Maximierungszustand merkt sich der Launcher separat im Anwendungsdatenverzeichnis
+des Betriebssystems.
 
-Der Launcher ruft vorhandene Sandboxes ab und öffnet sie über `sbx`. Die Sandbox-Isolation, Netzwerkregeln und
-Sicherheitsrichtlinien verwaltet `sbx` weiterhin. Der Produktionsbuild lädt seine Oberfläche aus lokal gebündelten
-Dateien und prüft Sandbox-Namen, bevor er einen Start- oder Shell-Befehl ausführt.
+Der Launcher zeigt deine vorhandenen Sandboxes an und öffnet sie über `sbx`. Auch die Isolation, Netzwerkregeln
+und Sicherheitsrichtlinien verwaltet `sbx`. Die Oberfläche ist in der fertigen Anwendung enthalten und wird lokal
+geladen. Bevor der Launcher eine Sandbox startet oder eine Shell öffnet, prüft er den Sandbox-Namen.
 
 ## Entwicklung unter Windows
 

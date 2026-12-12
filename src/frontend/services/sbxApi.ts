@@ -6,7 +6,7 @@ import type {ViewSettings} from '../models/view';
 type Preferences = Settings & {view:ViewSettings};
 let pendingViewSave:Promise<void> = Promise.resolve();
 export const inventory=()=>invoke<Sandbox[]>('inventory');
-export const loadPreferences=(legacyView:ViewSettings)=>invoke<Preferences>('load_preferences',{legacyView});
+export const loadPreferences=()=>invoke<Preferences>('load_preferences');
 export function saveViewPreferences(view:ViewSettings):Promise<void> {
   const save = pendingViewSave.then(()=>invoke<void>('save_view_preferences',{view}));
   pendingViewSave = save.catch(()=>{});

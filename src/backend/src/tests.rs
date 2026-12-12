@@ -18,7 +18,7 @@ use crate::{models::*, preferences::*, sbx::*, terminal::Action};
     settings.groups.insert("Work".into());
     settings.entries.insert("my-project".into(), Entry { group: "Work".into(), note: "Lokale Notiz".into(), favorite: true, ..Default::default() });
     save_settings(tmp.path(), settings.clone()).unwrap(); save_settings(tmp.path(), settings.clone()).unwrap();
-    let loaded = load_preferences(tmp.path(), ViewSettings::default()).unwrap().settings; assert!(loaded.entry("my-project").favorite);
+    let loaded = load_preferences(tmp.path()).unwrap().settings; assert!(loaded.entry("my-project").favorite);
     assert_eq!(loaded.entry("my-project").note, "Lokale Notiz");
     assert_eq!(loaded.entry("my-project").group, "Work");
 }
@@ -33,33 +33,13 @@ fn subgroup_settings_roundtrip_and_validate_parents() {
 
     validate_settings(&settings).unwrap();
     save_settings(tmp.path(), settings.clone()).unwrap();
-    let mut loaded = load_preferences(tmp.path(), ViewSettings::default()).unwrap().settings;
+    let mut loaded = load_preferences(tmp.path()).unwrap().settings;
     assert_eq!(loaded.group_parents, settings.group_parents);
 
     loaded.group_parents.insert("Work".into(), "Containers".into());
     assert!(validate_settings(&loaded).is_err());
     loaded.group_parents.insert("Work".into(), "Missing".into());
     assert!(validate_settings(&loaded).is_err());
-}
-
-#[test]
-fn migrates_groups_and_view_once() {
-    let dir = tempfile::tempdir().unwrap();
-    let path = dir.path();
-    let legacy_groups = r#"{"groups":["Work"],"groupParents":{"Infra":"Work"},"entries":{"my-project":{"group":"Infra","favorite":true}}}"#;
-    std::fs::write(path.join("groups.json"), legacy_groups).unwrap();
-    let columns = ColumnSizes { sidebar: 250, details: 400, details_height: 300 };
-    let legacy_view = ViewSettings { theme: Some(Theme::Dark), columns: Some(columns) };
-
-    let migrated = load_preferences(path, legacy_view.clone()).unwrap();
-    assert!(migrated.settings.entry("my-project").favorite);
-    assert_eq!(migrated.settings.group_parents["Infra"], "Work");
-    assert_eq!(migrated.view, legacy_view);
-    assert_eq!(std::fs::read_to_string(path.join("groups.json")).unwrap(), legacy_groups);
-
-    let reopened = load_preferences(path, ViewSettings { theme: Some(Theme::Light), columns: None }).unwrap();
-    assert_eq!(reopened.view, legacy_view);
-    assert!(path.join("settings.json").is_file());
 }
 
 #[test]
@@ -80,7 +60,7 @@ fn group_and_view_saves_preserve_each_other() {
         columns: Some(ColumnSizes { sidebar: 1, ..columns }),
     }).is_err());
 
-    let saved = load_preferences(path, ViewSettings::default()).unwrap();
+    let saved = load_preferences(path).unwrap();
     assert!(saved.settings.groups.contains("Work"));
     assert_eq!(saved.view, ViewSettings { theme: Some(Theme::Light), columns: Some(columns) });
 }

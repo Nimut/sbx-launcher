@@ -59,30 +59,19 @@ fn read_json<T: serde::de::DeserializeOwned>(dir: &Path, name: &str) -> Result<O
     }
 }
 
-fn read_preferences(dir: &Path, legacy_view: ViewSettings) -> Result<(Preferences, bool)> {
-    let (mut preferences, migrated) = match read_json::<Preferences>(dir, SETTINGS_FILE)? {
-        Some(preferences) => (preferences, false),
-        None => {
-            let legacy = read_json::<Settings>(dir, "groups.json")?;
-            let migrated = legacy.is_some() || legacy_view != ViewSettings::default();
-            (Preferences { settings: legacy.unwrap_or_default(), view: legacy_view }, migrated)
-        }
-    };
+fn read_preferences(dir: &Path) -> Result<Preferences> {
+    let mut preferences = read_json::<Preferences>(dir, SETTINGS_FILE)?.unwrap_or_default();
     let settings = &mut preferences.settings;
     settings.groups.extend(settings.entries.values()
         .filter(|entry| !entry.group.is_empty()).map(|entry| entry.group.clone()));
     validate_settings(settings)?;
     validate_view(&preferences.view)?;
-    Ok((preferences, migrated))
+    Ok(preferences)
 }
 
-pub fn load_preferences(dir: &Path, legacy_view: ViewSettings) -> Result<Preferences> {
+pub fn load_preferences(dir: &Path) -> Result<Preferences> {
     let _guard = SETTINGS_LOCK.lock().map_err(|error| error.to_string())?;
-    let (preferences, migrated) = read_preferences(dir, legacy_view)?;
-    if migrated {
-        save_json(&dir.join(SETTINGS_FILE), &preferences)?;
-    }
-    Ok(preferences)
+    read_preferences(dir)
 }
 
 fn validate_view(view: &ViewSettings) -> Result<()> {
@@ -134,7 +123,7 @@ pub fn validate_settings(settings: &Settings) -> Result<()> {
 pub fn save_settings(dir: &Path, settings: Settings) -> Result<()> {
     validate_settings(&settings)?;
     let _guard = SETTINGS_LOCK.lock().map_err(|error| error.to_string())?;
-    let (mut preferences, _) = read_preferences(dir, ViewSettings::default())?;
+    let mut preferences = read_preferences(dir)?;
     preferences.settings = settings;
     save_json(&dir.join(SETTINGS_FILE), &preferences)
 }
@@ -142,7 +131,7 @@ pub fn save_settings(dir: &Path, settings: Settings) -> Result<()> {
 pub fn save_view(dir: &Path, view: ViewSettings) -> Result<()> {
     validate_view(&view)?;
     let _guard = SETTINGS_LOCK.lock().map_err(|error| error.to_string())?;
-    let (mut preferences, _) = read_preferences(dir, ViewSettings::default())?;
+    let mut preferences = read_preferences(dir)?;
     preferences.view.theme = view.theme.or(preferences.view.theme);
     preferences.view.columns = view.columns.or(preferences.view.columns);
     save_json(&dir.join(SETTINGS_FILE), &preferences)
