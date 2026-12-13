@@ -117,3 +117,18 @@ fn recreation_propagates_write_errors_and_can_be_retried() {
     recreate_preferences(dir.path(), Settings::default(), view.clone()).unwrap();
     assert_eq!(load_preferences(dir.path()).unwrap().view, view);
 }
+
+#[test]
+fn settings_read_errors_include_path_and_prevent_overwriting_until_readable() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("settings.json");
+    std::fs::create_dir(&file).unwrap();
+    let expected = format!("{} konnte nicht gelesen werden:", file.display());
+    assert!(load_preferences(dir.path()).unwrap_err().starts_with(&expected));
+    assert!(save_settings(dir.path(), Settings::default()).unwrap_err().starts_with(&expected));
+    assert!(save_view(dir.path(), ViewSettings::default()).unwrap_err().starts_with(&expected));
+    assert!(file.is_dir());
+    std::fs::remove_dir(&file).unwrap();
+    std::fs::write(&file, br#"{"groups":["Work"]}"#).unwrap();
+    assert!(load_preferences(dir.path()).unwrap().settings.groups.contains("Work"));
+}

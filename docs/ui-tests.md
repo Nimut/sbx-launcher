@@ -48,6 +48,9 @@ Sie starten und beenden ihren Vite-Server auf Port 1430 selbst. Sie prüfen insb
   aus dem Speicher übernommen.
   Das aktuelle Theme und die aktuellen Spaltengrößen werden ebenfalls gespeichert.
   Ein Schreibfehler bleibt sichtbar und kann erneut versucht werden.
+- Nicht lesbare Einstellungen blenden beim Start alle Daten aus. Nach erfolgreichem Laden bleiben bei einem Lesefehler
+  die Daten sichtbar, ausgegraut und für Maus und Tastatur gesperrt. „Erneut prüfen“ gibt sie nach erfolgreichem Laden
+  frei.
 - Unerwartete Frontend-Laufzeitfehler, nicht definierte IPC-Aufrufe und fehlende Bilder.
 
 Die bestehenden schnellen Modelltests bleiben über `npm test` separat ausführbar. Beide Testgruppen gemeinsam starten:

@@ -27,6 +27,7 @@ export function installFixtures({theme,features,fixtures,options={}}) {
   window.__TAURI_INTERNALS__={metadata:{currentWindow:{label:'main'},currentWebview:{label:'main'}},invoke:async(command,args={})=>{
     state.calls.push(command);state.requests.push({command,args:structuredClone(args)});
     if(command==='load_preferences'){
+      if(state.preferencesLoading)await new Promise(resolve=>{state.finishPreferencesLoading=()=>{state.preferencesLoading=false;resolve();};});
       if(state.failures.preferences)throw Error(fixtures.errors.load_preferences[state.failures.preferences]);
       return {...state.settings,view:state.view};
     }
@@ -36,6 +37,7 @@ export function installFixtures({theme,features,fixtures,options={}}) {
       return state.inventory;
     }
     if(command==='save_view_preferences'){
+      if(state.failures.preferences)throw Error(fixtures.errors.load_preferences[state.failures.preferences]);
       if(state.failures.viewSave)throw Error(fixtures.errors.save_view_preferences);
       state.view={...state.view,...args.view};return fixtures.responses[command];
     }

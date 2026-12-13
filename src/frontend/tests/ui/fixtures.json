@@ -110,7 +110,9 @@
     },
     "load_preferences": {
       "invalid": "/user-data/SBX-Launcher/settings.json ist ungültig: expected value at line 1 column 1",
-      "read": "Zugriff auf die Konfigurationsdatei verweigert. (os error 5)"
+      "read": "/user-data/SBX-Launcher/settings.json konnte nicht gelesen werden: Zugriff verweigert. (os error 5)",
+      "readEnglish": "/user-data/SBX-Launcher/settings.json konnte nicht gelesen werden: Permission denied (os error 13)",
+      "readLocked": "/user-data/SBX-Launcher/settings.json konnte nicht gelesen werden: Die Datei wird von einem anderen Prozess verwendet. (os error 32)"
     },
     "save_view_preferences": "settings.json: Zugriff beim Speichern der Darstellung verweigert. (os error 5)",
     "save_preferences": "settings.json: Die Datei konnte nicht ersetzt werden. (os error 5)",

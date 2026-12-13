@@ -18,8 +18,8 @@ export async function assertHealthyPage(page,{features,theme,runtimeErrors}){
   assert.equal(await page.evaluate(()=>[...document.images].every(image=>image.complete&&image.naturalWidth>0)),true,'Images must load successfully');
 }
 
-async function assertInventoryUnavailable(page){
-  await expect(page.locator('.main #inventory-feedback')).toBeVisible();
+async function assertDataUnavailable(page,feedbackId='inventory-feedback'){
+  await expect(page.locator(`.main #${feedbackId}`)).toBeVisible();
   await expect(page.locator('#sidebar')).toBeVisible();
   await expect(page.locator('#details')).toBeVisible();
   await expect(page.locator('.sidebar-group:visible')).toHaveCount(0);
@@ -32,20 +32,20 @@ async function assertInventoryUnavailable(page){
   await expect(page.locator('.details .empty')).toBeVisible();
   await expect(page.locator('.heading p')).toBeHidden();
   await expect(page.locator('.sidebar-foot')).toBeHidden();
-  await expect(page.locator('#inventory-feedback .retry')).toHaveText('Erneut prüfen');
-  await expect(page.locator('#inventory-feedback .feedback-message')).not.toContainText('zuletzt geladenen Daten');
+  await expect(page.locator(`#${feedbackId} .retry`)).toHaveText('Erneut prüfen');
+  await expect(page.locator(`#${feedbackId} .feedback-message`)).not.toContainText('zuletzt geladenen Daten');
   await expect(page.locator('footer .feedback-error-icon')).toBeVisible();
   await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
 }
 
 export async function assertSbxUnavailable(page){
-  await assertInventoryUnavailable(page);
+  await assertDataUnavailable(page);
   await expect(page.locator('#inventory-feedback .feedback-message')).toContainText('SBX installiert');
   await expect(page.locator('#inventory-feedback pre')).toHaveText(fixtureData.errors.inventory.missing);
 }
 
 export async function assertDockerUnavailable(page,variant='daemon'){
-  await assertInventoryUnavailable(page);
+  await assertDataUnavailable(page);
   await expect(page.locator('#inventory-feedback .feedback-title')).toHaveText('Docker nicht erreichbar');
   await expect(page.locator('#inventory-feedback .feedback-message')).toHaveText('Prüfe, ob Docker läuft und die Verbindung verfügbar ist. Versuche es anschließend erneut.');
   await expect(page.locator('#inventory-feedback pre')).toHaveText(fixtureData.errors.inventory[variant]);
@@ -64,12 +64,17 @@ async function assertInventoryQueryFailure(page,{hasSnapshot,variant,title,messa
   await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
   assert.equal(await feedback.evaluate(element=>Boolean(element.closest('[inert]'))),false);
   if(!hasSnapshot){
-    await assertInventoryUnavailable(page);
+    await assertDataUnavailable(page);
     return;
   }
+  await assertDataSuspended(page);
+}
+
+async function assertDataSuspended(page){
   for(const selector of ['#sidebar','.list','.search','#details','.sidebar-resizer','.details-resizer']){
     const region=page.locator(selector);
-    await expect(region).toBeVisible();
+    if(selector==='.list'&&await region.locator(':scope > *').count()===0)await expect(region).toBeAttached();
+    else await expect(region).toBeVisible();
     await expect(region).toHaveJSProperty('inert',true);
     await expect(region).toHaveAttribute('aria-disabled','true');
     await expect(region).toHaveCSS('filter','grayscale(1)');
@@ -89,6 +94,22 @@ export async function assertInventoryTimeout(page,{hasSnapshot=false,variant='ti
 export async function assertInvalidInventoryResponse(page,{hasSnapshot=false,variant='invalid'}={}){
   await assertInventoryQueryFailure(page,{hasSnapshot,variant,title:'SBX-Antwort nicht lesbar',
     message:'Die Sandbox-Liste konnte nicht verarbeitet werden. Versuche es erneut. Wenn der Fehler bestehen bleibt, prüfe, ob eine neuere Version von SBX oder SBX Launcher verfügbar ist.'});
+}
+
+export async function assertPreferencesUnreadable(page,{hasSnapshot=false,variant='read'}={}){
+  const feedback=page.locator('.main #preferences-feedback');
+  await expect(feedback).toBeVisible();
+  await expect(feedback.locator('.feedback-title')).toHaveText('Einstellungen nicht lesbar');
+  await expect(feedback.locator('.feedback-message')).toHaveText('Die gespeicherten Einstellungen konnten nicht gelesen werden. Prüfe die Zugriffsrechte auf die Datei und das Datenverzeichnis. Versuche es anschließend erneut.');
+  await expect(feedback.locator('pre')).toHaveText(fixtureData.errors.load_preferences[variant]);
+  await expect(feedback.locator('.retry')).toHaveText('Erneut prüfen');
+  await expect(feedback.getByRole('button',{name:'Einstellungen neu erstellen',exact:true})).toHaveCount(0);
+  await expect(page.locator('footer [role="status"]')).toContainText('Einstellungen nicht lesbar');
+  await expect(page.locator('footer .feedback-error-icon')).toBeVisible();
+  await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
+  assert.equal(await feedback.evaluate(element=>Boolean(element.closest('[inert]'))),false);
+  if(hasSnapshot)await assertDataSuspended(page);
+  else await assertDataUnavailable(page,'preferences-feedback');
 }
 
 export async function verifyScenario(page,{scenario,features,theme,runtimeErrors}){
@@ -195,7 +216,8 @@ export async function verifyScenario(page,{scenario,features,theme,runtimeErrors
       await expect(page.locator('footer .feedback-error-icon')).toBeVisible();
       await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
       await expect(status).not.toContainText('Bereit');
-      const expectedTitle=features.suspendInventoryOnTimeout&&[2,23].includes(errorNumber)?'Zeitlimit überschritten'
+      const expectedTitle=features.blockUnreadablePreferences&&[7,26].includes(errorNumber)?'Einstellungen nicht lesbar'
+        :features.suspendInventoryOnTimeout&&[2,23].includes(errorNumber)?'Zeitlimit überschritten'
         :features.recreatePreferences&&[6,25].includes(errorNumber)?'Einstellungen beschädigt'
         :features.suspendInventoryOnInvalidResponse&&[3,24].includes(errorNumber)?'SBX-Antwort nicht lesbar'
         :features.hideUnavailableDocker&&[4,5].includes(errorNumber)?'Docker nicht erreichbar':expectedTitles[errorNumber];
@@ -215,7 +237,7 @@ export async function verifyScenario(page,{scenario,features,theme,runtimeErrors
         await expect(page.locator('#preferences-feedback')).toBeVisible();
         const diagnostic=fixtureData.errors.load_preferences[scenario.options.failures.preferences];
         await expect(page.locator('#preferences-feedback pre')).toHaveText(diagnostic);
-        await expect(page.getByRole('button',{name:'Neue Gruppe',exact:true})).toBeDisabled();
+        await expect(page.getByRole('button',{name:'Neue Gruppe',exact:true,includeHidden:true})).toBeDisabled();
         await expect(page.locator('.editor')).toHaveCount(0);
       }
       if(features.recreatePreferences&&[6,25].includes(errorNumber)){
@@ -247,6 +269,7 @@ export async function verifyScenario(page,{scenario,features,theme,runtimeErrors
       if([4,5].includes(errorNumber)&&features.hideUnavailableDocker)await assertDockerUnavailable(page);
       if([2,23].includes(errorNumber)&&features.suspendInventoryOnTimeout)await assertInventoryTimeout(page,{hasSnapshot:errorNumber===23});
       if([3,24].includes(errorNumber)&&features.suspendInventoryOnInvalidResponse)await assertInvalidInventoryResponse(page,{hasSnapshot:errorNumber===24});
+      if([7,20,26].includes(errorNumber)&&features.blockUnreadablePreferences)await assertPreferencesUnreadable(page,{hasSnapshot:errorNumber===26});
       if(errorNumber===20)await expect(notices).toHaveCount(2);
       if(errorNumber===21)await expect(page.locator('.sidebar .nav').filter({hasText:'Web'})).toBeVisible();
       for(const details of await notices.locator('details').all())await expect(details).not.toHaveAttribute('open');

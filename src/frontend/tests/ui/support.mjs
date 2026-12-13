@@ -22,6 +22,7 @@ export async function inspectFeatures(directory){
     suspendInventoryOnTimeout:app.includes('isInventoryTimeout'),
     suspendInventoryOnInvalidResponse:app.includes('isInvalidInventoryResponse'),
     recreatePreferences:app.includes('api.recreatePreferences'),
+    blockUnreadablePreferences:app.includes('isPreferencesReadError'),
   };
 }
 

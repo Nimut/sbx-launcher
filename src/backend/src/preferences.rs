@@ -55,7 +55,7 @@ fn read_json<T: serde::de::DeserializeOwned>(dir: &Path, name: &str) -> Result<O
             .map(Some)
             .map_err(|error| format!("{} ist ungültig: {error}", dir.join(name).display())),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(format!("{name}: {error}")),
+        Err(error) => Err(format!("{} konnte nicht gelesen werden: {error}", dir.join(name).display())),
     }
 }
 

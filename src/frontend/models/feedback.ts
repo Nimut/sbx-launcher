@@ -29,6 +29,10 @@ export function isInvalidPreferences(cause:unknown):boolean {
   return /settings\.json ist ungültig:/i.test(errorDetails(cause));
 }
 
+export function isPreferencesReadError(cause:unknown):boolean {
+  return /settings\.json konnte nicht gelesen werden:/i.test(errorDetails(cause));
+}
+
 export function failure(kind:FailureKind,cause?:unknown,options:{hasData?:boolean}={}):FeedbackError {
   const details=errorDetails(cause);
   const messages:Record<FailureKind,[string,string]> = {
@@ -48,6 +52,9 @@ export function failure(kind:FailureKind,cause?:unknown,options:{hasData?:boolea
   if (kind==='preferences' && isInvalidPreferences(cause)) {
     title='Einstellungen beschädigt';
     message='Die gespeicherten Einstellungen sind ungültig. Korrigiere die Datei anhand der technischen Details oder erstelle eine neue. Versuche es anschließend erneut.';
+  } else if (kind==='preferences' && isPreferencesReadError(cause)) {
+    title='Einstellungen nicht lesbar';
+    message='Die gespeicherten Einstellungen konnten nicht gelesen werden. Prüfe die Zugriffsrechte auf die Datei und das Datenverzeichnis. Versuche es anschließend erneut.';
   }
   if (kind==='inventory' && isSbxUnavailable(cause)) {
     message='SBX konnte nicht gestartet werden. Prüfe, ob SBX installiert und über den PATH erreichbar ist, und versuche es erneut.';

@@ -10,7 +10,7 @@ import SandboxEditor from '../components/SandboxEditor';
 import useResizableColumns from '../components/useResizableColumns';
 import useTheme from '../components/useTheme';
 import Feedback,{type FeedbackAction} from '../components/Feedback';
-import {errorDetails,failure,isSbxUnavailable,isDockerUnavailable,isInventoryTimeout,isInvalidInventoryResponse,isInvalidPreferences,type FailureKind,type FeedbackError} from '../models/feedback';
+import {errorDetails,failure,isSbxUnavailable,isDockerUnavailable,isInventoryTimeout,isInvalidInventoryResponse,isInvalidPreferences,isPreferencesReadError,type FailureKind,type FeedbackError} from '../models/feedback';
 import type {Theme,ViewSettings} from '../models/view';
 
 const sandboxDragType='application/x-sbx-sandbox';
@@ -44,10 +44,19 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   const [dropTarget,setDropTarget]=useState<string|null>(null);
   const [updatedAt,setUpdatedAt]=useState<number|null>(null),[sidebar,setSidebar]=useState(true);
   const inventoryUnusable=isInventoryTimeout(error)||isInvalidInventoryResponse(error);
-  const sbxUnavailable=isSbxUnavailable(error)||isDockerUnavailable(error)||(inventoryUnusable&&updatedAt===null);
-  const inventorySuspended=inventoryUnusable&&updatedAt!==null&&!sbxUnavailable;
+  const preferencesUnreadable=isPreferencesReadError(preferencesError);
+  const sbxUnavailable=isSbxUnavailable(error)||isDockerUnavailable(error)||(inventoryUnusable&&updatedAt===null)||(preferencesUnreadable&&!preferencesLoaded);
+  const inventorySuspended=((inventoryUnusable&&updatedAt!==null)||(preferencesUnreadable&&preferencesLoaded))&&!sbxUnavailable;
   const inventoryBlocked=sbxUnavailable||inventorySuspended;
   const columns=useResizableColumns(sidebar,initialView.columns,ready);
+  const reportedReadErrors=useRef(new WeakSet<FeedbackError>());
+  useEffect(()=>{
+    for(const entry of [columns.error,...themeErrors]){
+      if(!entry||!isPreferencesReadError(entry.details)||reportedReadErrors.current.has(entry))continue;
+      reportedReadErrors.current.add(entry);
+      setPreferencesError(entry.details!);
+    }
+  },[columns.error,themeErrors]);
   useEffect(()=>{
     let active=true; let inFlight=false;
     async function refresh(){if(inFlight)return;inFlight=true;setRefreshing(true);try{const data=await api.inventory();if(active){setItems(data);setUpdatedAt(Date.now());setError('');setMessage('');}}catch(e){if(active)setError(errorDetails(e)||'Unbekannter Fehler bei der Sandbox-Abfrage.');}finally{inFlight=false;if(active){setLoading(false);setRefreshing(false);}}}
@@ -78,7 +87,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     setBusy(true);setMessage('');setActionError(null);
     try{await task();}
     catch(e){
-      if(kind==='save'&&isInvalidPreferences(e))setPreferencesError(errorDetails(e));
+      if(kind==='save'&&(isInvalidPreferences(e)||isPreferencesReadError(e)))setPreferencesError(errorDetails(e));
       else setActionError({error:failure(kind,e),retry:()=>void perform(task,kind,sandbox),sandbox});
     }
     finally{setBusy(false);}
@@ -233,8 +242,8 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     }:undefined});
   if(recreateError)notices.push({id:'preferences-create-feedback',error:recreateError});
   if(error)notices.push({id:'inventory-feedback',error:failure('inventory',error,{hasData:updatedAt!==null}),onRetry:()=>window.dispatchEvent(new Event('sbx-refresh')),retryLabel:inventoryBlocked?'Erneut prüfen':undefined});
-  if(columns.error)notices.push({id:'columns-feedback',error:columns.error,onRetry:columns.retry});
-  for(const entry of themeErrors)notices.push({id:`${entry.id}-feedback`,error:entry,onRetry:themeState.retry});
+  if(columns.error&&!(preferencesUnreadable&&isPreferencesReadError(columns.error.details)))notices.push({id:'columns-feedback',error:columns.error,onRetry:columns.retry});
+  for(const entry of themeErrors)if(!(preferencesUnreadable&&isPreferencesReadError(entry.details)))notices.push({id:`${entry.id}-feedback`,error:entry,onRetry:themeState.retry});
   const actionInDetails=Boolean(!sbxUnavailable&&actionError?.sandbox&&actionError.sandbox===row?.name);
   if(actionError)notices.push({id:'action-feedback',error:actionError.error,onRetry:actionError.retry});
   const feedbackError=notices.length>0;

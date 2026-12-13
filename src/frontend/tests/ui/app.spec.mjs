@@ -3,7 +3,7 @@ import {fileURLToPath} from 'node:url';
 import {cases} from './scenarios.mjs';
 import {fixtureData} from './fixtures.mjs';
 import {inspectFeatures,openApp,setFailures} from './support.mjs';
-import {assertHealthyPage,assertSbxUnavailable,assertDockerUnavailable,assertInventoryTimeout,assertInvalidInventoryResponse,verifyScenario} from './assertions.mjs';
+import {assertHealthyPage,assertSbxUnavailable,assertDockerUnavailable,assertInventoryTimeout,assertInvalidInventoryResponse,assertPreferencesUnreadable,verifyScenario} from './assertions.mjs';
 
 const root=fileURLToPath(new URL('../../../../',import.meta.url));
 const features=await inspectFeatures(root);
@@ -85,14 +85,14 @@ test('Terminalfehler bleibt nach erfolgreicher Hintergrundaktualisierung sichtba
   await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
 });
 
-test('Nicht geladene Einstellungen werden durch erfolgreiche andere Aktionen nicht überschrieben',async({page,baseURL},testInfo)=>{
+test('Nicht lesbare Einstellungen bleiben nach erfolgreicher Sandbox-Abfrage ausgeblendet und werden nicht überschrieben',async({page,baseURL},testInfo)=>{
   const scenario=scenarioById('error-07-preferences-unreadable');
   const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
   await scenario.run(page,features);
-  await page.getByRole('button',{name:'Öffnen',exact:true}).click();
-  await expect(footer(page)).toHaveText('Einstellungen nicht geladen');
+  await page.getByRole('button',{name:'Aktualisieren',exact:true}).click();
+  await assertPreferencesUnreadable(page);
   await expect(page.locator('.editor')).toHaveCount(0);
-  await expect(page.getByRole('button',{name:'Neue Gruppe',exact:true})).toBeDisabled();
+  await expect(page.getByRole('button',{name:'Neue Gruppe',exact:true,includeHidden:true})).toBeDisabled();
   const writes=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.calls.filter(command=>command==='save_preferences'||command==='save_view_preferences'));
   expect(writes).toEqual([]);
   await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
@@ -306,5 +306,126 @@ test('Neuerstellte Einstellungen beheben einen unabhängigen SBX-Fehler nicht',a
   await expect(page.locator('#preferences-feedback')).toHaveCount(0);
   await assertSbxUnavailable(page);
   await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
+  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+});
+
+for(const variant of ['read','readEnglish','readLocked']){
+  test(`Lesefehler (${variant}) beim Start blendet Daten trotz erfolgreicher Sandbox-Abfrage bis zur erfolgreichen Prüfung aus`,async({page,baseURL},testInfo)=>{
+    const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario:{options:{failures:{preferences:variant}}}});
+    await assertPreferencesUnreadable(page,{variant});
+    await page.getByRole('button',{name:'Aktualisieren',exact:true}).click();
+    await assertPreferencesUnreadable(page,{variant});
+    await page.locator('#preferences-feedback .retry').click();
+    await assertPreferencesUnreadable(page,{variant});
+    await setFailures(page,{preferences:null});
+    await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.preferencesLoading=true;});
+    await page.locator('#preferences-feedback .retry').click();
+    await expect(page.locator('#preferences-feedback .retry')).toBeDisabled();
+    await assertPreferencesUnreadable(page,{variant});
+    await page.waitForFunction(()=>typeof window.__SBX_SCREENSHOTS__.finishPreferencesLoading==='function');
+    await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishPreferencesLoading());
+    await expect(page.locator('#preferences-feedback')).toHaveCount(0);
+    await expect(page.locator('.sandbox:visible')).toHaveCount(fixtureData.responses.inventory.length);
+    await expect(page.getByRole('button',{name:'Web',exact:true})).toBeVisible();
+    await expect(page.getByRole('button',{name:'Neue Gruppe',exact:true})).toBeEnabled();
+    await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
+    const writes=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.calls.filter(command=>['save_preferences','save_view_preferences','recreate_preferences'].includes(command)));
+    expect(writes).toEqual([]);
+    await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  });
+
+  test(`Lesefehler (${variant}) während der Arbeit sperrt geladene Daten und erhält Auswahl und ungespeicherte Eingaben`,async({page,baseURL},testInfo)=>{
+    const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features});
+    await page.getByRole('button',{name:'Web',exact:true}).click();
+    await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
+    const draft=fixtureData.responses.load_preferences.entries['web-portal'].note+'\nNoch nicht gespeichert.';
+    await page.getByRole('textbox',{name:'Notizen',exact:true}).fill(draft);
+    await setFailures(page,{preferences:variant});
+    await page.locator('.editor button').click();
+    await assertPreferencesUnreadable(page,{hasSnapshot:true,variant});
+    await expect(page.locator('.editor textarea')).toHaveValue(draft);
+    await expect(page.locator('.sandbox').first().click({timeout:400})).rejects.toThrow();
+    await page.locator('#preferences-feedback summary').click();
+    await expect(page.locator('#preferences-feedback pre')).toBeVisible();
+    await page.keyboard.press('Tab');
+    expect(await page.evaluate(()=>Boolean(document.activeElement.closest('[inert]')))).toBe(false);
+    await page.getByRole('button',{name:'Aktualisieren',exact:true}).click();
+    await assertPreferencesUnreadable(page,{hasSnapshot:true,variant});
+    await page.locator('#preferences-feedback .retry').click();
+    await assertPreferencesUnreadable(page,{hasSnapshot:true,variant});
+    await setFailures(page,{preferences:null});
+    await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.preferencesLoading=true;});
+    await page.locator('#preferences-feedback .retry').click();
+    await expect(page.locator('#preferences-feedback .retry')).toBeDisabled();
+    await assertPreferencesUnreadable(page,{hasSnapshot:true,variant});
+    await page.waitForFunction(()=>typeof window.__SBX_SCREENSHOTS__.finishPreferencesLoading==='function');
+    await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishPreferencesLoading());
+    await expect(page.locator('#preferences-feedback')).toHaveCount(0);
+    await expect(page.locator('.main h1')).toHaveText('Web');
+    await expect(page.locator('.sandbox.selected')).toContainText('web-portal');
+    await expect(page.getByRole('textbox',{name:'Notizen',exact:true})).toHaveValue(draft);
+    for(const selector of ['#sidebar','.list','.search','#details','.sidebar-resizer','.details-resizer']){
+      await expect(page.locator(selector)).toHaveJSProperty('inert',false);
+      await expect(page.locator(selector)).toHaveCSS('opacity','1');
+    }
+    await expect(page.locator('.editor button')).toBeEnabled();
+    await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
+    const state=await page.evaluate(()=>({settings:window.__SBX_SCREENSHOTS__.settings,requests:window.__SBX_SCREENSHOTS__.requests}));
+    const {view,...settings}=fixtureData.responses.load_preferences;
+    expect(state.settings).toEqual(settings);
+    expect(state.requests.filter(request=>request.command==='save_preferences')).toHaveLength(1);
+    expect(state.requests.filter(request=>['save_view_preferences','recreate_preferences'].includes(request.command))).toEqual([]);
+    await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  });
+}
+
+for(const trigger of ['theme','columns']){
+  test(`Lesefehler bei ${trigger} sperrt vorhandene Daten und erhält den ausstehenden Speichervorgang`,async({page,baseURL},testInfo)=>{
+    const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features});
+    await setFailures(page,{preferences:'read'});
+    let theme=testInfo.project.name;
+    if(trigger==='theme'){
+      await page.getByRole('button',{name:'Dunkle Ansicht',exact:true}).click();
+      theme=theme==='dark'?'light':'dark';
+    }else{
+      await page.getByRole('separator',{name:'Breite der Seitenleiste',exact:true}).focus();
+      await page.keyboard.press('ArrowRight');
+    }
+    await assertPreferencesUnreadable(page,{hasSnapshot:true});
+    await expect(page.locator('#theme-feedback,#columns-feedback')).toHaveCount(0);
+    await setFailures(page,{preferences:null});
+    await page.locator('#preferences-feedback .retry').click();
+    await expect(page.locator('#preferences-feedback')).toHaveCount(0);
+    await expect(page.locator('.list')).toHaveJSProperty('inert',false);
+    const pending=page.locator(trigger==='theme'?'#theme-feedback':'#columns-feedback');
+    await expect(pending).toBeVisible();
+    await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
+    await pending.locator('.retry').click();
+    await expect(pending).toHaveCount(0);
+    await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
+    const state=await page.evaluate(()=>({view:window.__SBX_SCREENSHOTS__.view,settings:window.__SBX_SCREENSHOTS__.settings}));
+    const {view,...settings}=fixtureData.responses.load_preferences;
+    expect(state.settings).toEqual(settings);
+    if(trigger==='theme')expect(state.view.theme).toBe(theme);
+    else expect(state.view.columns.sidebar).toBe(view.columns.sidebar+10);
+    await assertHealthyPage(page,{features,theme,runtimeErrors});
+  });
+}
+
+test('Erfolgreich geladene leere Einstellungen zählen beim späteren Lesefehler als vorhandener Datenstand',async({page,baseURL},testInfo)=>{
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario:{options:{empty:true}}});
+  await expect(page.locator('.sandbox')).toHaveCount(0);
+  await page.getByRole('button',{name:'Neue Gruppe',exact:true}).click();
+  await page.getByRole('textbox',{name:'Gruppenname',exact:true}).fill('Neues Projekt');
+  await setFailures(page,{preferences:'read'});
+  await page.getByRole('button',{name:'Gruppe speichern',exact:true}).click();
+  await assertPreferencesUnreadable(page,{hasSnapshot:true});
+  await expect(page.locator('.app')).not.toHaveAttribute('data-sbx-unavailable');
+  await setFailures(page,{preferences:null});
+  await page.locator('#preferences-feedback .retry').click();
+  await expect(page.locator('#preferences-feedback')).toHaveCount(0);
+  await expect(page.locator('#sidebar')).toHaveJSProperty('inert',false);
+  await expect(page.getByRole('textbox',{name:'Gruppenname',exact:true})).toHaveValue('Neues Projekt');
+  expect(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings.groups)).toEqual([]);
   await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
 });
