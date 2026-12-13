@@ -11,6 +11,8 @@
     "test:ui": "node node_modules/@playwright/test/cli.js test",
     "test:ui:report": "node node_modules/@playwright/test/cli.js show-report test-artifacts/ui/report",
     "test:all": "npm test && npm run test:ui",
+    "screenshots": "node scripts/screenshots.mjs",
+    "screenshots:install": "npm run test:ui:install",
     "tauri": "node src/tooling/tauri.mjs"
   },
   "dependencies": {
