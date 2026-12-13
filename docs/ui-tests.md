@@ -46,6 +46,10 @@ Sie starten und beenden ihren Vite-Server auf Port 1430 selbst. Sie prüfen insb
   Nach erfolgreicher Aktualisierung wird die erste Sandbox der sichtbaren Listenansicht ausgewählt. Filter und Suche
   bleiben erhalten. Bei einer leeren Liste wird keine Sandbox ausgewählt. Gespeicherte Einstellungen bleiben erhalten.
 - Ausbleibende Schreibaufrufe, wenn Einstellungen nicht geladen werden konnten.
+- Ein Schreibfehler beim Speichern der Darstellung erscheint oberhalb der Sandbox-Liste mit einem Hinweis auf den
+  Schreibzugriff, technischen Details und einer Wiederholung.
+  Die gewählte Darstellung bleibt aktiv. Gruppen, Liste und Details bleiben bedienbar. „Erneut versuchen“ speichert
+  die aktuell gewählte Darstellung. Nach erfolgreichem Speichern verschwinden Fehler und rotes Statussymbol.
 - Kopierfehler erscheinen als kompakter Hinweis oberhalb der Befehlsfelder. Der betroffene Befehl wird für das manuelle
   Kopieren markiert. Technische Details lassen sich aufklappen. Gruppen, Liste und Details bleiben bedienbar.
   Das Kopiersymbol wiederholt den Versuch. Erfolgreiches Kopieren entfernt den Hinweis und zeigt den grünen Status.

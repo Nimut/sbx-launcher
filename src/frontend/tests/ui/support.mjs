@@ -30,6 +30,7 @@ export async function inspectFeatures(directory){
     shellFeedbackAboveButtons:app.includes("actionError?.error.id==='shell'"),
     missingSandboxFeedback:app.includes('missingSandboxErrors'),
     compactClipboardFeedback:app.includes('compactClipboardFeedback'),
+    centralThemeWriteError:(await readFile(join(directory,'src/frontend/models/feedback.ts'),'utf8')).includes('Die gewählte Darstellung ist aktiv'),
   };
 }
 

@@ -3,7 +3,7 @@ import {fileURLToPath} from 'node:url';
 import {cases} from './scenarios.mjs';
 import {fixtureData} from './fixtures.mjs';
 import {inspectFeatures,openApp,setFailures} from './support.mjs';
-import {assertHealthyPage,assertSbxUnavailable,assertDockerUnavailable,assertInventoryTimeout,assertInvalidInventoryResponse,assertPreferencesUnreadable,assertOrganizationFailure,assertGroupCreateFailure,assertGroupNameConflict,assertTerminalFailure,assertShellFailure,assertMissingSandbox,assertClipboardFailure,verifyScenario} from './assertions.mjs';
+import {assertHealthyPage,assertSbxUnavailable,assertDockerUnavailable,assertInventoryTimeout,assertInvalidInventoryResponse,assertPreferencesUnreadable,assertOrganizationFailure,assertGroupCreateFailure,assertGroupNameConflict,assertTerminalFailure,assertShellFailure,assertMissingSandbox,assertClipboardFailure,assertThemeWriteFailure,verifyScenario} from './assertions.mjs';
 
 const root=fileURLToPath(new URL('../../../../',import.meta.url));
 const features=await inspectFeatures(root);
@@ -447,6 +447,87 @@ for(const kind of ['start','shell']){
     await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
   });
 }
+
+test('Schreibfehler der Darstellung erscheint über der Liste, erhält Daten und Eingaben und verschwindet erst nach erfolgreichem Speichern',async({page,baseURL},testInfo)=>{
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features});
+  await page.getByRole('button',{name:'Web',exact:true}).click();
+  await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
+  const draft='Notiz vor dem Themewechsel, noch nicht gespeichert.';
+  const note=page.getByRole('textbox',{name:'Notizen',exact:true});
+  await note.fill(draft);
+  await setFailures(page,{viewSave:true});
+  await page.getByRole('button',{name:'Dunkle Ansicht',exact:true}).click();
+  const theme=testInfo.project.name==='dark'?'light':'dark';
+  await expect(page.locator('html')).toHaveAttribute('data-theme',theme);
+  await assertThemeWriteFailure(page);
+  const feedback=page.locator('#theme-feedback');
+  await expect(feedback.locator('details')).not.toHaveAttribute('open');
+  await feedback.locator('summary').click();
+  await expect(feedback.locator('pre')).toBeVisible();
+  expect(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.view.theme)).toBe(testInfo.project.name);
+  await page.getByRole('button',{name:'Aktualisieren',exact:true}).click();
+  await assertThemeWriteFailure(page);
+  await expect(page.locator('.main h1')).toHaveText('Web');
+  await expect(page.locator('.sandbox.selected')).toContainText('web-portal');
+  await expect(note).toHaveValue(draft);
+  await setFailures(page,{viewSave:false});
+  await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.viewSaving=true;});
+  await feedback.locator('.retry').click();
+  await page.waitForFunction(()=>typeof window.__SBX_SCREENSHOTS__.finishViewSaving==='function');
+  await assertThemeWriteFailure(page);
+  await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishViewSaving());
+  await expect(feedback).toHaveCount(0);
+  await expect(page.locator('footer .feedback-error-icon')).toHaveCount(0);
+  await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
+  await expect(note).toHaveValue(draft);
+  const state=await page.evaluate(()=>({view:window.__SBX_SCREENSHOTS__.view,settings:window.__SBX_SCREENSHOTS__.settings,
+    requests:window.__SBX_SCREENSHOTS__.requests}));
+  const {view,...settings}=fixtureData.responses.load_preferences;
+  expect(state.view).toEqual({...view,theme});
+  expect(state.settings).toEqual(settings);
+  expect(state.requests.filter(request=>request.command==='save_view_preferences').map(request=>request.args)).toEqual([
+    {view:{theme}},{view:{theme}},
+  ]);
+  expect(state.requests.filter(request=>['save_preferences','recreate_preferences'].includes(request.command))).toEqual([]);
+  await assertHealthyPage(page,{features,theme,runtimeErrors});
+});
+
+test('Wiederholung des Theme-Speicherfehlers speichert nach weiteren Wechseln die aktuell aktive Darstellung',async({page,baseURL},testInfo)=>{
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features});
+  const toggle=page.getByRole('button',{name:'Dunkle Ansicht',exact:true});
+  await setFailures(page,{viewSave:true});
+  await toggle.click();
+  await assertThemeWriteFailure(page);
+  await toggle.click();
+  await assertThemeWriteFailure(page);
+  await expect(page.locator('html')).toHaveAttribute('data-theme',testInfo.project.name);
+  await setFailures(page,{viewSave:false});
+  await page.locator('#theme-feedback .retry').click();
+  await expect(page.locator('#theme-feedback')).toHaveCount(0);
+  await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
+  const state=await page.evaluate(()=>({view:window.__SBX_SCREENSHOTS__.view,
+    requests:window.__SBX_SCREENSHOTS__.requests.filter(request=>request.command==='save_view_preferences').map(request=>request.args)}));
+  const first=testInfo.project.name==='dark'?'light':'dark';
+  expect(state.view.theme).toBe(testInfo.project.name);
+  expect(state.requests).toEqual([{view:{theme:first}},{view:{theme:testInfo.project.name}},{view:{theme:testInfo.project.name}}]);
+  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+});
+
+test('Erfolgreiches Speichern der Darstellung entfernt einen unabhängigen Fehler des Fensterrahmens nicht',async({page,baseURL},testInfo)=>{
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario:{options:{failures:{windowTheme:true}}}});
+  await expect(page.locator('#window-feedback')).toBeVisible();
+  await setFailures(page,{viewSave:true});
+  await page.getByRole('button',{name:'Dunkle Ansicht',exact:true}).click();
+  await assertThemeWriteFailure(page);
+  await setFailures(page,{viewSave:false});
+  await page.locator('#theme-feedback .retry').click();
+  await expect(page.locator('#theme-feedback')).toHaveCount(0);
+  await expect(page.locator('#window-feedback')).toBeVisible();
+  await expect(footer(page)).toHaveText('Fensterdarstellung nicht angepasst');
+  await expect(page.locator('footer .feedback-error-icon')).toBeVisible();
+  await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
+  await assertHealthyPage(page,{features,theme:testInfo.project.name==='dark'?'light':'dark',runtimeErrors});
+});
 
 test('Nicht lesbare Einstellungen bleiben nach erfolgreicher Sandbox-Abfrage ausgeblendet und werden nicht überschrieben',async({page,baseURL},testInfo)=>{
   const scenario=scenarioById('error-07-preferences-unreadable');
