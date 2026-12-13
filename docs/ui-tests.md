@@ -37,6 +37,10 @@ Sie starten und beenden ihren Vite-Server auf Port 1430 selbst. Sie prüfen insb
 - Fehler beim Terminalstart erscheinen über den Startbuttons. Gruppen, Liste und Details bleiben bedienbar.
   Die Diagnose lässt sich aufklappen. „Erneut versuchen“ startet dieselbe Sandbox auch nach einem Auswahlwechsel.
   Ein erfolgreicher zweiter Doppelklick entfernt den Fehler und zeigt das grüne Statussymbol.
+- Fehler beim Shellstart erscheinen über den Startbuttons und bieten technische Details und eine Wiederholung.
+  Gruppen, Liste und Details bleiben bedienbar. Die Wiederholung startet die Shell der ursprünglich gewählten Sandbox.
+  Nach einem erfolgreichen erneuten Start verschwindet der Fehler. Die Statuszeile zeigt „Shellstart angefordert.“
+  und das grüne Statussymbol.
 - Ausbleibende Schreibaufrufe, wenn Einstellungen nicht geladen werden konnten.
 - Bei fehlendem SBX oder nicht erreichbarem Docker bleiben die Seitenleisten sichtbar. Gruppen, Sandboxes und die Suche
   werden ausgeblendet.

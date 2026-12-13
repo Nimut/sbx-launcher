@@ -27,6 +27,7 @@ export async function inspectFeatures(directory){
     groupCreateFeedback:app.includes('groupCreateError'),
     scopedGroupNames:app.includes('groupNameExists'),
     terminalFeedbackAboveButtons:app.includes('terminalFeedbackAboveButtons'),
+    shellFeedbackAboveButtons:app.includes("actionError?.error.id==='shell'"),
   };
 }
 

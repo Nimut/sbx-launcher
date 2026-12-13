@@ -233,7 +233,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
       },
     };
   }
-  function start(r:Row,kind:'start'|'shell'){void perform(async()=>{await api.launch(r.name,kind);setMessage('Terminalstart angefordert.');},kind==='shell'?'shell':'terminal',r.name);}
+  function start(r:Row,kind:'start'|'shell'){void perform(async()=>{await api.launch(r.name,kind);setMessage(kind==='shell'?'Shellstart angefordert.':'Terminalstart angefordert.');},kind==='shell'?'shell':'terminal',r.name);}
   function copy(r:Row,kind:'start'|'shell'){void perform(async()=>{await api.copy(command(r.name,kind));setMessage('Kopiert.');},'clipboard',r.name);}
   function updateSearch(value:string){
     setSearch(value);
@@ -293,7 +293,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   if(columns.error&&!(preferencesUnreadable&&isPreferencesReadError(columns.error.details)))notices.push({id:'columns-feedback',error:columns.error,onRetry:columns.retry});
   for(const entry of themeErrors)if(!(preferencesUnreadable&&isPreferencesReadError(entry.details)))notices.push({id:`${entry.id}-feedback`,error:entry,onRetry:themeState.retry});
   const actionInDetails=Boolean(!sbxUnavailable&&actionError?.sandbox&&actionError.sandbox===row?.name);
-  const terminalFeedbackAboveButtons=actionInDetails&&actionError?.error.id==='terminal';
+  const terminalFeedbackAboveButtons=actionInDetails&&(actionError?.error.id==='terminal'||actionError?.error.id==='shell');
   if(actionError)notices.push({id:'action-feedback',error:actionError.error,onRetry:actionError.retry});
   if(groupCreateError)notices.push({id:'group-create-feedback',error:groupCreateError,onRetry:groupCreateError.id==='group-name'?undefined:()=>void saveNewGroup()});
   const organizationInDetails=Boolean(!sbxUnavailable&&row&&preferencesLoaded);

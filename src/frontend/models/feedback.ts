@@ -43,7 +43,7 @@ export function failure(kind:FailureKind,cause?:unknown,options:{hasData?:boolea
     organization:['Speichern fehlgeschlagen','Die Änderungen konnten nicht gespeichert werden. Prüfe den Schreibzugriff auf das Datenverzeichnis und versuche es erneut. Deine Eingaben bleiben erhalten.'],
     'group-create':['Gruppe nicht gespeichert','Die Gruppe konnte nicht gespeichert werden. Prüfe den Schreibzugriff auf das Datenverzeichnis und versuche es erneut.'],
     terminal:['Terminalstart fehlgeschlagen','Die Sandbox konnte nicht im Terminal geöffnet werden. Prüfe, ob SBX und ein unterstütztes Terminal verfügbar sind. Versuche es anschließend erneut.'],
-    shell:['Shellstart fehlgeschlagen','Die Linux-Shell konnte nicht geöffnet werden. Prüfe, ob SBX und ein unterstütztes Terminal verfügbar sind.'],
+    shell:['Shellstart fehlgeschlagen','Die Linux-Shell konnte nicht geöffnet werden. Prüfe, ob SBX und ein unterstütztes Terminal verfügbar sind. Versuche es anschließend erneut.'],
     clipboard:['Kopieren fehlgeschlagen','Der Befehl konnte nicht in die Zwischenablage kopiert werden. Du kannst ihn im Befehlsfeld markieren und manuell kopieren.'],
     theme:['Darstellung nicht gespeichert','Die gewählte Ansicht ist aktiv, konnte aber nicht für den nächsten Start gespeichert werden.'],
     window:['Fensterdarstellung nicht angepasst','Die gewählte Ansicht ist aktiv. Der Fensterrahmen konnte nicht an die Darstellung angepasst werden.'],

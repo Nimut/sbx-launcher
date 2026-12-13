@@ -169,11 +169,11 @@ export async function assertGroupCreateFailure(page,{inSidebar=true}={}){
   for(const selector of ['#sidebar','.list','.search','#details'])await expect(page.locator(selector)).toHaveJSProperty('inert',false);
 }
 
-export async function assertTerminalFailure(page){
+async function assertLaunchFailure(page,{title,message}){
   const feedback=page.locator('#details #action-feedback');
   await expect(feedback).toBeVisible();
-  await expect(feedback.locator('.feedback-title')).toHaveText('Terminalstart fehlgeschlagen');
-  await expect(feedback.locator('.feedback-message')).toHaveText('Die Sandbox konnte nicht im Terminal geöffnet werden. Prüfe, ob SBX und ein unterstütztes Terminal verfügbar sind. Versuche es anschließend erneut.');
+  await expect(feedback.locator('.feedback-title')).toHaveText(title);
+  await expect(feedback.locator('.feedback-message')).toHaveText(message);
   await expect(feedback.locator('summary')).toHaveText('Technische Details');
   await expect(feedback.locator('pre')).toHaveText(fixtureData.errors.launch_sandbox.unavailable);
   await expect(feedback.locator('.retry')).toBeEnabled();
@@ -181,7 +181,7 @@ export async function assertTerminalFailure(page){
     bottom:element.getBoundingClientRect().bottom,
     buttons:document.querySelector('.launch-buttons').getBoundingClientRect().top,
   }));
-  assert.ok(position.bottom<=position.buttons,'Terminal feedback must appear above the launch buttons');
+  assert.ok(position.bottom<=position.buttons,'Launch feedback must appear above the launch buttons');
   for(const selector of ['#sidebar','.list','.search','#details'])await expect(page.locator(selector)).toHaveJSProperty('inert',false);
   await expect(page.getByRole('textbox',{name:'Sandboxes suchen'})).toBeEditable();
   await expect(page.getByRole('button',{name:'Web',exact:true})).toBeEnabled();
@@ -189,10 +189,20 @@ export async function assertTerminalFailure(page){
   await expect(page.getByRole('button',{name:'Öffnen',exact:true})).toBeEnabled();
   await expect(page.getByRole('button',{name:'Linux-Shell',exact:true})).toBeEnabled();
   await expect(page.getByRole('textbox',{name:'Notizen',exact:true})).toBeEditable();
-  await expect(page.locator('footer [role="status"]')).toHaveText('Terminalstart fehlgeschlagen');
+  await expect(page.locator('footer [role="status"]')).toHaveText(title);
   await expect(page.locator('footer .feedback-error-icon')).toBeVisible();
   await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
 }
+
+export const assertTerminalFailure=page=>assertLaunchFailure(page,{
+  title:'Terminalstart fehlgeschlagen',
+  message:'Die Sandbox konnte nicht im Terminal geöffnet werden. Prüfe, ob SBX und ein unterstütztes Terminal verfügbar sind. Versuche es anschließend erneut.',
+});
+
+export const assertShellFailure=page=>assertLaunchFailure(page,{
+  title:'Shellstart fehlgeschlagen',
+  message:'Die Linux-Shell konnte nicht geöffnet werden. Prüfe, ob SBX und ein unterstütztes Terminal verfügbar sind. Versuche es anschließend erneut.',
+});
 
 export async function assertGroupNameConflict(page){
   const feedback=page.locator('#sidebar #group-create-feedback');
@@ -299,7 +309,8 @@ export async function verifyScenario(page,{scenario,features,theme,runtimeErrors
       await expect(page.getByRole('textbox',{name:'Startbefehl',exact:true})).toHaveValue('sbx run --name web-portal');
       assert.ok(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.calls.includes('plugin:clipboard-manager|write_text')));break;
     case 29:{
-      await expect(status).toHaveText('Terminalstart angefordert.');
+      await expect(status).toHaveText(features.shellFeedbackAboveButtons?'Shellstart angefordert.':'Terminalstart angefordert.');
+      if(features.shellFeedbackAboveButtons)await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
       const request=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.requests.findLast(request=>request.command==='launch_sandbox'));
       assert.deepEqual(request.args,{name:'web-portal',kind:'shell'});break;
     }
@@ -377,6 +388,7 @@ export async function verifyScenario(page,{scenario,features,theme,runtimeErrors
       }
       if([8,11,12,13,14].includes(errorNumber)&&!(errorNumber===8&&features.organizationFeedback))await expect(page.locator('.details #action-feedback')).toBeVisible();
       if(errorNumber===11&&features.terminalFeedbackAboveButtons)await assertTerminalFailure(page);
+      if(errorNumber===12&&features.shellFeedbackAboveButtons)await assertShellFailure(page);
       if(errorNumber===8){
         if(features.organizationFeedback)await assertOrganizationFailure(page);
         await expect(page.locator('.editor').getByRole('button',{name:'Speichern',exact:true})).toBeEnabled();
