@@ -52,14 +52,14 @@ export async function assertDockerUnavailable(page,variant='daemon'){
   await expect(page.locator('footer [role="status"]')).toContainText('Docker nicht erreichbar');
 }
 
-export async function assertInventoryTimeout(page,{hasSnapshot=false,variant='timeout'}={}){
+async function assertInventoryQueryFailure(page,{hasSnapshot,variant,title,message}){
   const feedback=page.locator('.main #inventory-feedback');
   await expect(feedback).toBeVisible();
-  await expect(feedback.locator('.feedback-title')).toHaveText('Zeitlimit überschritten');
-  await expect(feedback.locator('.feedback-message')).toHaveText('Die Sandbox-Abfrage hat zu lange gedauert. Prüfe, ob SBX erreichbar ist. Versuche es anschließend erneut.');
+  await expect(feedback.locator('.feedback-title')).toHaveText(title);
+  await expect(feedback.locator('.feedback-message')).toHaveText(message);
   await expect(feedback.locator('pre')).toHaveText(fixtureData.errors.inventory[variant]);
   await expect(feedback.locator('.retry')).toHaveText('Erneut prüfen');
-  await expect(page.locator('footer [role="status"]')).toHaveText('Zeitlimit überschritten');
+  await expect(page.locator('footer [role="status"]')).toHaveText(title);
   await expect(page.locator('footer .feedback-error-icon')).toBeVisible();
   await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
   assert.equal(await feedback.evaluate(element=>Boolean(element.closest('[inert]'))),false);
@@ -79,6 +79,16 @@ export async function assertInventoryTimeout(page,{hasSnapshot=false,variant='ti
   await expect(page.locator('.heading p')).toBeVisible();
   if(await page.locator('.detail-body').count())await expect(page.locator('.detail-body')).toBeVisible();
   else await expect(page.locator('.details .empty')).toBeVisible();
+}
+
+export async function assertInventoryTimeout(page,{hasSnapshot=false,variant='timeout'}={}){
+  await assertInventoryQueryFailure(page,{hasSnapshot,variant,title:'Zeitlimit überschritten',
+    message:'Die Sandbox-Abfrage hat zu lange gedauert. Prüfe, ob SBX erreichbar ist. Versuche es anschließend erneut.'});
+}
+
+export async function assertInvalidInventoryResponse(page,{hasSnapshot=false,variant='invalid'}={}){
+  await assertInventoryQueryFailure(page,{hasSnapshot,variant,title:'SBX-Antwort nicht lesbar',
+    message:'Die Sandbox-Liste konnte nicht verarbeitet werden. Versuche es erneut. Wenn der Fehler bestehen bleibt, prüfe, ob eine neuere Version von SBX oder SBX Launcher verfügbar ist.'});
 }
 
 export async function verifyScenario(page,{scenario,features,theme,runtimeErrors}){
@@ -186,6 +196,7 @@ export async function verifyScenario(page,{scenario,features,theme,runtimeErrors
       await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
       await expect(status).not.toContainText('Bereit');
       const expectedTitle=features.suspendInventoryOnTimeout&&[2,23].includes(errorNumber)?'Zeitlimit überschritten'
+        :features.suspendInventoryOnInvalidResponse&&[3,24].includes(errorNumber)?'SBX-Antwort nicht lesbar'
         :features.hideUnavailableDocker&&[4,5].includes(errorNumber)?'Docker nicht erreichbar':expectedTitles[errorNumber];
       if(expectedTitle)await expect(status).toContainText(expectedTitle);
       if([1,2,3,4,5].includes(errorNumber)){
@@ -218,6 +229,7 @@ export async function verifyScenario(page,{scenario,features,theme,runtimeErrors
       if([1,22].includes(errorNumber)&&features.hideUnavailableSbx)await assertSbxUnavailable(page);
       if([4,5].includes(errorNumber)&&features.hideUnavailableDocker)await assertDockerUnavailable(page);
       if([2,23].includes(errorNumber)&&features.suspendInventoryOnTimeout)await assertInventoryTimeout(page,{hasSnapshot:errorNumber===23});
+      if([3,24].includes(errorNumber)&&features.suspendInventoryOnInvalidResponse)await assertInvalidInventoryResponse(page,{hasSnapshot:errorNumber===24});
       if(errorNumber===20)await expect(notices).toHaveCount(2);
       if(errorNumber===21)await expect(page.locator('.sidebar .nav').filter({hasText:'Web'})).toBeVisible();
       for(const details of await notices.locator('details').all())await expect(details).not.toHaveAttribute('open');

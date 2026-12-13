@@ -101,6 +101,8 @@
       "timeout": "JSON-Abfrage: Zeitlimit für sbx ls erreicht\nNamensabfrage: Zeitlimit für sbx ls erreicht",
       "timeoutEnglish": "JSON-Abfrage: sbx ls --json timed out\nNamensabfrage: sbx ls -q timed out",
       "invalid": "JSON-Abfrage: Ungültiges sbx-JSON: expected value at line 1 column 1\nNamensabfrage: Unerwartete Ausgabe von sbx ls -q: \"service unavailable\"",
+      "invalidFormat": "JSON-Abfrage: Unbekanntes sbx-Listenformat\nNamensabfrage: Unerwartete Ausgabe von sbx ls -q: \"service unavailable\"",
+      "invalidName": "JSON-Abfrage: Nicht unterstützter Sandbox-Name: \"invalid;name\"\nNamensabfrage: Unerwartete Ausgabe von sbx ls -q: \"invalid;name\"",
       "daemon": "JSON-Abfrage: sbx meldet exit status 1: Docker ist nicht erreichbar.\nNamensabfrage: sbx meldet exit status 1: Docker ist nicht erreichbar.",
       "daemonConnection": "JSON-Abfrage: sbx meldet exit status 1: Cannot connect to the Docker daemon. Is the docker daemon running?\nNamensabfrage: sbx meldet exit status 1: Cannot connect to the Docker daemon. Is the docker daemon running?",
       "daemonStopped": "JSON-Abfrage: sbx meldet exit status 1: Docker daemon is not running.\nNamensabfrage: sbx meldet exit status 1: Docker daemon is not running."

@@ -39,6 +39,8 @@ Sie starten und beenden ihren Vite-Server auf Port 1430 selbst. Sie prüfen insb
   werden ausgeblendet.
 - Ein Timeout vor der ersten erfolgreichen Abfrage blendet die Daten aus. Nach einer erfolgreichen Abfrage werden sie
   bei einem späteren Timeout ausgegraut und für Maus und Tastatur gesperrt. Die Fehlerbox bleibt bedienbar.
+- Eine ungültige SBX-Antwort blendet die Daten vor der ersten erfolgreichen Abfrage aus. Bereits geladene Daten werden
+  ausgegraut und für Maus und Tastatur gesperrt. Eine erfolgreiche erneute Abfrage gibt sie wieder frei.
 - Auswahl und ungespeicherte Eingaben bleiben nach einer erfolgreichen erneuten Abfrage erhalten.
 - Unerwartete Frontend-Laufzeitfehler, nicht definierte IPC-Aufrufe und fehlende Bilder.
 

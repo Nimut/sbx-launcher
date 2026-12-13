@@ -10,7 +10,7 @@ import SandboxEditor from '../components/SandboxEditor';
 import useResizableColumns from '../components/useResizableColumns';
 import useTheme from '../components/useTheme';
 import Feedback from '../components/Feedback';
-import {errorDetails,failure,isSbxUnavailable,isDockerUnavailable,isInventoryTimeout,type FailureKind,type FeedbackError} from '../models/feedback';
+import {errorDetails,failure,isSbxUnavailable,isDockerUnavailable,isInventoryTimeout,isInvalidInventoryResponse,type FailureKind,type FeedbackError} from '../models/feedback';
 import type {Theme,ViewSettings} from '../models/view';
 
 const sandboxDragType='application/x-sbx-sandbox';
@@ -40,9 +40,9 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   const [draggedSandbox,setDraggedSandbox]=useState<Row|null>(null);
   const [dropTarget,setDropTarget]=useState<string|null>(null);
   const [updatedAt,setUpdatedAt]=useState<number|null>(null),[sidebar,setSidebar]=useState(true);
-  const inventoryTimedOut=isInventoryTimeout(error);
-  const sbxUnavailable=isSbxUnavailable(error)||isDockerUnavailable(error)||(inventoryTimedOut&&updatedAt===null);
-  const inventorySuspended=inventoryTimedOut&&updatedAt!==null&&!sbxUnavailable;
+  const inventoryUnusable=isInventoryTimeout(error)||isInvalidInventoryResponse(error);
+  const sbxUnavailable=isSbxUnavailable(error)||isDockerUnavailable(error)||(inventoryUnusable&&updatedAt===null);
+  const inventorySuspended=inventoryUnusable&&updatedAt!==null&&!sbxUnavailable;
   const inventoryBlocked=sbxUnavailable||inventorySuspended;
   const columns=useResizableColumns(sidebar,initialView.columns,ready);
   useEffect(()=>{

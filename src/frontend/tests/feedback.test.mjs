@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {failure,errorDetails,isSbxUnavailable,isDockerUnavailable,isInventoryTimeout} from '../models/feedback.ts';
+import {failure,errorDetails,isSbxUnavailable,isDockerUnavailable,isInventoryTimeout,isInvalidInventoryResponse} from '../models/feedback.ts';
 import {fixtureData} from './ui/fixtures.mjs';
 
 test('inventory errors give actionable instructions and keep diagnostics in optional details',()=>{
@@ -49,6 +49,24 @@ test('inventory timeouts are identified before and after a successful query',()=
   for(const variant of ['missing','daemon','invalid']){
     assert.equal(isInventoryTimeout(fixtureData.errors.inventory[variant]),false);
   }
+});
+
+test('invalid inventory responses explain recovery and preserve both query diagnostics',()=>{
+  for(const variant of ['invalid','invalidFormat','invalidName']){
+    const cause=fixtureData.errors.inventory[variant];
+    assert.equal(isInvalidInventoryResponse(cause),true);
+    for(const diagnostic of cause.split('\n'))assert.equal(isInvalidInventoryResponse(new Error(diagnostic)),true);
+    for(const hasData of [false,true]){
+      const result=failure('inventory',cause,{hasData});
+      assert.equal(result.title,'SBX-Antwort nicht lesbar');
+      assert.equal(result.message,'Die Sandbox-Liste konnte nicht verarbeitet werden. Versuche es erneut. Wenn der Fehler bestehen bleibt, prüfe, ob eine neuere Version von SBX oder SBX Launcher verfügbar ist.');
+      assert.equal(result.details,cause);
+    }
+  }
+  for(const variant of ['missing','daemon','timeout','timeoutEnglish']){
+    assert.equal(isInvalidInventoryResponse(fixtureData.errors.inventory[variant]),false);
+  }
+  assert.equal(isInvalidInventoryResponse(undefined),false);
 });
 
 test('a removed sandbox asks the user to refresh instead of checking the terminal',()=>{

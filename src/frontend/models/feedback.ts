@@ -21,6 +21,10 @@ export function isInventoryTimeout(cause:unknown):boolean {
   return /Zeitlimit für sbx ls erreicht|sbx[^\n]*(?:timed out|timeout)/i.test(errorDetails(cause));
 }
 
+export function isInvalidInventoryResponse(cause:unknown):boolean {
+  return /Ungültiges sbx-JSON|Unbekanntes sbx-Listenformat|Nicht unterstützter Sandbox-Name|Unerwartete Ausgabe von sbx ls -q/i.test(errorDetails(cause));
+}
+
 export function failure(kind:FailureKind,cause?:unknown,options:{hasData?:boolean}={}):FeedbackError {
   const details=errorDetails(cause);
   const messages:Record<FailureKind,[string,string]> = {
@@ -44,10 +48,13 @@ export function failure(kind:FailureKind,cause?:unknown,options:{hasData?:boolea
   } else if (kind==='inventory' && isInventoryTimeout(cause)) {
     title='Zeitlimit überschritten';
     message='Die Sandbox-Abfrage hat zu lange gedauert. Prüfe, ob SBX erreichbar ist. Versuche es anschließend erneut.';
+  } else if (kind==='inventory' && isInvalidInventoryResponse(cause)) {
+    title='SBX-Antwort nicht lesbar';
+    message='Die Sandbox-Liste konnte nicht verarbeitet werden. Versuche es erneut. Wenn der Fehler bestehen bleibt, prüfe, ob eine neuere Version von SBX oder SBX Launcher verfügbar ist.';
   }
   if ((kind==='terminal'||kind==='shell') && /Sandbox existiert nicht mehr/i.test(details)) {
     message='Diese Sandbox ist nicht mehr verfügbar. Aktualisiere die Liste und wähle eine vorhandene Sandbox aus.';
   }
-  if (kind==='inventory' && options.hasData && !isSbxUnavailable(cause) && !isDockerUnavailable(cause) && !isInventoryTimeout(cause)) message+=' Die zuletzt geladenen Daten bleiben sichtbar.';
+  if (kind==='inventory' && options.hasData && !isSbxUnavailable(cause) && !isDockerUnavailable(cause) && !isInventoryTimeout(cause) && !isInvalidInventoryResponse(cause)) message+=' Die zuletzt geladenen Daten bleiben sichtbar.';
   return {id:kind,title,message,...(details ? {details} : {})};
 }

@@ -20,6 +20,7 @@ export async function inspectFeatures(directory){
     hideUnavailableSbx:app.includes('isSbxUnavailable'),
     hideUnavailableDocker:app.includes('isDockerUnavailable'),
     suspendInventoryOnTimeout:app.includes('isInventoryTimeout'),
+    suspendInventoryOnInvalidResponse:app.includes('isInvalidInventoryResponse'),
   };
 }
 
