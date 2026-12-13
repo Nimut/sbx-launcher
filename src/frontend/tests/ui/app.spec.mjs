@@ -3,7 +3,7 @@ import {fileURLToPath} from 'node:url';
 import {cases} from './scenarios.mjs';
 import {fixtureData} from './fixtures.mjs';
 import {inspectFeatures,openApp,setFailures} from './support.mjs';
-import {assertHealthyPage,assertSbxUnavailable,assertDockerUnavailable,assertInventoryTimeout,assertInvalidInventoryResponse,assertPreferencesUnreadable,assertOrganizationFailure,assertGroupCreateFailure,assertGroupNameConflict,assertTerminalFailure,assertShellFailure,assertMissingSandbox,verifyScenario} from './assertions.mjs';
+import {assertHealthyPage,assertSbxUnavailable,assertDockerUnavailable,assertInventoryTimeout,assertInvalidInventoryResponse,assertPreferencesUnreadable,assertOrganizationFailure,assertGroupCreateFailure,assertGroupNameConflict,assertTerminalFailure,assertShellFailure,assertMissingSandbox,assertClipboardFailure,verifyScenario} from './assertions.mjs';
 
 const root=fileURLToPath(new URL('../../../../',import.meta.url));
 const features=await inspectFeatures(root);
@@ -379,6 +379,74 @@ test('Entfernte Sandbox bleibt nach einer bereits vor dem Startfehler begonnenen
   await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
   await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
 });
+
+for(const kind of ['start','shell']){
+  const field=kind==='shell'?'Shell-Befehl':'Startbefehl';
+  const expectedCommand=kind==='shell'?'sbx exec -it web-portal bash':'sbx run --name web-portal';
+  test(`Kopierfehler (${field}) bleibt kompakt über den Befehlen, markiert den Befehl und verschwindet nach erfolgreichem Kopieren`,async({page,baseURL},testInfo)=>{
+    const scenario=scenarioById('error-14-clipboard');
+    const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
+    await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
+    const draft='Notiz vor dem Kopieren, noch nicht gespeichert.';
+    const note=page.getByRole('textbox',{name:'Notizen',exact:true});
+    await note.fill(draft);
+    const button=page.getByRole('button',{name:`${field} kopieren`,exact:true});
+    await button.click();
+    await assertClipboardFailure(page,{kind});
+    const feedback=page.locator('#action-feedback');
+    await expect(feedback.locator('details')).not.toHaveAttribute('open');
+    await feedback.locator('summary').click();
+    await expect(feedback.locator('pre')).toBeVisible();
+    await page.getByRole('button',{name:'Aktualisieren',exact:true}).click();
+    await assertClipboardFailure(page,{kind,focused:false});
+    await button.click();
+    await assertClipboardFailure(page,{kind});
+    await setFailures(page,{clipboard:false});
+    await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.copying=true;});
+    await button.click();
+    await expect(feedback).toHaveCount(0);
+    await expect(footer(page)).toHaveText('Vorgang wird ausgeführt …');
+    await expect(button).toBeDisabled();
+    await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
+    await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishCopying());
+    await expect(footer(page)).toHaveText('Kopiert.');
+    await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
+    await expect(page.locator('footer .feedback-error-icon')).toHaveCount(0);
+    await expect(feedback).toHaveCount(0);
+    await expect(page.getByRole('textbox',{name:field,exact:true})).not.toHaveAttribute('aria-describedby');
+    await expect(note).toHaveValue(draft);
+    const state=await page.evaluate(()=>({
+      copies:window.__SBX_SCREENSHOTS__.requests.filter(request=>request.command==='plugin:clipboard-manager|write_text').map(request=>request.args.text),
+      writes:window.__SBX_SCREENSHOTS__.calls.filter(command=>command==='save_preferences'),
+    }));
+    expect(state.copies).toEqual(Array(3).fill(expectedCommand));
+    expect(state.writes).toEqual([]);
+    await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  });
+
+  test(`Kopierfehler (${field}) behält seinen Bezug bei Auswahlwechsel und der erneute Klick kopiert den angezeigten Befehl`,async({page,baseURL},testInfo)=>{
+    const scenario=scenarioById('error-14-clipboard');
+    const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
+    await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
+    await page.getByRole('button',{name:`${field} kopieren`,exact:true}).click();
+    await assertClipboardFailure(page,{kind});
+    await page.locator('.sandbox').filter({hasText:'launcher-dev'}).click();
+    await assertClipboardFailure(page,{kind,inDetails:false});
+    await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
+    await assertClipboardFailure(page,{kind});
+    await setFailures(page,{clipboard:false});
+    await page.getByRole('button',{name:`${field} kopieren`,exact:true}).click();
+    await expect(page.locator('#action-feedback')).toHaveCount(0);
+    await expect(footer(page)).toHaveText('Kopiert.');
+    await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
+    await page.locator('.sandbox').filter({hasText:'launcher-dev'}).click();
+    await page.getByRole('button',{name:`${field} kopieren`,exact:true}).click();
+    const copies=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.requests.filter(request=>request.command==='plugin:clipboard-manager|write_text').map(request=>request.args.text));
+    const currentCommand=kind==='shell'?'sbx exec -it launcher-dev bash':'sbx run --name launcher-dev';
+    expect(copies).toEqual([expectedCommand,expectedCommand,currentCommand]);
+    await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  });
+}
 
 test('Nicht lesbare Einstellungen bleiben nach erfolgreicher Sandbox-Abfrage ausgeblendet und werden nicht überschrieben',async({page,baseURL},testInfo)=>{
   const scenario=scenarioById('error-07-preferences-unreadable');

@@ -8,7 +8,7 @@ const expectedTitles={
   1:'Aktualisierung fehlgeschlagen',2:'Aktualisierung fehlgeschlagen',3:'Aktualisierung fehlgeschlagen',4:'Aktualisierung fehlgeschlagen',5:'Aktualisierung fehlgeschlagen',
   6:'Einstellungen nicht geladen',7:'Einstellungen nicht geladen',8:'Speichern fehlgeschlagen',9:'Speichern fehlgeschlagen',10:'Gruppe bereits vorhanden',
   11:'Terminalstart fehlgeschlagen',12:'Shellstart fehlgeschlagen',13:'Terminalstart fehlgeschlagen',14:'Kopieren fehlgeschlagen',15:'Darstellung nicht gespeichert',
-  16:'Fensterdarstellung nicht angepasst',17:'Spaltengrößen nicht gespeichert',21:'Speichern fehlgeschlagen',
+  16:'Fensterdarstellung nicht angepasst',17:'Spaltengrößen nicht gespeichert',21:'Speichern fehlgeschlagen',27:'Kopieren fehlgeschlagen',
 };
 
 export async function assertHealthyPage(page,{features,theme,runtimeErrors}){
@@ -230,6 +230,42 @@ export async function assertMissingSandbox(page,{name='web-portal',inDetails=tru
   await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
 }
 
+export async function assertClipboardFailure(page,{kind='start',inDetails=true,focused=true}={}){
+  const feedback=page.locator('#action-feedback');
+  await expect(feedback).toBeVisible();
+  await expect(feedback).toHaveClass(/compact-feedback/);
+  await expect(feedback.locator('.retry,.feedback-actions')).toHaveCount(0);
+  await expect(feedback.locator('summary')).toHaveText('Details');
+  await expect(feedback.locator('pre')).toHaveText(fixtureData.errors['plugin:clipboard-manager|write_text']);
+  if(inDetails){
+    await expect(feedback.locator('.feedback-message')).toHaveText('Kopieren fehlgeschlagen. Bitte manuell kopieren.');
+    const position=await feedback.evaluate(element=>({
+      top:element.getBoundingClientRect().top,bottom:element.getBoundingClientRect().bottom,
+      buttons:document.querySelector('.launch-buttons').getBoundingClientRect().bottom,
+      commands:document.querySelector('.command-label').getBoundingClientRect().top,
+      height:element.getBoundingClientRect().height,
+    }));
+    assert.ok(position.buttons<=position.top&&position.bottom<=position.commands,'Clipboard feedback must precede the command list');
+    if(!await feedback.locator('details').evaluate(element=>element.open))assert.ok(position.height<=78,'Clipboard feedback must remain compact');
+    const input=page.getByRole('textbox',{name:kind==='shell'?'Shell-Befehl':'Startbefehl',exact:true});
+    await expect(input).toHaveAttribute('aria-describedby','action-feedback');
+    if(focused)await expect(input).toBeFocused();
+    assert.equal(await input.evaluate(element=>element.selectionStart===0&&element.selectionEnd===element.value.length),true,'The failed command must be selected for manual copying');
+  }else{
+    await expect(page.locator('.main #action-feedback')).toBeVisible();
+    await expect(feedback.locator('.feedback-title')).toContainText(`web-portal (${kind==='shell'?'Shell-Befehl':'Startbefehl'})`);
+    const position=await feedback.evaluate(element=>({bottom:element.getBoundingClientRect().bottom,list:document.querySelector('.list').getBoundingClientRect().top}));
+    assert.ok(position.bottom<=position.list,'Clipboard feedback must precede the sandbox list after a selection change');
+  }
+  for(const selector of ['#sidebar','.list','.search','#details'])await expect(page.locator(selector)).toHaveJSProperty('inert',false);
+  await expect(page.getByRole('button',{name:'Web',exact:true})).toBeEnabled();
+  await expect(page.getByRole('button',{name:'Startbefehl kopieren',exact:true})).toBeEnabled();
+  await expect(page.getByRole('button',{name:'Shell-Befehl kopieren',exact:true})).toBeEnabled();
+  await expect(page.locator('footer [role="status"]')).toContainText('Kopieren fehlgeschlagen');
+  await expect(page.locator('footer .feedback-error-icon')).toBeVisible();
+  await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
+}
+
 export async function assertGroupNameConflict(page){
   const feedback=page.locator('#sidebar #group-create-feedback');
   const input=page.getByRole('textbox',{name:'Gruppenname',exact:true});
@@ -416,6 +452,7 @@ export async function verifyScenario(page,{scenario,features,theme,runtimeErrors
       if([8,11,12,13,14].includes(errorNumber)&&!(errorNumber===8&&features.organizationFeedback)&&!(errorNumber===13&&features.missingSandboxFeedback))await expect(page.locator('.details #action-feedback')).toBeVisible();
       if(errorNumber===11&&features.terminalFeedbackAboveButtons)await assertTerminalFailure(page);
       if(errorNumber===12&&features.shellFeedbackAboveButtons)await assertShellFailure(page);
+      if(features.compactClipboardFeedback&&[14,27].includes(errorNumber))await assertClipboardFailure(page,{kind:errorNumber===27?'shell':'start'});
       if(errorNumber===8){
         if(features.organizationFeedback)await assertOrganizationFailure(page);
         await expect(page.locator('.editor').getByRole('button',{name:'Speichern',exact:true})).toBeEnabled();

@@ -29,6 +29,7 @@ export async function inspectFeatures(directory){
     terminalFeedbackAboveButtons:app.includes('terminalFeedbackAboveButtons'),
     shellFeedbackAboveButtons:app.includes("actionError?.error.id==='shell'"),
     missingSandboxFeedback:app.includes('missingSandboxErrors'),
+    compactClipboardFeedback:app.includes('compactClipboardFeedback'),
   };
 }
 

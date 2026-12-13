@@ -46,6 +46,9 @@ Sie starten und beenden ihren Vite-Server auf Port 1430 selbst. Sie prüfen insb
   Nach erfolgreicher Aktualisierung wird die erste Sandbox der sichtbaren Listenansicht ausgewählt. Filter und Suche
   bleiben erhalten. Bei einer leeren Liste wird keine Sandbox ausgewählt. Gespeicherte Einstellungen bleiben erhalten.
 - Ausbleibende Schreibaufrufe, wenn Einstellungen nicht geladen werden konnten.
+- Kopierfehler erscheinen als kompakter Hinweis oberhalb der Befehlsfelder. Der betroffene Befehl wird für das manuelle
+  Kopieren markiert. Technische Details lassen sich aufklappen. Gruppen, Liste und Details bleiben bedienbar.
+  Das Kopiersymbol wiederholt den Versuch. Erfolgreiches Kopieren entfernt den Hinweis und zeigt den grünen Status.
 - Bei fehlendem SBX oder nicht erreichbarem Docker bleiben die Seitenleisten sichtbar. Gruppen, Sandboxes und die Suche
   werden ausgeblendet.
 - Ein Timeout vor der ersten erfolgreichen Abfrage blendet die Daten aus. Nach einer erfolgreichen Abfrage werden sie

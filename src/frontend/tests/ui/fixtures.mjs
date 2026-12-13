@@ -67,6 +67,7 @@ export function installFixtures({theme,features,fixtures,options={}}) {
       return fixtures.responses[command];
     }
     if(command==='plugin:clipboard-manager|write_text'){
+      if(state.copying)await new Promise(resolve=>{state.finishCopying=()=>{state.copying=false;resolve();};});
       if(state.failures.clipboard)throw Error(fixtures.errors[command]);
       return fixtures.responses[command];
     }

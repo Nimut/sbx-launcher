@@ -20,7 +20,7 @@ const statusFor=(status:string)=>{const s=status.toLowerCase();return s==='runni
 const buildNumber=import.meta.env.VITE_BUILD_NUMBER;
 
 type AppProps = {settings:Settings|null;initialView:ViewSettings;initialTheme:Theme;preferencesError?:string};
-type ActionFailure = {error:FeedbackError;retry?:()=>void;sandbox?:string};
+type ActionFailure = {error:FeedbackError;retry?:()=>void;sandbox?:string;commandKind?:'start'|'shell'};
 type OrganizationDraft = {entry:Entry;group:string};
 
 export default function App({settings:initialSettings,initialView,initialTheme,preferencesError:initialPreferencesError}:AppProps){
@@ -43,6 +43,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   const [searchCollapsed,setSearchCollapsed]=useState<Record<string,boolean>>({});
   const addGroupButton=useRef<HTMLButtonElement>(null);
   const groupNameInput=useRef<HTMLInputElement>(null);
+  const startCommandInput=useRef<HTMLInputElement>(null),shellCommandInput=useRef<HTMLInputElement>(null);
   const [busy,setBusy]=useState(false),[loading,setLoading]=useState(true);
   const [refreshing,setRefreshing]=useState(true);
   const [newGroup,setNewGroup]=useState(''),[parentGroup,setParentGroup]=useState<string|null>(null);
@@ -110,6 +111,11 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   const sections=useMemo(()=>groupSections(groups,visible,filter,search),[groups,visible,filter,search]);
   const row=rows.find(r=>r.name===selected);
   useEffect(()=>{
+    if(inventoryBlocked||actionError?.error.id!=='clipboard'||actionError.sandbox!==selected)return;
+    const input=actionError.commandKind==='shell'?shellCommandInput.current:startCommandInput.current;
+    input?.focus();input?.select();
+  },[actionError,selected,inventoryBlocked]);
+  useEffect(()=>{
     if(selectFirstAfterRefresh||!visible.some(r=>r.name===selected)){
       setSelected(columns.appRef.current?.querySelector<HTMLElement>('.list .sandbox')?.dataset.sandboxName??'');
       setSelectFirstAfterRefresh(false);
@@ -119,7 +125,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   function groupLabel(name:string){return groups.get(name)?.path ?? name;}
   const groupCount=(g:string)=>counts.get(g) ?? 0;
   const running=rows.filter(r=>r.status.toLowerCase()==='running').length;
-  async function perform(task:()=>Promise<void>,kind:FailureKind='save',sandbox?:string){
+  async function perform(task:()=>Promise<void>,kind:FailureKind='save',sandbox?:string,commandKind?:'start'|'shell'){
     if(busy||(kind==='save'&&!ready))return;
     if(sandbox&&(kind==='terminal'||kind==='shell')&&missingSandboxErrorsRef.current.has(sandbox))return;
     setBusy(true);setMessage('');setActionError(null);
@@ -131,7 +137,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
         if(issue.id==='sandbox-missing'&&sandbox){
           const next=new Map(missingSandboxErrorsRef.current).set(sandbox,issue);
           missingSandboxErrorsRef.current=next;setMissingSandboxErrors(next);
-        }else setActionError({error:issue,retry:()=>void perform(task,kind,sandbox),sandbox});
+        }else setActionError({error:issue,retry:()=>void perform(task,kind,sandbox,commandKind),sandbox,commandKind});
       }
     }
     finally{setBusy(false);}
@@ -266,7 +272,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     };
   }
   function start(r:Row,kind:'start'|'shell'){void perform(async()=>{await api.launch(r.name,kind);setMessage(kind==='shell'?'Shellstart angefordert.':'Terminalstart angefordert.');},kind==='shell'?'shell':'terminal',r.name);}
-  function copy(r:Row,kind:'start'|'shell'){void perform(async()=>{await api.copy(command(r.name,kind));setMessage('Kopiert.');},'clipboard',r.name);}
+  function copy(r:Row,kind:'start'|'shell'){void perform(async()=>{await api.copy(command(r.name,kind));setMessage('Kopiert.');},'clipboard',r.name,kind);}
   function updateSearch(value:string){
     setSearch(value);
     setSearchCollapsed({});
@@ -314,7 +320,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     </section>;
   }
   const status=(r:Row,compact=false)=>{const [label,cls]=statusFor(r.status);return <span className={'status '+cls+(compact?' compact':'')} title={compact?label:undefined} role={compact?'img':undefined} aria-label={compact?`Status: ${label}`:undefined}><i aria-hidden="true"/>{!compact&&label}</span>;};
-  const notices:{id:string;error:FeedbackError;onRetry?:()=>void;retryLabel?:string;action?:FeedbackAction}[]=[];
+  const notices:{id:string;error:FeedbackError;onRetry?:()=>void;retryLabel?:string;action?:FeedbackAction;compact?:boolean}[]=[];
   if(!ready)notices.push({id:'preferences-feedback',error:failure('preferences',preferencesError),onRetry:()=>void retryPreferences(),retryLabel:'Erneut prüfen',
     action:isInvalidPreferences(preferencesError)?{
       label:'Einstellungen neu erstellen',onClick:()=>void recreatePreferences(),
@@ -326,7 +332,10 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   for(const entry of themeErrors)if(!(preferencesUnreadable&&isPreferencesReadError(entry.details)))notices.push({id:`${entry.id}-feedback`,error:entry,onRetry:themeState.retry});
   const actionInDetails=Boolean(!sbxUnavailable&&actionError?.sandbox&&actionError.sandbox===row?.name);
   const terminalFeedbackAboveButtons=actionInDetails&&(actionError?.error.id==='terminal'||actionError?.error.id==='shell');
-  if(actionError)notices.push({id:'action-feedback',error:actionError.error,onRetry:actionError.retry});
+  const compactClipboardFeedback=actionError?.error.id==='clipboard';
+  if(actionError)notices.push({id:'action-feedback',
+    error:compactClipboardFeedback&&!actionInDetails?{...actionError.error,title:`${actionError.error.title}: ${actionError.sandbox} (${actionError.commandKind==='shell'?'Shell-Befehl':'Startbefehl'})`}:actionError.error,
+    onRetry:compactClipboardFeedback?undefined:actionError.retry,compact:compactClipboardFeedback});
   const missingInDetails=!sbxUnavailable&&row?missingSandboxErrors.get(row.name):undefined;
   const missingFeedbackId=(name:string)=>`sandbox-missing-feedback-${name}`;
   for(const [name,issue] of missingSandboxErrors)notices.push({id:missingFeedbackId(name),
@@ -411,9 +420,9 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
       {terminalFeedbackAboveButtons&&actionError&&<Feedback id="action-feedback" error={actionError.error} onRetry={actionError.retry} disabled={busy}/>}
       {missingInDetails&&<Feedback id={missingFeedbackId(row.name)} error={missingInDetails} onRetry={()=>window.dispatchEvent(new Event('sbx-refresh'))} retryLabel="Liste aktualisieren" disabled={refreshing}/>}
       {<div className="launch-buttons"><button disabled={busy||Boolean(missingInDetails)} className="primary" onClick={()=>start(row,'start')}><Terminal size={17}/> Öffnen <ArrowUpRight size={15}/></button><button disabled={busy||Boolean(missingInDetails)} onClick={()=>start(row,'shell')}>Linux-Shell</button></div>}
-      {!terminalFeedbackAboveButtons&&actionInDetails&&actionError&&<Feedback id="action-feedback" error={actionError.error} onRetry={actionError.retry} disabled={busy}/>}
-      <label className="command-label">Startbefehl</label><div className="command"><input readOnly aria-label="Startbefehl" value={command(row.name)} onFocus={e=>e.target.select()}/><button title="Startbefehl kopieren" aria-label="Startbefehl kopieren" disabled={busy} onClick={()=>copy(row,'start')}><Copy size={16}/></button></div>
-      <label className="command-label">Shell-Befehl</label><div className="command"><input readOnly aria-label="Shell-Befehl" value={command(row.name,'shell')} onFocus={e=>e.target.select()}/><button title="Shell-Befehl kopieren" aria-label="Shell-Befehl kopieren" disabled={busy} onClick={()=>copy(row,'shell')}><Copy size={16}/></button></div>
+      {!terminalFeedbackAboveButtons&&actionInDetails&&actionError&&<Feedback id="action-feedback" error={actionError.error} compact={compactClipboardFeedback} onRetry={compactClipboardFeedback?undefined:actionError.retry} disabled={busy}/>}
+      <label className="command-label">Startbefehl</label><div className="command"><input ref={startCommandInput} readOnly aria-label="Startbefehl" aria-describedby={actionInDetails&&compactClipboardFeedback&&actionError?.commandKind==='start'?'action-feedback':undefined} value={command(row.name)} onFocus={e=>e.target.select()}/><button title="Startbefehl kopieren" aria-label="Startbefehl kopieren" disabled={busy} onClick={()=>copy(row,'start')}><Copy size={16}/></button></div>
+      <label className="command-label">Shell-Befehl</label><div className="command"><input ref={shellCommandInput} readOnly aria-label="Shell-Befehl" aria-describedby={actionInDetails&&compactClipboardFeedback&&actionError?.commandKind==='shell'?'action-feedback':undefined} value={command(row.name,'shell')} onFocus={e=>e.target.select()}/><button title="Shell-Befehl kopieren" aria-label="Shell-Befehl kopieren" disabled={busy} onClick={()=>copy(row,'shell')}><Copy size={16}/></button></div>
       {preferencesLoaded?<SandboxEditor key={row.name} row={row} groups={[...groups.values()]} disabled={busy||!ready||inventoryBlocked}
         draft={organizationDraft(row.name)} error={organizationErrors.get(row.name)}
         onDraftChange={entry=>setOrganizationDrafts(current=>new Map(current).set(row.name,{entry,group:row.group}))}

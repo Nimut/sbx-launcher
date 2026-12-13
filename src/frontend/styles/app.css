@@ -208,6 +208,9 @@
 .feedback-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .feedback-action-note { font-size: 11px; line-height: 1.5; margin-top: 9px; color: var(--muted); }
 .feedback:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.feedback.compact-feedback { padding: 7px 9px; gap: 7px; }
+.compact-feedback .feedback-message { margin: 0; }
+.compact-feedback details { margin-top: 4px; }
 #action-feedback { margin-bottom: 12px; }
 .editor .feedback { margin: 0; }
 .sidebar #group-create-feedback { flex-shrink: 0; margin: 4px 0 8px; }

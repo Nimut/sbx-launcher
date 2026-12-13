@@ -45,7 +45,7 @@ export function failure(kind:FailureKind,cause?:unknown,options:{hasData?:boolea
     terminal:['Terminalstart fehlgeschlagen','Die Sandbox konnte nicht im Terminal geöffnet werden. Prüfe, ob SBX und ein unterstütztes Terminal verfügbar sind. Versuche es anschließend erneut.'],
     shell:['Shellstart fehlgeschlagen','Die Linux-Shell konnte nicht geöffnet werden. Prüfe, ob SBX und ein unterstütztes Terminal verfügbar sind. Versuche es anschließend erneut.'],
     'sandbox-missing':['Sandbox nicht mehr verfügbar','Diese Sandbox ist nicht mehr verfügbar. Aktualisiere die Liste und wähle eine vorhandene Sandbox aus.'],
-    clipboard:['Kopieren fehlgeschlagen','Der Befehl konnte nicht in die Zwischenablage kopiert werden. Du kannst ihn im Befehlsfeld markieren und manuell kopieren.'],
+    clipboard:['Kopieren fehlgeschlagen','Bitte manuell kopieren.'],
     theme:['Darstellung nicht gespeichert','Die gewählte Ansicht ist aktiv, konnte aber nicht für den nächsten Start gespeichert werden.'],
     window:['Fensterdarstellung nicht angepasst','Die gewählte Ansicht ist aktiv. Der Fensterrahmen konnte nicht an die Darstellung angepasst werden.'],
     columns:['Spaltengrößen nicht gespeichert','Die gewählten Spaltengrößen gelten für diese Sitzung, konnten aber nicht für den nächsten Start gespeichert werden.'],
