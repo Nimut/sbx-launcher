@@ -18,6 +18,28 @@ export async function assertHealthyPage(page,{features,theme,runtimeErrors}){
   assert.equal(await page.evaluate(()=>[...document.images].every(image=>image.complete&&image.naturalWidth>0)),true,'Images must load successfully');
 }
 
+export async function assertSbxUnavailable(page){
+  await expect(page.locator('.main #inventory-feedback')).toBeVisible();
+  await expect(page.locator('#sidebar')).toBeVisible();
+  await expect(page.locator('#details')).toBeVisible();
+  await expect(page.locator('.sidebar-group:visible')).toHaveCount(0);
+  await expect(page.locator('.groups-heading')).toBeHidden();
+  await expect(page.locator('.group-section:visible')).toHaveCount(0);
+  await expect(page.locator('.sandbox:visible')).toHaveCount(0);
+  await expect(page.locator('.search')).toBeHidden();
+  await expect(page.locator('.detail-top')).toBeHidden();
+  await expect(page.locator('.detail-body')).toBeHidden();
+  await expect(page.locator('.details .empty')).toBeVisible();
+  await expect(page.locator('.heading p')).toBeHidden();
+  await expect(page.locator('.sidebar-foot')).toBeHidden();
+  await expect(page.locator('#inventory-feedback .retry')).toHaveText('Erneut prüfen');
+  await expect(page.locator('#inventory-feedback .feedback-message')).toContainText('SBX installiert');
+  await expect(page.locator('#inventory-feedback .feedback-message')).not.toContainText('zuletzt geladenen Daten');
+  await expect(page.locator('#inventory-feedback pre')).toHaveText(fixtureData.errors.inventory.missing);
+  await expect(page.locator('footer .feedback-error-icon')).toBeVisible();
+  await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
+}
+
 export async function verifyScenario(page,{scenario,features,theme,runtimeErrors}){
   const rows=page.locator('.sandbox');
   const status=page.locator('footer [role="status"]');
@@ -147,6 +169,7 @@ export async function verifyScenario(page,{scenario,features,theme,runtimeErrors
       if(errorNumber===10){await expect(page.locator('#action-feedback details')).toHaveCount(0);await expect(page.locator('#action-feedback .retry')).toHaveCount(0);}
       if(errorNumber===13)await expect(page.locator('#action-feedback .feedback-message')).toContainText('Aktualisiere die Liste');
       if(errorNumber===18)await expect(notices).toHaveCount(3);
+      if([1,22].includes(errorNumber)&&features.hideUnavailableSbx)await assertSbxUnavailable(page);
       if(errorNumber===20)await expect(notices).toHaveCount(2);
       if(errorNumber===21)await expect(page.locator('.sidebar .nav').filter({hasText:'Web'})).toBeVisible();
       for(const details of await notices.locator('details').all())await expect(details).not.toHaveAttribute('open');

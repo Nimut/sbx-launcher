@@ -17,6 +17,7 @@ export async function inspectFeatures(directory){
     unifiedPreferences,
     windowTheme:existsSync(themeFile)&&(await readFile(themeFile,'utf8')).includes('setTheme'),
     compactStatuses:app.includes('compact=false'),detailHeader:app.includes('detail-name'),
+    hideUnavailableSbx:app.includes('isSbxUnavailable'),
   };
 }
 

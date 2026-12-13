@@ -3,7 +3,7 @@ import {fileURLToPath} from 'node:url';
 import {cases} from './scenarios.mjs';
 import {fixtureData} from './fixtures.mjs';
 import {inspectFeatures,openApp,setFailures} from './support.mjs';
-import {assertHealthyPage,verifyScenario} from './assertions.mjs';
+import {assertHealthyPage,assertSbxUnavailable,verifyScenario} from './assertions.mjs';
 
 const root=fileURLToPath(new URL('../../../../',import.meta.url));
 const features=await inspectFeatures(root);
@@ -61,6 +61,34 @@ test('Nicht geladene Einstellungen werden durch erfolgreiche andere Aktionen nic
   await expect(page.locator('.editor')).toHaveCount(0);
   await expect(page.getByRole('button',{name:'Neue Gruppe',exact:true})).toBeDisabled();
   const writes=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.calls.filter(command=>command==='save_preferences'||command==='save_view_preferences'));
+  expect(writes).toEqual([]);
+  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+});
+
+test('SBX fehlt nach dem Laden: Daten werden ausgeblendet und nach Wiederholung mit ungespeicherten Eingaben angezeigt',async({page,baseURL},testInfo)=>{
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features});
+  await page.getByRole('button',{name:'Web',exact:true}).click();
+  await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
+  const draft=fixtureData.responses.load_preferences.entries['web-portal'].note+'\nNoch nicht gespeichert.';
+  await page.getByRole('textbox',{name:'Notizen',exact:true}).fill(draft);
+  await setFailures(page,{inventory:'missing'});
+  await page.getByRole('button',{name:'Aktualisieren',exact:true}).click();
+  await assertSbxUnavailable(page);
+  await expect(page.locator('.editor textarea')).toHaveValue(draft);
+  await expect(page.getByRole('button',{name:'Alle Sandboxes',exact:true})).toBeDisabled();
+  await page.locator('#inventory-feedback .retry').click();
+  await assertSbxUnavailable(page);
+  await setFailures(page,{inventory:null});
+  await page.locator('#inventory-feedback .retry').click();
+  await expect(page.locator('#inventory-feedback')).toHaveCount(0);
+  await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
+  await expect(page.locator('.main h1')).toHaveText('Web');
+  await expect(page.getByRole('button',{name:'Web',exact:true})).toBeVisible();
+  await expect(page.locator('.sandbox.selected')).toContainText('web-portal');
+  await expect(page.locator('.editor')).toBeVisible();
+  await expect(page.getByRole('textbox',{name:'Notizen',exact:true})).toHaveValue(draft);
+  await expect(page.locator('.heading p')).toBeVisible();
+  const writes=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.calls.filter(command=>command==='save_preferences'));
   expect(writes).toEqual([]);
   await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
 });

@@ -9,6 +9,10 @@ export function errorDetails(cause:unknown):string {
   catch { return String(cause); }
 }
 
+export function isSbxUnavailable(cause:unknown):boolean {
+  return /sbx (?:wurde nicht gefunden|konnte nicht gestartet werden)/i.test(errorDetails(cause));
+}
+
 export function failure(kind:FailureKind,cause?:unknown,options:{hasData?:boolean}={}):FeedbackError {
   const details=errorDetails(cause);
   const messages:Record<FailureKind,[string,string]> = {
@@ -24,12 +28,12 @@ export function failure(kind:FailureKind,cause?:unknown,options:{hasData?:boolea
     'group-name':['Gruppe bereits vorhanden','Dieser Gruppenname ist bereits vergeben. Wähle einen anderen Namen.'],
   };
   let [title,message]=messages[kind];
-  if (kind==='inventory' && /sbx (?:wurde nicht gefunden|konnte nicht gestartet werden)/i.test(details)) {
+  if (kind==='inventory' && isSbxUnavailable(cause)) {
     message='SBX konnte nicht gestartet werden. Prüfe, ob SBX installiert und über den PATH erreichbar ist, und versuche es erneut.';
   }
   if ((kind==='terminal'||kind==='shell') && /Sandbox existiert nicht mehr/i.test(details)) {
     message='Diese Sandbox ist nicht mehr verfügbar. Aktualisiere die Liste und wähle eine vorhandene Sandbox aus.';
   }
-  if (kind==='inventory' && options.hasData) message+=' Die zuletzt geladenen Daten bleiben sichtbar.';
+  if (kind==='inventory' && options.hasData && !isSbxUnavailable(cause)) message+=' Die zuletzt geladenen Daten bleiben sichtbar.';
   return {id:kind,title,message,...(details ? {details} : {})};
 }

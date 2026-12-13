@@ -207,3 +207,17 @@
 .feedback .retry { margin-top: 9px; font-size: 11px; min-height: 28px; padding: 4px 8px; }
 .feedback:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #action-feedback { margin-bottom: 12px; }
+
+.app[data-sbx-unavailable] .groups-heading,
+.app[data-sbx-unavailable] .sidebar-group,
+.app[data-sbx-unavailable] .group-form,
+.app[data-sbx-unavailable] .side-empty,
+.app[data-sbx-unavailable] .sidebar-foot,
+.app[data-sbx-unavailable] .sidebar .nav > span,
+.app[data-sbx-unavailable] .heading p,
+.app[data-sbx-unavailable] .search,
+.app[data-sbx-unavailable] .list,
+.app[data-sbx-unavailable] .details .detail-top,
+.app[data-sbx-unavailable] .details .detail-body { display: none; }
+.app[data-sbx-unavailable] .heading { margin-bottom: 18px; }
+.app[data-sbx-unavailable] .heading + .feedback { margin-top: 0; }
