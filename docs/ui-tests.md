@@ -35,8 +35,9 @@ Sie starten und beenden ihren Vite-Server auf Port 1430 selbst. Sie prüfen insb
 - Sichtbarkeit und Priorität aktiver Fehler gegenüber erfolgreichen anderen Aktionen.
 - Erfolgreiche Wiederholung und den Wechsel vom roten zum grünen Statussymbol.
 - Ausbleibende Schreibaufrufe, wenn Einstellungen nicht geladen werden konnten.
-- Bei fehlendem SBX bleiben die Seitenleisten sichtbar; Gruppen, Sandboxes und die Suche werden ausgeblendet.
-- Auswahl und ungespeicherte Eingaben bleiben nach einer erfolgreichen erneuten SBX-Prüfung erhalten.
+- Bei fehlendem SBX oder nicht erreichbarem Docker bleiben die Seitenleisten sichtbar. Gruppen, Sandboxes und die Suche
+  werden ausgeblendet.
+- Auswahl und ungespeicherte Eingaben bleiben nach einer erfolgreichen erneuten Abfrage erhalten.
 - Unerwartete Frontend-Laufzeitfehler, nicht definierte IPC-Aufrufe und fehlende Bilder.
 
 Die bestehenden schnellen Modelltests bleiben über `npm test` separat ausführbar. Beide Testgruppen gemeinsam starten:

@@ -18,6 +18,7 @@ export async function inspectFeatures(directory){
     windowTheme:existsSync(themeFile)&&(await readFile(themeFile,'utf8')).includes('setTheme'),
     compactStatuses:app.includes('compact=false'),detailHeader:app.includes('detail-name'),
     hideUnavailableSbx:app.includes('isSbxUnavailable'),
+    hideUnavailableDocker:app.includes('isDockerUnavailable'),
   };
 }
 

@@ -100,7 +100,9 @@
       "missing": "JSON-Abfrage: sbx konnte nicht gestartet werden (Installation/PATH prüfen): Das System kann die angegebene Datei nicht finden. (os error 2)\nNamensabfrage: sbx konnte nicht gestartet werden (Installation/PATH prüfen): Das System kann die angegebene Datei nicht finden. (os error 2)",
       "timeout": "JSON-Abfrage: Zeitlimit für sbx ls erreicht\nNamensabfrage: Zeitlimit für sbx ls erreicht",
       "invalid": "JSON-Abfrage: Ungültiges sbx-JSON: expected value at line 1 column 1\nNamensabfrage: Unerwartete Ausgabe von sbx ls -q: \"service unavailable\"",
-      "daemon": "JSON-Abfrage: sbx meldet exit status 1: Docker ist nicht erreichbar.\nNamensabfrage: sbx meldet exit status 1: Docker ist nicht erreichbar."
+      "daemon": "JSON-Abfrage: sbx meldet exit status 1: Docker ist nicht erreichbar.\nNamensabfrage: sbx meldet exit status 1: Docker ist nicht erreichbar.",
+      "daemonConnection": "JSON-Abfrage: sbx meldet exit status 1: Cannot connect to the Docker daemon. Is the docker daemon running?\nNamensabfrage: sbx meldet exit status 1: Cannot connect to the Docker daemon. Is the docker daemon running?",
+      "daemonStopped": "JSON-Abfrage: sbx meldet exit status 1: Docker daemon is not running.\nNamensabfrage: sbx meldet exit status 1: Docker daemon is not running."
     },
     "load_preferences": {
       "invalid": "settings.json ist ungültig: expected value at line 1 column 1",

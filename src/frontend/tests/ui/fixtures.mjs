@@ -44,7 +44,7 @@ export function installFixtures({theme,features,fixtures,options={}}) {
       state.settings=args.settings;return fixtures.responses.save_preferences;
     }
     if(command==='launch_sandbox'){
-      if(state.busy)return new Promise(()=>{});
+      if(state.busy)return new Promise(resolve=>{state.finishAction=()=>{state.busy=false;resolve(fixtures.responses[command]);};});
       if(state.failures.launch)throw Error(fixtures.errors.launch_sandbox[state.failures.launch==='removed'?'removed':'unavailable']);
       return fixtures.responses[command];
     }

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {failure,errorDetails,isSbxUnavailable} from '../models/feedback.ts';
+import {failure,errorDetails,isSbxUnavailable,isDockerUnavailable} from '../models/feedback.ts';
+import {fixtureData} from './ui/fixtures.mjs';
 
 test('inventory errors give actionable instructions and keep diagnostics in optional details',()=>{
   const cause='JSON-Abfrage: sbx konnte nicht gestartet werden (Installation/PATH prüfen): os error 2';
@@ -10,7 +11,6 @@ test('inventory errors give actionable instructions and keep diagnostics in opti
   assert.equal(result.details,cause);
   assert.doesNotMatch(result.message,/zuletzt geladenen/);
   assert.doesNotMatch(failure('inventory',cause,{hasData:true}).message,/zuletzt geladenen Daten/);
-  assert.match(failure('inventory','Docker ist nicht erreichbar.',{hasData:true}).message,/zuletzt geladenen Daten/);
 });
 
 test('missing or unavailable SBX is distinguished from inventory failures',()=>{
@@ -18,6 +18,20 @@ test('missing or unavailable SBX is distinguished from inventory failures',()=>{
   assert.equal(isSbxUnavailable(new Error('sbx konnte nicht gestartet werden: os error 2')),true);
   for(const cause of [undefined,'Docker ist nicht erreichbar.','Zeitlimit für sbx ls erreicht','Ungültiges sbx-JSON']){
     assert.equal(isSbxUnavailable(cause),false);
+  }
+});
+
+test('Docker connection failures show recovery guidance and preserve technical details',()=>{
+  for(const variant of ['daemon','daemonConnection','daemonStopped']){
+    const cause=fixtureData.errors.inventory[variant];
+    assert.equal(isDockerUnavailable(cause),true);
+    const result=failure('inventory',cause,{hasData:true});
+    assert.equal(result.title,'Docker nicht erreichbar');
+    assert.equal(result.message,'Prüfe, ob Docker läuft und die Verbindung verfügbar ist. Versuche es anschließend erneut.');
+    assert.equal(result.details,cause);
+  }
+  for(const variant of ['missing','timeout','invalid']){
+    assert.equal(isDockerUnavailable(fixtureData.errors.inventory[variant]),false);
   }
 });
 

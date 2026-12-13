@@ -18,7 +18,7 @@ export async function assertHealthyPage(page,{features,theme,runtimeErrors}){
   assert.equal(await page.evaluate(()=>[...document.images].every(image=>image.complete&&image.naturalWidth>0)),true,'Images must load successfully');
 }
 
-export async function assertSbxUnavailable(page){
+async function assertInventoryUnavailable(page){
   await expect(page.locator('.main #inventory-feedback')).toBeVisible();
   await expect(page.locator('#sidebar')).toBeVisible();
   await expect(page.locator('#details')).toBeVisible();
@@ -33,11 +33,23 @@ export async function assertSbxUnavailable(page){
   await expect(page.locator('.heading p')).toBeHidden();
   await expect(page.locator('.sidebar-foot')).toBeHidden();
   await expect(page.locator('#inventory-feedback .retry')).toHaveText('Erneut prüfen');
-  await expect(page.locator('#inventory-feedback .feedback-message')).toContainText('SBX installiert');
   await expect(page.locator('#inventory-feedback .feedback-message')).not.toContainText('zuletzt geladenen Daten');
-  await expect(page.locator('#inventory-feedback pre')).toHaveText(fixtureData.errors.inventory.missing);
   await expect(page.locator('footer .feedback-error-icon')).toBeVisible();
   await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
+}
+
+export async function assertSbxUnavailable(page){
+  await assertInventoryUnavailable(page);
+  await expect(page.locator('#inventory-feedback .feedback-message')).toContainText('SBX installiert');
+  await expect(page.locator('#inventory-feedback pre')).toHaveText(fixtureData.errors.inventory.missing);
+}
+
+export async function assertDockerUnavailable(page,variant='daemon'){
+  await assertInventoryUnavailable(page);
+  await expect(page.locator('#inventory-feedback .feedback-title')).toHaveText('Docker nicht erreichbar');
+  await expect(page.locator('#inventory-feedback .feedback-message')).toHaveText('Prüfe, ob Docker läuft und die Verbindung verfügbar ist. Versuche es anschließend erneut.');
+  await expect(page.locator('#inventory-feedback pre')).toHaveText(fixtureData.errors.inventory[variant]);
+  await expect(page.locator('footer [role="status"]')).toContainText('Docker nicht erreichbar');
 }
 
 export async function verifyScenario(page,{scenario,features,theme,runtimeErrors}){
@@ -144,13 +156,17 @@ export async function verifyScenario(page,{scenario,features,theme,runtimeErrors
       await expect(page.locator('footer .feedback-error-icon')).toBeVisible();
       await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
       await expect(status).not.toContainText('Bereit');
-      if(expectedTitles[errorNumber])await expect(status).toContainText(expectedTitles[errorNumber]);
+      const expectedTitle=features.hideUnavailableDocker&&[4,5].includes(errorNumber)?'Docker nicht erreichbar':expectedTitles[errorNumber];
+      if(expectedTitle)await expect(status).toContainText(expectedTitle);
       if([1,2,3,4,5].includes(errorNumber)){
         await expect(page.locator('#inventory-feedback')).toBeVisible();
         const variant=errorNumber===5?'daemon':scenario.options.failures.inventory;
         await expect(page.locator('#inventory-feedback pre')).toHaveText(fixtureData.errors.inventory[variant]);
         await expect(rows).toHaveCount(errorNumber===5?inventory.length:0);
-        if(errorNumber===5){await expect(search).toBeVisible();await expect(page.locator('#inventory-feedback .feedback-message')).toContainText('zuletzt geladenen Daten');}
+        if(errorNumber===5){
+          if(features.hideUnavailableDocker)await expect(search).toBeHidden();
+          else{await expect(search).toBeVisible();await expect(page.locator('#inventory-feedback .feedback-message')).toContainText('zuletzt geladenen Daten');}
+        }
         else await expect(search).toHaveCount(0);
       }
       if([6,7].includes(errorNumber)){
@@ -170,6 +186,7 @@ export async function verifyScenario(page,{scenario,features,theme,runtimeErrors
       if(errorNumber===13)await expect(page.locator('#action-feedback .feedback-message')).toContainText('Aktualisiere die Liste');
       if(errorNumber===18)await expect(notices).toHaveCount(3);
       if([1,22].includes(errorNumber)&&features.hideUnavailableSbx)await assertSbxUnavailable(page);
+      if([4,5].includes(errorNumber)&&features.hideUnavailableDocker)await assertDockerUnavailable(page);
       if(errorNumber===20)await expect(notices).toHaveCount(2);
       if(errorNumber===21)await expect(page.locator('.sidebar .nav').filter({hasText:'Web'})).toBeVisible();
       for(const details of await notices.locator('details').all())await expect(details).not.toHaveAttribute('open');

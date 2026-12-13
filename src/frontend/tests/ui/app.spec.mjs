@@ -3,7 +3,7 @@ import {fileURLToPath} from 'node:url';
 import {cases} from './scenarios.mjs';
 import {fixtureData} from './fixtures.mjs';
 import {inspectFeatures,openApp,setFailures} from './support.mjs';
-import {assertHealthyPage,assertSbxUnavailable,verifyScenario} from './assertions.mjs';
+import {assertHealthyPage,assertSbxUnavailable,assertDockerUnavailable,verifyScenario} from './assertions.mjs';
 
 const root=fileURLToPath(new URL('../../../../',import.meta.url));
 const features=await inspectFeatures(root);
@@ -20,13 +20,17 @@ for(const scenario of cases){
   });
 }
 
-test('Ladefehler bleibt nach erfolgreichem Terminalaufruf sichtbar und verschwindet nach Wiederholung',async({page,baseURL},testInfo)=>{
+test('Docker-Fehler bleibt nach Abschluss eines bereits angeforderten Terminalstarts sichtbar und verschwindet nach Wiederholung',async({page,baseURL},testInfo)=>{
   const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features});
+  await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.busy=true;});
+  await page.getByRole('button',{name:'Öffnen',exact:true}).click();
+  await expect(footer(page)).toHaveText('Vorgang wird ausgeführt …');
   await setFailures(page,{inventory:'daemon'});
   await page.getByRole('button',{name:'Aktualisieren',exact:true}).click();
-  await expect(page.locator('#inventory-feedback')).toBeVisible();
-  await page.getByRole('button',{name:'Öffnen',exact:true}).click();
-  await expect(footer(page)).toContainText('Aktualisierung fehlgeschlagen');
+  await assertDockerUnavailable(page);
+  await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishAction());
+  await expect(page.locator('.launch-buttons .primary')).toBeEnabled();
+  await expect(footer(page)).toHaveText('Docker nicht erreichbar');
   await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
   await setFailures(page,{inventory:null});
   await page.locator('#inventory-feedback .retry').click();
@@ -35,6 +39,35 @@ test('Ladefehler bleibt nach erfolgreichem Terminalaufruf sichtbar und verschwin
   await expect(page.locator('.sandbox')).toHaveCount(fixtureData.responses.inventory.length);
   await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
 });
+
+for(const variant of ['daemon','daemonConnection']){
+  test(`Docker nicht erreichbar (${variant}): Daten und ungespeicherte Eingaben bleiben bis zur erfolgreichen Prüfung ausgeblendet`,async({page,baseURL},testInfo)=>{
+    const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features});
+    await page.getByRole('button',{name:'Web',exact:true}).click();
+    await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
+    const draft=fixtureData.responses.load_preferences.entries['web-portal'].note+'\nNoch nicht gespeichert.';
+    await page.getByRole('textbox',{name:'Notizen',exact:true}).fill(draft);
+    await setFailures(page,{inventory:variant});
+    await page.getByRole('button',{name:'Aktualisieren',exact:true}).click();
+    await assertDockerUnavailable(page,variant);
+    await expect(page.locator('.editor textarea')).toHaveValue(draft);
+    await page.locator('#inventory-feedback summary').click();
+    await expect(page.locator('#inventory-feedback pre')).toBeVisible();
+    await page.locator('#inventory-feedback .retry').click();
+    await assertDockerUnavailable(page,variant);
+    await setFailures(page,{inventory:null});
+    await page.locator('#inventory-feedback .retry').click();
+    await expect(page.locator('#inventory-feedback')).toHaveCount(0);
+    await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
+    await expect(page.locator('.main h1')).toHaveText('Web');
+    await expect(page.getByRole('button',{name:'Web',exact:true})).toBeVisible();
+    await expect(page.locator('.sandbox.selected')).toContainText('web-portal');
+    await expect(page.getByRole('textbox',{name:'Notizen',exact:true})).toHaveValue(draft);
+    const writes=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.calls.filter(command=>command==='save_preferences'));
+    expect(writes).toEqual([]);
+    await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  });
+}
 
 test('Terminalfehler bleibt nach erfolgreicher Hintergrundaktualisierung sichtbar und ist wiederholbar',async({page,baseURL},testInfo)=>{
   const scenario=scenarioById('error-11-terminal-start');
