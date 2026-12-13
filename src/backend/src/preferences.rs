@@ -104,6 +104,16 @@ pub fn validate_settings(settings: &Settings) -> Result<()> {
     if settings.groups.len() > 2000 || settings.entries.len() > 10000 { return Err("Zu viele Einträge".into()); }
     let good = |s: &str, max: usize| s.len() <= max && !s.chars().any(|c| c.is_control());
     for group in &settings.groups { if group.trim().is_empty() || !good(group, 256) { return Err("Ungültiger Gruppenname".into()); } }
+    for (id, name) in &settings.group_names {
+        if !settings.groups.contains(id) { return Err("Gruppe existiert nicht".into()); }
+        if name.trim().is_empty() || !good(name, 256) { return Err("Ungültiger Gruppenname".into()); }
+    }
+    let mut siblings = std::collections::BTreeSet::new();
+    for id in &settings.groups {
+        let parent = settings.group_parents.get(id).map(String::as_str).unwrap_or("");
+        let name = settings.group_names.get(id).unwrap_or(id);
+        if !siblings.insert((parent, name)) { return Err("Gruppenname unter dieser übergeordneten Gruppe bereits vorhanden".into()); }
+    }
     for (group, parent) in &settings.group_parents {
         if !settings.groups.contains(group) || !settings.groups.contains(parent) {
             return Err("Gruppe oder übergeordnete Gruppe existiert nicht".into());

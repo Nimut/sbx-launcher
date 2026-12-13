@@ -133,3 +133,66 @@ fn settings_read_errors_include_path_and_prevent_overwriting_until_readable() {
     std::fs::write(&file, br#"{"groups":["Work"]}"#).unwrap();
     assert!(load_preferences(dir.path()).unwrap().settings.groups.contains("Work"));
 }
+
+#[test]
+fn same_group_names_in_different_branches_roundtrip_with_distinct_assignments() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut settings = Settings::default();
+    settings.groups.extend(["Web".into(), "Desktop".into(), "web-child".into(), "desktop-child".into()]);
+    settings.group_names.insert("web-child".into(), "Backend".into());
+    settings.group_names.insert("desktop-child".into(), "Backend".into());
+    settings.group_parents.insert("web-child".into(), "Web".into());
+    settings.group_parents.insert("desktop-child".into(), "Desktop".into());
+    settings.entries.insert("project-a".into(), Entry {
+        group: "web-child".into(), favorite: true, note: "Keep the note".into(), ..Default::default()
+    });
+    settings.entries.insert("project-b".into(), Entry {
+        group: "desktop-child".into(), label: "Keep the label".into(), ..Default::default()
+    });
+    save_settings(dir.path(), settings.clone()).unwrap();
+    save_view(dir.path(), ViewSettings { theme: Some(Theme::Dark), columns: None }).unwrap();
+    let loaded = load_preferences(dir.path()).unwrap();
+    assert_eq!(serde_json::to_value(loaded.settings).unwrap(), serde_json::to_value(settings).unwrap());
+    assert_eq!(loaded.view.theme, Some(Theme::Dark));
+}
+
+#[test]
+fn group_name_validation_is_scoped_to_the_parent_and_checks_name_references() {
+    let mut settings = Settings::default();
+    settings.groups.extend(["Parent".into(), "Other".into(), "child-a".into(), "child-b".into()]);
+    settings.group_names.insert("child-a".into(), "Backend".into());
+    settings.group_names.insert("child-b".into(), "Backend".into());
+    assert!(validate_settings(&settings).is_err());
+    settings.group_parents.insert("child-a".into(), "Parent".into());
+    settings.group_parents.insert("child-b".into(), "Parent".into());
+    assert!(validate_settings(&settings).is_err());
+    settings.group_parents.insert("child-b".into(), "Other".into());
+    validate_settings(&settings).unwrap();
+    settings.group_names.insert("child-a".into(), "Parent".into());
+    validate_settings(&settings).unwrap();
+    settings.group_names.insert("missing".into(), "Unknown group".into());
+    assert!(validate_settings(&settings).is_err());
+    settings.group_names.remove("missing");
+    settings.group_names.insert("child-b".into(), " ".into());
+    assert!(validate_settings(&settings).is_err());
+}
+
+#[test]
+fn legacy_group_ids_and_metadata_load_unchanged_without_rewriting_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("settings.json");
+    let original = br#"{"groups":["Work","Infra"],"groupParents":{"Infra":"Work"},"entries":{"my-project":{"group":"Infra","favorite":true,"label":"Project","note":"Remember this"}},"view":{"theme":"light"}}"#;
+    std::fs::write(&file, original).unwrap();
+    let loaded = load_preferences(dir.path()).unwrap();
+    assert_eq!(std::fs::read(&file).unwrap(), original);
+    assert!(loaded.settings.group_names.is_empty());
+    assert_eq!(loaded.settings.entry("my-project").group, "Infra");
+    assert!(loaded.settings.entry("my-project").favorite);
+    assert_eq!(loaded.settings.entry("my-project").label, "Project");
+    assert_eq!(loaded.settings.entry("my-project").note, "Remember this");
+    save_view(dir.path(), ViewSettings { theme: Some(Theme::Dark), columns: None }).unwrap();
+    let saved = load_preferences(dir.path()).unwrap();
+    assert_eq!(serde_json::to_value(saved.settings).unwrap(), serde_json::to_value(loaded.settings).unwrap());
+    let value: serde_json::Value = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
+    assert!(value.get("groupNames").is_none());
+}

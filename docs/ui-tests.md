@@ -56,6 +56,10 @@ Sie starten und beenden ihren Vite-Server auf Port 1430 selbst. Sie prüfen insb
   Änderungen.
 - Fehler beim Anlegen einer Gruppe erscheinen über dem Gruppenbaum. Die Wiederholung verwendet den aktuellen Namen
   und die gewählte übergeordnete Gruppe. Andere gespeicherte Änderungen bleiben erhalten.
+- Gruppennamen sind innerhalb derselben übergeordneten Gruppe eindeutig. Gleichnamige Gruppen in verschiedenen Zweigen
+  behalten eigene Zuordnungen, Filter und Untergruppen. Auswahlfelder zeigen den vollständigen Gruppenpfad.
+- Ein doppelter Gruppenname zeigt eine Meldung über dem Gruppenbaum und markiert und fokussiert das Namensfeld.
+  Ein freier Name entfernt die Meldung. Bestehende Gruppenzuordnungen und gespeicherte Informationen bleiben erhalten.
 - Unerwartete Frontend-Laufzeitfehler, nicht definierte IPC-Aufrufe und fehlende Bilder.
 
 Die bestehenden schnellen Modelltests bleiben über `npm test` separat ausführbar. Beide Testgruppen gemeinsam starten:

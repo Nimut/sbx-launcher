@@ -4,7 +4,7 @@ import {Box,Layers,Star,Folder,FolderPlus,Search,RefreshCw,Terminal,Copy,Chevron
 import {version} from '../../backend/tauri.conf.json';
 import logo from '../assets/sbx-launcher-logo.svg';
 import * as api from '../services/sbxApi';
-import {command,deleteGroup,emptySettings,filterRows,groupHierarchy,groupSections,moveSandbox,rowsFrom,settingsFromSnapshot,type Entry,type Filter,type GroupSection,type Row,type Sandbox,type Settings} from '../models/sandbox';
+import {command,createGroup,deleteGroup,emptySettings,filterRows,groupHierarchy,groupNameExists,groupSections,moveSandbox,rowsFrom,settingsFromSnapshot,type Entry,type Filter,type GroupSection,type Row,type Sandbox,type Settings} from '../models/sandbox';
 
 import SandboxEditor from '../components/SandboxEditor';
 import useResizableColumns from '../components/useResizableColumns';
@@ -39,6 +39,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   const [organizationDrafts,setOrganizationDrafts]=useState(()=>new Map<string,OrganizationDraft>());
   const [searchCollapsed,setSearchCollapsed]=useState<Record<string,boolean>>({});
   const addGroupButton=useRef<HTMLButtonElement>(null);
+  const groupNameInput=useRef<HTMLInputElement>(null);
   const [busy,setBusy]=useState(false),[loading,setLoading]=useState(true);
   const [refreshing,setRefreshing]=useState(true);
   const [newGroup,setNewGroup]=useState(''),[parentGroup,setParentGroup]=useState<string|null>(null);
@@ -57,6 +58,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   useEffect(()=>{
     if(groupCreateError&&groupCreateInSidebar){
       columns.appRef.current?.querySelector('#group-create-feedback')?.scrollIntoView({block:'nearest',inline:'nearest'});
+      if(groupCreateError.id==='group-name')groupNameInput.current?.focus();
     }
   },[groupCreateError,groupCreateInSidebar]);
   const reportedReadErrors=useRef(new WeakSet<FeedbackError>());
@@ -167,19 +169,13 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     if(busy||!ready||inventoryBlocked)return;
     const name=newGroup.trim();
     if(!name||parentGroup===null)return;
-    if(settings.groups.includes(name)){
-      setGroupCreateError(null);
-      setActionError({error:failure('group-name')});
+    if(groupNameExists(settings,name,parentGroup)){
+      setGroupCreateError(failure('group-name'));
       return;
     }
-    setActionError(current=>current?.error.id==='group-name'?null:current);
     setBusy(true);setMessage('');
     try{
-      await persist({
-        ...settings,
-        groups:[...settings.groups,name],
-        groupParents:parentGroup ? {...settings.groupParents,[name]:parentGroup} : settings.groupParents,
-      });
+      await persist(createGroup(settings,name,parentGroup));
       cancelGroupForm();
     }catch(e){
       if(isInvalidPreferences(e)||isPreferencesReadError(e))setPreferencesError(errorDetails(e));
@@ -252,18 +248,24 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
         cancelGroupForm();
         addGroupButton.current?.focus();
       }}>
-      <input autoFocus value={newGroup} disabled={busy} maxLength={80} onChange={event=>setNewGroup(event.target.value)} placeholder="Gruppenname" aria-label="Gruppenname"/>
+      <input ref={groupNameInput} autoFocus value={newGroup} disabled={busy} maxLength={80}
+        aria-invalid={groupCreateError?.id==='group-name'||undefined}
+        aria-describedby={groupCreateError?.id==='group-name'?'group-create-feedback':undefined}
+        onChange={event=>{
+          const value=event.target.value;setNewGroup(value);
+          if(groupCreateError?.id==='group-name'&&!groupNameExists(settings,value.trim(),parentGroup??''))setGroupCreateError(null);
+        }} placeholder="Gruppenname" aria-label="Gruppenname"/>
       <button aria-label="Gruppe speichern" disabled={!ready||busy||!newGroup.trim()}><Check size={16}/></button>
     </form>;
   }
   function renderSection(section:GroupSection,depth:number){
-    const {name,rows:entries,children,count}=section;
+    const {id,name,rows:entries,children,count}=section;
     const collapseState=search.trim()?searchCollapsed:collapsed;
     const setCollapseState=search.trim()?setSearchCollapsed:setCollapsed;
-    const expanded=!(Object.hasOwn(collapseState,name)&&collapseState[name]);
-    return <section key={name} className="group-section">
+    const expanded=!(Object.hasOwn(collapseState,id)&&collapseState[id]);
+    return <section key={id} className="group-section">
       <button className="section-title" aria-expanded={expanded}
-        onClick={()=>setCollapseState(current=>({...current,[name]:expanded}))}>
+        onClick={()=>setCollapseState(current=>({...current,[id]:expanded}))}>
         {expanded?<ChevronDown size={16}/>:<ChevronRight size={16}/>}
         <Folder size={16}/><span className="section-label">{name||'Ohne Gruppe'}</span><span className="count">{count}</span>
       </button>
@@ -292,7 +294,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   for(const entry of themeErrors)if(!(preferencesUnreadable&&isPreferencesReadError(entry.details)))notices.push({id:`${entry.id}-feedback`,error:entry,onRetry:themeState.retry});
   const actionInDetails=Boolean(!sbxUnavailable&&actionError?.sandbox&&actionError.sandbox===row?.name);
   if(actionError)notices.push({id:'action-feedback',error:actionError.error,onRetry:actionError.retry});
-  if(groupCreateError)notices.push({id:'group-create-feedback',error:groupCreateError,onRetry:()=>void saveNewGroup()});
+  if(groupCreateError)notices.push({id:'group-create-feedback',error:groupCreateError,onRetry:groupCreateError.id==='group-name'?undefined:()=>void saveNewGroup()});
   const organizationInDetails=Boolean(!sbxUnavailable&&row&&preferencesLoaded);
   for(const [name,error] of organizationErrors){
     notices.push({id:`organization-feedback-${name}`,
@@ -325,31 +327,31 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
         </div>
       </div>
       {groupCreateInSidebar&&groupCreateError&&<Feedback id="group-create-feedback" error={groupCreateError}
-        onRetry={()=>void saveNewGroup()} disabled={busy||!ready||parentGroup===null||!newGroup.trim()}/>}
+        onRetry={groupCreateError.id==='group-name'?undefined:()=>void saveNewGroup()} disabled={busy||!ready||parentGroup===null||!newGroup.trim()}/>}
       {parentGroup===''&&renderGroupForm(0)}
-      {[...groups.values()].map(g=><Fragment key={g.name}>
+      {[...groups.values()].map(g=><Fragment key={g.id}>
         <div className="sidebar-group">
           <button title={g.path} aria-label={g.path} style={{paddingInlineStart:10+Math.min(g.ancestors.length,6)*12}}
-            className={'nav '+(filter.kind==='group'&&filter.group===g.name?'active':'')}
-            onClick={()=>nav({kind:'group',group:g.name})} {...sandboxDropProps(g.name)}>
-            <Folder size={17}/><span className="group-label">{g.name}</span><span>{groupCount(g.name)}</span>
+            className={'nav '+(filter.kind==='group'&&filter.group===g.id?'active':'')}
+            onClick={()=>nav({kind:'group',group:g.id})} {...sandboxDropProps(g.id)}>
+            <Folder size={17}/><span className="group-label">{g.name}</span><span>{groupCount(g.id)}</span>
           </button>
           {editingGroups&&<button className="icon-btn group-delete"
-            title={groupToDelete===g.name?'Erneut klicken, um Gruppe und Untergruppen zu löschen':'Gruppe löschen'}
-            aria-label={groupToDelete===g.name?`Löschen von ${g.path} und allen Untergruppen bestätigen`:`Gruppe ${g.path} löschen`}
-            data-confirm-delete={groupToDelete===g.name||undefined}
+            title={groupToDelete===g.id?'Erneut klicken, um Gruppe und Untergruppen zu löschen':'Gruppe löschen'}
+            aria-label={groupToDelete===g.id?`Löschen von ${g.path} und allen Untergruppen bestätigen`:`Gruppe ${g.path} löschen`}
+            data-confirm-delete={groupToDelete===g.id||undefined}
             disabled={!ready||busy}
-            onBlur={()=>setGroupToDelete(current=>current===g.name?null:current)}
+            onBlur={()=>setGroupToDelete(current=>current===g.id?null:current)}
             onKeyDown={event=>{if(event.key==='Escape')setGroupToDelete(null);}}
             onClick={()=>{
-              if(groupToDelete===g.name)removeGroup(g.name);
+              if(groupToDelete===g.id)removeGroup(g.id);
               else {
                 cancelGroupForm();
-                setGroupToDelete(g.name);
+                setGroupToDelete(g.id);
               }
             }}><Trash2 size={15}/></button>}
         </div>
-        {parentGroup===g.name&&renderGroupForm(g.ancestors.length+1)}
+        {parentGroup===g.id&&renderGroupForm(g.ancestors.length+1)}
       </Fragment>)}
       {!settings.groups.length&&parentGroup===null&&<p className="side-empty">Noch keine Gruppen.</p>}
       <div className="sidebar-foot"><span className="live-dot"/> {running} laufend <span>·</span> {rows.length} gesamt</div>

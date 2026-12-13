@@ -125,6 +125,12 @@
     "plugin:window|set_theme": "Fensterdarstellung konnte vom Betriebssystem nicht gesetzt werden."
   },
   "variants": {
+    "sharedGroup": {
+      "id": "backend-desktop",
+      "name": "Backend",
+      "parent": "Desktop",
+      "sandbox": "launcher-dev"
+    },
     "groupCreate": {
       "correctedName": "Neue Projektgruppe",
       "parent": "Web"

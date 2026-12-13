@@ -8,7 +8,7 @@ export default function Editor({row,groups,disabled,draft,error,onDraftChange,on
   const formRef=useRef<HTMLFormElement>(null);
   const [entry,setEntry]=useState<Entry>(draft??{label:row.label,group:row.group,favorite:row.favorite,note:row.note});
   const [savedGroup,setSavedGroup]=useState(row.group);
-  const missingGroup=entry.group!==''&&!groups.some(group=>group.name===entry.group);
+  const missingGroup=entry.group!==''&&!groups.some(group=>group.id===entry.group);
   if(savedGroup!==row.group||missingGroup){
     setSavedGroup(row.group);
     if(entry.group===savedGroup||missingGroup)setEntry({...entry,group:row.group});
@@ -21,7 +21,7 @@ export default function Editor({row,groups,disabled,draft,error,onDraftChange,on
   return <form ref={formRef} className="editor" onSubmit={e=>{e.preventDefault();onSave(entry);}}>
     <h3>Organisation</h3>
     <label>Anzeigename<input value={entry.label} maxLength={100} placeholder={row.name} onChange={e=>update({...entry,label:e.target.value})}/></label>
-    <label>Gruppe<select value={entry.group} onChange={e=>update({...entry,group:e.target.value})}><option value="">Ohne Gruppe</option>{groups.map(g=><option key={g.name} value={g.name}>{g.path}</option>)}</select></label>
+    <label>Gruppe<select value={entry.group} onChange={e=>update({...entry,group:e.target.value})}><option value="">Ohne Gruppe</option>{groups.map(g=><option key={g.id} value={g.id}>{g.path}</option>)}</select></label>
     <label className="check"><input type="checkbox" checked={entry.favorite} onChange={e=>update({...entry,favorite:e.target.checked})}/> Favorit</label>
     <label>Notizen<textarea rows={4} maxLength={4000} value={entry.note} onChange={e=>update({...entry,note:e.target.value})}/></label>
     {error&&<Feedback id={`organization-feedback-${row.name}`} error={error} onRetry={()=>onSave(entry)} disabled={disabled}/>}

@@ -211,6 +211,7 @@
 #action-feedback { margin-bottom: 12px; }
 .editor .feedback { margin: 0; }
 .sidebar #group-create-feedback { flex-shrink: 0; margin: 4px 0 8px; }
+.group-form input[aria-invalid="true"] { border-color: var(--error-signal); }
 
 .app[data-sbx-unavailable] .groups-heading,
 .app[data-sbx-unavailable] .sidebar-group,

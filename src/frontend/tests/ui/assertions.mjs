@@ -169,6 +169,31 @@ export async function assertGroupCreateFailure(page,{inSidebar=true}={}){
   for(const selector of ['#sidebar','.list','.search','#details'])await expect(page.locator(selector)).toHaveJSProperty('inert',false);
 }
 
+export async function assertGroupNameConflict(page){
+  const feedback=page.locator('#sidebar #group-create-feedback');
+  const input=page.getByRole('textbox',{name:'Gruppenname',exact:true});
+  await expect(feedback).toBeVisible();
+  await expect(feedback.locator('.feedback-title')).toHaveText('Gruppe bereits vorhanden');
+  await expect(feedback.locator('.feedback-message')).toHaveText('Dieser Gruppenname ist bereits vergeben. Wähle einen anderen Namen.');
+  await expect(feedback.locator('details,.retry')).toHaveCount(0);
+  await expect(input).toHaveAttribute('aria-invalid','true');
+  await expect(input).toHaveAttribute('aria-describedby','group-create-feedback');
+  await expect(input).toBeFocused();
+  const colors=await input.evaluate(element=>({
+    border:getComputedStyle(element).borderTopColor,
+    error:getComputedStyle(document.querySelector('#group-create-feedback .feedback-icon')).color,
+  }));
+  assert.equal(colors.border,colors.error);
+  const position=await feedback.evaluate(element=>({
+    bottom:element.getBoundingClientRect().bottom,
+    group:document.querySelector('.sidebar-group')?.getBoundingClientRect().top??null,
+  }));
+  assert.ok(position.group===null||position.bottom<=position.group,'Duplicate-name feedback must precede the group tree');
+  await expect(page.locator('footer [role="status"]')).toContainText('Gruppe bereits vorhanden');
+  await expect(page.locator('footer .feedback-error-icon')).toBeVisible();
+  await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
+}
+
 export async function verifyScenario(page,{scenario,features,theme,runtimeErrors}){
   const rows=page.locator('.sandbox');
   const status=page.locator('footer [role="status"]');
@@ -253,6 +278,17 @@ export async function verifyScenario(page,{scenario,features,theme,runtimeErrors
       const request=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.requests.findLast(request=>request.command==='launch_sandbox'));
       assert.deepEqual(request.args,{name:'web-portal',kind:'shell'});break;
     }
+    case 31:{
+      const group=fixtureData.variants.sharedGroup;
+      await expect(page.getByRole('button',{name:'Web › Backend',exact:true})).toBeVisible();
+      await expect(page.getByRole('button',{name:'Desktop › Backend',exact:true})).toBeVisible();
+      await expect(page.locator('.sidebar .group-label').filter({hasText:/^Backend$/})).toHaveCount(2);
+      await expect(page.locator('.details .meta').filter({hasText:'Gruppe'}).locator('strong')).toHaveText('Desktop › Backend');
+      await expect(page.getByRole('combobox',{name:'Gruppe',exact:true})).toHaveValue(group.id);
+      await expect(page.locator('.editor option').filter({hasText:'Desktop › Backend'})).toHaveCount(1);
+      await expect(page.locator('.editor option').filter({hasText:'Web › Backend'})).toHaveCount(1);
+      break;
+    }
   }
   if(features.detailHeader&&[1,12,24].includes(number)){
     await expect(page.locator('.detail-name h2')).toHaveCSS('font-size','21px');
@@ -325,7 +361,10 @@ export async function verifyScenario(page,{scenario,features,theme,runtimeErrors
         assert.equal(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings.groups.includes('Neues Projekt')),false);
         if(features.groupCreateFeedback)await assertGroupCreateFailure(page);
       }
-      if(errorNumber===10){await expect(page.locator('#action-feedback details')).toHaveCount(0);await expect(page.locator('#action-feedback .retry')).toHaveCount(0);}
+      if(errorNumber===10){
+        if(features.scopedGroupNames)await assertGroupNameConflict(page);
+        else{await expect(page.locator('#action-feedback details')).toHaveCount(0);await expect(page.locator('#action-feedback .retry')).toHaveCount(0);}
+      }
       if(errorNumber===13)await expect(page.locator('#action-feedback .feedback-message')).toContainText('Aktualisiere die Liste');
       if(errorNumber===18)await expect(notices).toHaveCount(3);
       if([1,22].includes(errorNumber)&&features.hideUnavailableSbx)await assertSbxUnavailable(page);

@@ -1,7 +1,89 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {command,validName,deleteGroup,filterRows,groupHierarchy,groupSections,moveSandbox,rowsFrom,emptySettings,emptyEntry,settingsFromSnapshot} from '../models/sandbox.ts';
+import {command,createGroup,groupName,groupNameExists,validName,deleteGroup,filterRows,groupHierarchy,groupSections,moveSandbox,rowsFrom,emptySettings,emptyEntry,settingsFromSnapshot} from '../models/sandbox.ts';
 import {fixtureData} from './ui/fixtures.mjs';
+
+test('group names are unique among siblings while existing identities and assignments are retained',()=>{
+  const {view,...settings}=structuredClone(fixtureData.responses.load_preferences);
+  const before=structuredClone(settings);
+  assert.equal(groupNameExists(settings,'Backend','Web'),true);
+  assert.equal(groupNameExists(settings,'Backend','Desktop'),false);
+  assert.throws(()=>createGroup(settings,'Backend','Web'),/bereits vergeben/);
+  const added=createGroup(settings,'Backend','Desktop',()=>'desktop-backend');
+  const id=added.groups.find(id=>!settings.groups.includes(id));
+  assert.notEqual(id,'Backend');
+  assert.equal(groupName(added,id),'Backend');
+  assert.equal(added.groupParents[id],'Desktop');
+  assert.equal(added.entries['api-service'].group,'Backend');
+  assert.deepEqual(settings,before);
+  assert.equal(groupNameExists(added,'Backend','Desktop'),true);
+  assert.throws(()=>createGroup(added,'Backend','Desktop'),/bereits vergeben/);
+});
+
+test('recreating a deleted group with the same name creates a new identity',()=>{
+  const first=createGroup(emptySettings,'Project','',()=>'first');
+  const oldId=first.groups[0];
+  const removed=deleteGroup(first,oldId);
+  const next=createGroup(removed,'Project','',()=>'second');
+  assert.notEqual(next.groups[0],oldId);
+  assert.equal(groupName(next,next.groups[0]),'Project');
+  assert.equal(moveSandbox(next,'my-project',oldId),next);
+});
+
+test('root and child groups can share names without cycles or identity collisions',()=>{
+  const {view,...settings}=structuredClone(fixtureData.responses.load_preferences);
+  const child=createGroup(settings,'Web','Web',()=>'web-child');
+  const childId=child.groups.find(id=>!settings.groups.includes(id));
+  assert.equal(groupHierarchy(child).get(childId).path,'Web › Web');
+  const root=createGroup(child,'Backend','',()=>'root-backend');
+  const rootId=root.groups.find(id=>!child.groups.includes(id));
+  assert.equal(groupHierarchy(root).get(rootId).path,'Backend');
+  assert.equal(groupHierarchy(root).get('Backend').path,'Web › Backend');
+  assert.throws(()=>createGroup(root,'Backend',''),/bereits vergeben/);
+});
+
+test('filtering and sections distinguish identical display names by their identities',()=>{
+  const settings={groups:['Web','Desktop','web-child','desktop-child'],
+    groupParents:{'web-child':'Web','desktop-child':'Desktop'},
+    groupNames:{'web-child':'Backend','desktop-child':'Backend'},
+    entries:{'project-a':{...emptyEntry,group:'web-child'},'project-b':{...emptyEntry,group:'desktop-child'}}};
+  const rows=rowsFrom([{name:'project-a',agent:'codex',status:'running'},{name:'project-b',agent:'codex',status:'running'}],settings);
+  const groups=groupHierarchy(settings);
+  assert.deepEqual(filterRows(rows,{kind:'group',group:'web-child'},'',groups).map(row=>row.name),['project-a']);
+  assert.deepEqual(filterRows(rows,{kind:'group',group:'Desktop'},'',groups).map(row=>row.name),['project-b']);
+  assert.deepEqual(filterRows(rows,{kind:'all'},'Desktop › Backend',groups).map(row=>row.name),['project-b']);
+  const sections=groupSections(groups,rows,{kind:'all'},'');
+  const children=sections.flatMap(section=>section.children);
+  assert.deepEqual(children.map(section=>section.name),['Backend','Backend']);
+  assert.equal(new Set(children.map(section=>section.id)).size,2);
+  assert.deepEqual(children.map(section=>section.count),[1,1]);
+});
+
+test('deleting one same-named branch preserves the other branch and its metadata',()=>{
+  const settings={groups:['Web','Desktop','web-child','desktop-child','web-nested'],
+    groupParents:{'web-child':'Web','desktop-child':'Desktop','web-nested':'web-child'},
+    groupNames:{'web-child':'Backend','desktop-child':'Backend','web-nested':'Tools'},
+    entries:{'project-a':{...emptyEntry,group:'web-nested',favorite:true,note:'Keep this note'},
+      'project-b':{...emptyEntry,group:'desktop-child',label:'Keep this label'}}};
+  const next=deleteGroup(settings,'web-child');
+  assert.deepEqual(next.groups,['Web','Desktop','desktop-child']);
+  assert.deepEqual(next.groupNames,{'desktop-child':'Backend'});
+  assert.deepEqual(next.groupParents,{'desktop-child':'Desktop'});
+  assert.deepEqual(next.entries['project-a'],{...settings.entries['project-a'],group:'Web'});
+  assert.deepEqual(next.entries['project-b'],settings.entries['project-b']);
+  assert.equal(groupHierarchy(next).get('desktop-child').path,'Desktop › Backend');
+});
+
+test('snapshot recreation retains display names and group lookups ignore inherited properties',()=>{
+  const settings={groups:['constructor'],entries:{},groupNames:{},groupParents:{}};
+  assert.equal(groupName(settings,'constructor'),'constructor');
+  assert.equal(groupNameExists(settings,'constructor',''),true);
+  const next=createGroup(settings,'constructor','constructor',()=>'child');
+  const recreated=settingsFromSnapshot([],next);
+  assert.deepEqual(recreated.groupNames,next.groupNames);
+  assert.deepEqual(recreated.groupParents,next.groupParents);
+  assert.equal(groupHierarchy(recreated).get('group-child').path,'constructor › constructor');
+});
 
 test('new settings retain all loaded metadata and add known sandboxes without inventing metadata',()=>{
   const {view,...settings}=structuredClone(fixtureData.responses.load_preferences);

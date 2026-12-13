@@ -9,7 +9,14 @@ export function installFixtures({theme,features,fixtures,options={}}) {
   const {view,...settings}=structuredClone(fixtures.responses.load_preferences);
   const inventory=structuredClone(fixtures.responses.inventory);
   view.theme=theme;
-  if(options.empty){inventory.length=0;settings.groups=[];settings.entries={};}
+  if(options.empty){inventory.length=0;settings.groups=[];settings.entries={};delete settings.groupParents;delete settings.groupNames;}
+  if(options.sharedGroupNames){
+    const group=fixtures.variants.sharedGroup;
+    settings.groups.push(group.id);
+    settings.groupNames={...settings.groupNames,[group.id]:group.name};
+    settings.groupParents={...settings.groupParents,[group.id]:group.parent};
+    settings.entries[group.sandbox].group=group.id;
+  }
   if(options.emptyGroups)inventory.length=0;
   if(options.noFavorites)Object.values(settings.entries).forEach(entry=>{entry.favorite=false;});
   if(options.longNames)Object.assign(settings.entries['web-portal'],fixtures.variants.longNames);

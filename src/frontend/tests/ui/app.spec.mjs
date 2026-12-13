@@ -3,12 +3,17 @@ import {fileURLToPath} from 'node:url';
 import {cases} from './scenarios.mjs';
 import {fixtureData} from './fixtures.mjs';
 import {inspectFeatures,openApp,setFailures} from './support.mjs';
-import {assertHealthyPage,assertSbxUnavailable,assertDockerUnavailable,assertInventoryTimeout,assertInvalidInventoryResponse,assertPreferencesUnreadable,assertOrganizationFailure,assertGroupCreateFailure,verifyScenario} from './assertions.mjs';
+import {assertHealthyPage,assertSbxUnavailable,assertDockerUnavailable,assertInventoryTimeout,assertInvalidInventoryResponse,assertPreferencesUnreadable,assertOrganizationFailure,assertGroupCreateFailure,assertGroupNameConflict,verifyScenario} from './assertions.mjs';
 
 const root=fileURLToPath(new URL('../../../../',import.meta.url));
 const features=await inspectFeatures(root);
 const scenarioById=id=>cases.find(scenario=>scenario.id===id);
 const footer=page=>page.locator('footer [role="status"]');
+const storedGroupIds=(settings,name,parent='')=>settings.groups.filter(id=>{
+  const label=settings.groupNames&&Object.hasOwn(settings.groupNames,id)?settings.groupNames[id]:id;
+  const parentId=settings.groupParents&&Object.hasOwn(settings.groupParents,id)?settings.groupParents[id]:'';
+  return label===name&&parentId===parent;
+});
 
 for(const scenario of cases){
   test(`${scenario.id}: ${scenario.title}`,async({page,baseURL},testInfo)=>{
@@ -472,11 +477,11 @@ test('Sandbox-Speicherfehler bleibt nach anderer erfolgreicher Aktion sichtbar u
   await expect(page.locator('footer .feedback-error-icon')).toHaveCount(0);
   const state=await page.evaluate(()=>({settings:window.__SBX_SCREENSHOTS__.settings,requests:window.__SBX_SCREENSHOTS__.requests}));
   expect(state.settings.entries['web-portal']).toEqual(current);
-  expect(state.settings.groups).toContain(groupName);
+  expect(storedGroupIds(state.settings,groupName)).toHaveLength(1);
   const saves=state.requests.filter(request=>request.command==='save_preferences');
   expect(saves).toHaveLength(4);
   expect(saves.at(-1).args.settings.entries['web-portal']).toEqual(current);
-  expect(saves.at(-1).args.settings.groups).toContain(groupName);
+  expect(storedGroupIds(saves.at(-1).args.settings,groupName)).toHaveLength(1);
   await expect(page.locator('.details h2')).toHaveText(current.label);
   await expect(page.locator('.sandbox.selected')).toContainText(current.label);
   await expect(page.locator('.editor').getByRole('button',{name:'Speichern',exact:true})).toBeDisabled();
@@ -572,7 +577,7 @@ test('Gruppen-Speicherfehler bleibt nach anderer erfolgreicher Aktion sichtbar u
   await error.locator('.retry').click();
   await assertGroupCreateFailure(page);
   await expect(page.getByRole('textbox',{name:'Gruppenname',exact:true})).toHaveValue(name);
-  expect(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings.groups)).not.toContain(name);
+  expect(storedGroupIds(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings),name)).toHaveLength(0);
   await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
   await setFailures(page,{save:false});
   const note=fixtureData.variants.organizationEdit.note;
@@ -587,11 +592,11 @@ test('Gruppen-Speicherfehler bleibt nach anderer erfolgreicher Aktion sichtbar u
   await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
   await expect(page.locator('footer .feedback-error-icon')).toHaveCount(0);
   const state=await page.evaluate(()=>({settings:window.__SBX_SCREENSHOTS__.settings,requests:window.__SBX_SCREENSHOTS__.requests}));
-  expect(state.settings.groups.filter(group=>group===name)).toHaveLength(1);
+  expect(storedGroupIds(state.settings,name)).toHaveLength(1);
   expect(state.settings.entries['web-portal'].note).toBe(note);
   const saves=state.requests.filter(request=>request.command==='save_preferences');
   expect(saves).toHaveLength(4);
-  expect(saves.at(-1).args.settings.groups).toContain(name);
+  expect(storedGroupIds(saves.at(-1).args.settings,name)).toHaveLength(1);
   expect(saves.at(-1).args.settings.entries['web-portal'].note).toBe(note);
   await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
 });
@@ -616,8 +621,9 @@ test('Fehlgeschlagene Untergruppe behält ihren Namen und Elternknoten bei Navig
   await expect(page.locator('#group-create-feedback')).toHaveCount(0);
   await expect(page.locator('.main h1')).toHaveText('Favoriten');
   const settings=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings);
-  expect(settings.groups.filter(group=>group===name)).toHaveLength(1);
-  expect(settings.groupParents[name]).toBe(parent);
+  const [id]=storedGroupIds(settings,name,parent);
+  expect(id).toBeTruthy();
+  expect(settings.groupParents[id]).toBe(parent);
   await page.getByRole('button',{name:'Seitenleiste umschalten',exact:true}).click();
   await expect(page.locator('.group-form')).toHaveCount(0);
   await expect(page.getByRole('button',{name:`${parent} › ${name}`,exact:true})).toBeVisible();
@@ -641,13 +647,13 @@ test('Laufende Gruppen-Wiederholung sperrt Eingabe und Buttons und legt die Grup
   await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
   await page.locator('.sidebar .nav').filter({hasText:'Favoriten'}).click();
   await expect(input).toHaveValue(`  ${name}  `);
-  expect(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings.groups)).not.toContain(name);
+  expect(storedGroupIds(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings),name)).toHaveLength(0);
   await page.waitForFunction(()=>typeof window.__SBX_SCREENSHOTS__.finishSaving==='function');
   await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishSaving());
   await expect(page.locator('#group-create-feedback')).toHaveCount(0);
   await expect(page.locator('.group-form')).toHaveCount(0);
   const state=await page.evaluate(()=>({settings:window.__SBX_SCREENSHOTS__.settings,requests:window.__SBX_SCREENSHOTS__.requests}));
-  expect(state.settings.groups.filter(group=>group===name)).toHaveLength(1);
+  expect(storedGroupIds(state.settings,name)).toHaveLength(1);
   expect(state.requests.filter(request=>request.command==='save_preferences')).toHaveLength(2);
   await expect(page.getByRole('button',{name,exact:true})).toBeVisible();
   await expect(page.locator('.main h1')).toHaveText('Favoriten');
@@ -670,5 +676,132 @@ test('Abbrechen einer fehlgeschlagenen Gruppeneingabe entfernt den Fehler und sp
   await expect(footer(page)).not.toContainText('Gruppe nicht gespeichert');
   await page.getByRole('button',{name:'Neue Gruppe',exact:true}).click();
   await expect(page.getByRole('textbox',{name:'Gruppenname',exact:true})).toHaveValue('');
+  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+});
+
+test('Doppelter Gruppenname markiert und fokussiert die Eingabe ohne Schreibaufruf und verschwindet nach Korrektur',async({page,baseURL},testInfo)=>{
+  const scenario=scenarioById('error-10-duplicate-group');
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
+  await scenario.run(page,features);
+  await assertGroupNameConflict(page);
+  expect(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.calls.filter(command=>command==='save_preferences'))).toEqual([]);
+  const input=page.getByRole('textbox',{name:'Gruppenname',exact:true});
+  const name=fixtureData.variants.groupCreate.correctedName;
+  await input.fill(name);
+  await expect(page.locator('#group-create-feedback')).toHaveCount(0);
+  await expect(input).not.toHaveAttribute('aria-invalid','true');
+  await input.press('Enter');
+  await expect(page.locator('.group-form')).toHaveCount(0);
+  await expect(page.getByRole('button',{name,exact:true})).toBeVisible();
+  await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
+  expect(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.calls.filter(command=>command==='save_preferences'))).toHaveLength(1);
+  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+});
+
+test('Geschwisternamen bleiben auch nach Navigation ungültig und Korrekturen behalten den gewählten Elternknoten',async({page,baseURL},testInfo)=>{
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features});
+  await scenarioById('17-new-subgroup').run(page,features);
+  const input=page.getByRole('textbox',{name:'Gruppenname',exact:true});
+  await input.fill(fixtureData.variants.sharedGroup.name);
+  await page.getByRole('button',{name:'Gruppe speichern',exact:true}).click();
+  await assertGroupNameConflict(page);
+  await input.fill(fixtureData.variants.sharedGroup.name+' ');
+  await expect(page.locator('#group-create-feedback')).toBeVisible();
+  await page.getByRole('button',{name:'Desktop',exact:true}).click();
+  await expect(input).toHaveAttribute('aria-invalid','true');
+  expect(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.calls.filter(command=>command==='save_preferences'))).toEqual([]);
+  const name=fixtureData.variants.groupCreate.correctedName;
+  await input.fill(name);
+  await expect(page.locator('#group-create-feedback')).toHaveCount(0);
+  await input.press('Enter');
+  await expect(page.locator('.group-form')).toHaveCount(0);
+  const settings=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings);
+  expect(storedGroupIds(settings,name,fixtureData.variants.groupCreate.parent)).toHaveLength(1);
+  await expect(page.locator('.main h1')).toHaveText('Desktop');
+  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+});
+
+test('Gleiche Untergruppennamen unter verschiedenen Eltern erhalten getrennte Kennungen und eindeutige Sandbox-Zuordnungen',async({page,baseURL},testInfo)=>{
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features});
+  const group=fixtureData.variants.sharedGroup;
+  await page.getByRole('button',{name:group.parent,exact:true}).click();
+  await page.getByRole('button',{name:'Neue Gruppe',exact:true}).click();
+  await page.getByRole('textbox',{name:'Gruppenname',exact:true}).fill(group.name);
+  await page.getByRole('button',{name:'Gruppe speichern',exact:true}).click();
+  await expect(page.locator('.group-form')).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Desktop › Backend',exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Web › Backend',exact:true})).toBeVisible();
+  const created=await page.evaluate(({name,parent})=>{
+    const settings=window.__SBX_SCREENSHOTS__.settings;
+    return settings.groups.find(id=>(settings.groupNames?.[id]??id)===name&&settings.groupParents?.[id]===parent);
+  },{name:group.name,parent:group.parent});
+  expect(created).toBeTruthy();
+  expect(created).not.toBe(fixtureData.responses.load_preferences.entries['api-service'].group);
+  await page.locator('.sandbox').filter({hasText:group.sandbox}).click();
+  await page.getByRole('combobox',{name:'Gruppe',exact:true}).selectOption({label:'Desktop › Backend'});
+  await page.locator('.editor').getByRole('button',{name:'Speichern',exact:true}).click();
+  await expect(page.locator('.editor').getByRole('button',{name:'Speichern',exact:true})).toBeDisabled();
+  const settings=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings);
+  expect(settings.entries[group.sandbox]).toEqual({...fixtureData.responses.load_preferences.entries[group.sandbox],group:created});
+  expect(settings.entries['api-service'].group).toBe(fixtureData.responses.load_preferences.entries['api-service'].group);
+  await expect(page.locator('.details .meta').filter({hasText:'Gruppe'}).locator('strong')).toHaveText('Desktop › Backend');
+  await expect(page.locator('.app')).not.toContainText(created);
+  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+});
+
+test('Eine Gruppe darf wie ihr Elternknoten heißen und ein bisheriger Untergruppenname kann auch auf oberster Ebene angelegt werden',async({page,baseURL},testInfo)=>{
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features});
+  const parent=fixtureData.variants.groupCreate.parent;
+  await page.getByRole('button',{name:parent,exact:true}).click();
+  await page.getByRole('button',{name:'Neue Gruppe',exact:true}).click();
+  await page.getByRole('textbox',{name:'Gruppenname',exact:true}).fill(parent);
+  await page.getByRole('button',{name:'Gruppe speichern',exact:true}).click();
+  await expect(page.locator('.group-form')).toHaveCount(0);
+  await expect(page.getByRole('button',{name:`${parent} › ${parent}`,exact:true})).toBeVisible();
+  await page.locator('.sidebar .nav').filter({hasText:'Alle Sandboxes'}).click();
+  await page.getByRole('button',{name:'Neue Gruppe',exact:true}).click();
+  const name=fixtureData.variants.sharedGroup.name;
+  await page.getByRole('textbox',{name:'Gruppenname',exact:true}).fill(name);
+  await page.getByRole('button',{name:'Gruppe speichern',exact:true}).click();
+  await expect(page.locator('.group-form')).toHaveCount(0);
+  await expect(page.getByRole('button',{name,exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Web › Backend',exact:true})).toBeVisible();
+  const settings=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings);
+  expect(new Set(settings.groups).size).toBe(settings.groups.length);
+  const root=settings.groups.find(id=>(settings.groupNames?.[id]??id)===name&&!settings.groupParents?.[id]);
+  expect(root).toBeTruthy();
+  expect(root).not.toBe(fixtureData.responses.load_preferences.entries['api-service'].group);
+  expect(settings.entries['api-service'].group).toBe(fixtureData.responses.load_preferences.entries['api-service'].group);
+  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+});
+
+test('Filter, Suche und Löschen unterscheiden gleichnamige Gruppen und erhalten den anderen Zweig',async({page,baseURL},testInfo)=>{
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario:{options:{sharedGroupNames:true}}});
+  const group=fixtureData.variants.sharedGroup;
+  await page.getByRole('button',{name:'Web › Backend',exact:true}).click();
+  await expect(page.locator('.sandbox')).toHaveCount(1);
+  await expect(page.locator('.sandbox')).toContainText('api-service');
+  await page.getByRole('button',{name:'Desktop › Backend',exact:true}).click();
+  await expect(page.locator('.sandbox')).toHaveCount(1);
+  await expect(page.locator('.sandbox')).toContainText(group.sandbox);
+  await page.locator('.sidebar .nav').filter({hasText:'Alle Sandboxes'}).click();
+  const search=page.getByRole('textbox',{name:'Sandboxes suchen',exact:true});
+  await search.fill('Desktop › Backend');
+  await expect(page.locator('.sandbox')).toHaveCount(1);
+  await expect(page.locator('.sandbox')).toContainText(group.sandbox);
+  await search.fill('');
+  await page.locator('.sandbox').filter({hasText:group.sandbox}).click();
+  await page.getByRole('button',{name:'Gruppen bearbeiten',exact:true}).click();
+  await page.getByRole('button',{name:'Gruppe Desktop › Backend löschen',exact:true}).click();
+  await page.getByRole('button',{name:'Löschen von Desktop › Backend und allen Untergruppen bestätigen',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Desktop › Backend',exact:true})).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Web › Backend',exact:true})).toBeVisible();
+  const settings=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings);
+  expect(settings.groups).not.toContain(group.id);
+  expect(settings.groupNames?.[group.id]).toBeUndefined();
+  expect(settings.entries[group.sandbox].group).toBe(group.parent);
+  expect(settings.entries['api-service']).toEqual(fixtureData.responses.load_preferences.entries['api-service']);
+  await expect(page.getByRole('combobox',{name:'Gruppe',exact:true})).toHaveValue(group.parent);
+  await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
   await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
 });

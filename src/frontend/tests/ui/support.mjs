@@ -25,6 +25,7 @@ export async function inspectFeatures(directory){
     blockUnreadablePreferences:app.includes('isPreferencesReadError'),
     organizationFeedback:app.includes('organizationErrors'),
     groupCreateFeedback:app.includes('groupCreateError'),
+    scopedGroupNames:app.includes('groupNameExists'),
   };
 }
 
