@@ -26,6 +26,7 @@ export async function inspectFeatures(directory){
     organizationFeedback:app.includes('organizationErrors'),
     groupCreateFeedback:app.includes('groupCreateError'),
     scopedGroupNames:app.includes('groupNameExists'),
+    terminalFeedbackAboveButtons:app.includes('terminalFeedbackAboveButtons'),
   };
 }
 

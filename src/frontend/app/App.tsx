@@ -293,6 +293,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   if(columns.error&&!(preferencesUnreadable&&isPreferencesReadError(columns.error.details)))notices.push({id:'columns-feedback',error:columns.error,onRetry:columns.retry});
   for(const entry of themeErrors)if(!(preferencesUnreadable&&isPreferencesReadError(entry.details)))notices.push({id:`${entry.id}-feedback`,error:entry,onRetry:themeState.retry});
   const actionInDetails=Boolean(!sbxUnavailable&&actionError?.sandbox&&actionError.sandbox===row?.name);
+  const terminalFeedbackAboveButtons=actionInDetails&&actionError?.error.id==='terminal';
   if(actionError)notices.push({id:'action-feedback',error:actionError.error,onRetry:actionError.retry});
   if(groupCreateError)notices.push({id:'group-create-feedback',error:groupCreateError,onRetry:groupCreateError.id==='group-name'?undefined:()=>void saveNewGroup()});
   const organizationInDetails=Boolean(!sbxUnavailable&&row&&preferencesLoaded);
@@ -370,8 +371,9 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
       <div className="detail-name"><h2>{titleFor(row)}</h2>{row.label&&row.label!==row.name&&<p>{row.name}</p>}</div>
       <div className="detail-status">{status(row)}</div>
     </div><div className="detail-body"><div className="meta"><span>Agent</span><strong>{row.agent||'Unbekannt'}</strong></div><div className="meta"><span>Gruppe</span><strong>{groupLabel(row.group)||'Ohne Gruppe'}</strong></div>
+      {terminalFeedbackAboveButtons&&actionError&&<Feedback id="action-feedback" error={actionError.error} onRetry={actionError.retry} disabled={busy}/>}
       {<div className="launch-buttons"><button disabled={busy} className="primary" onClick={()=>start(row,'start')}><Terminal size={17}/> Öffnen <ArrowUpRight size={15}/></button><button disabled={busy} onClick={()=>start(row,'shell')}>Linux-Shell</button></div>}
-      {actionInDetails&&actionError&&<Feedback id="action-feedback" error={actionError.error} onRetry={actionError.retry} disabled={busy}/>}
+      {!terminalFeedbackAboveButtons&&actionInDetails&&actionError&&<Feedback id="action-feedback" error={actionError.error} onRetry={actionError.retry} disabled={busy}/>}
       <label className="command-label">Startbefehl</label><div className="command"><input readOnly aria-label="Startbefehl" value={command(row.name)} onFocus={e=>e.target.select()}/><button title="Startbefehl kopieren" aria-label="Startbefehl kopieren" disabled={busy} onClick={()=>copy(row,'start')}><Copy size={16}/></button></div>
       <label className="command-label">Shell-Befehl</label><div className="command"><input readOnly aria-label="Shell-Befehl" value={command(row.name,'shell')} onFocus={e=>e.target.select()}/><button title="Shell-Befehl kopieren" aria-label="Shell-Befehl kopieren" disabled={busy} onClick={()=>copy(row,'shell')}><Copy size={16}/></button></div>
       {preferencesLoaded?<SandboxEditor key={row.name} row={row} groups={[...groups.values()]} disabled={busy||!ready||inventoryBlocked}

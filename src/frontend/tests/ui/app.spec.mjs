@@ -3,7 +3,7 @@ import {fileURLToPath} from 'node:url';
 import {cases} from './scenarios.mjs';
 import {fixtureData} from './fixtures.mjs';
 import {inspectFeatures,openApp,setFailures} from './support.mjs';
-import {assertHealthyPage,assertSbxUnavailable,assertDockerUnavailable,assertInventoryTimeout,assertInvalidInventoryResponse,assertPreferencesUnreadable,assertOrganizationFailure,assertGroupCreateFailure,assertGroupNameConflict,verifyScenario} from './assertions.mjs';
+import {assertHealthyPage,assertSbxUnavailable,assertDockerUnavailable,assertInventoryTimeout,assertInvalidInventoryResponse,assertPreferencesUnreadable,assertOrganizationFailure,assertGroupCreateFailure,assertGroupNameConflict,assertTerminalFailure,verifyScenario} from './assertions.mjs';
 
 const root=fileURLToPath(new URL('../../../../',import.meta.url));
 const features=await inspectFeatures(root);
@@ -79,7 +79,7 @@ test('Terminalfehler bleibt nach erfolgreicher Hintergrundaktualisierung sichtba
   const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
   await scenario.run(page,features);
   await page.getByRole('button',{name:'Aktualisieren',exact:true}).click();
-  await expect(page.locator('#action-feedback')).toBeVisible();
+  await assertTerminalFailure(page);
   await expect(footer(page)).toHaveText('Terminalstart fehlgeschlagen');
   await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
   await setFailures(page,{launch:false});
@@ -87,6 +87,95 @@ test('Terminalfehler bleibt nach erfolgreicher Hintergrundaktualisierung sichtba
   await expect(page.locator('#action-feedback')).toHaveCount(0);
   await expect(footer(page)).toHaveText('Terminalstart angefordert.');
   await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
+  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+});
+
+for(const trigger of ['Öffnen','Doppelklick']){
+  test(`Terminalfehler über den Startbuttons (${trigger}) zeigt Diagnose und wiederholt den Start ohne Datenverlust`,async({page,baseURL},testInfo)=>{
+    const scenario=scenarioById('error-11-terminal-start');
+    const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
+    await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
+    const note=page.getByRole('textbox',{name:'Notizen',exact:true});
+    const draft='Notiz vor dem Terminalstart, noch nicht gespeichert.';
+    await note.fill(draft);
+    if(trigger==='Öffnen')await page.getByRole('button',{name:'Öffnen',exact:true}).click();
+    else await page.locator('.sandbox.selected').dblclick();
+    await assertTerminalFailure(page);
+    await expect(page.locator('#action-feedback details')).not.toHaveAttribute('open');
+    await page.locator('#action-feedback summary').click();
+    await expect(page.locator('#action-feedback pre')).toBeVisible();
+    await expect(page.locator('#action-feedback pre')).toHaveText(fixtureData.errors.launch_sandbox.unavailable);
+    await page.locator('#action-feedback .retry').click();
+    await assertTerminalFailure(page);
+    await expect(note).toHaveValue(draft);
+    await setFailures(page,{launch:false});
+    await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.busy=true;});
+    await page.locator('#action-feedback .retry').click();
+    await expect(page.locator('#action-feedback')).toHaveCount(0);
+    await expect(footer(page)).toHaveText('Vorgang wird ausgeführt …');
+    await expect(page.getByRole('button',{name:'Öffnen',exact:true})).toBeDisabled();
+    await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
+    await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishAction());
+    await expect(footer(page)).toHaveText('Terminalstart angefordert.');
+    await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
+    await expect(page.locator('footer .feedback-error-icon')).toHaveCount(0);
+    await expect(note).toHaveValue(draft);
+    const state=await page.evaluate(()=>({
+      launches:window.__SBX_SCREENSHOTS__.requests.filter(request=>request.command==='launch_sandbox').map(request=>request.args),
+      writes:window.__SBX_SCREENSHOTS__.calls.filter(command=>command==='save_preferences'),
+      settings:window.__SBX_SCREENSHOTS__.settings,
+    }));
+    expect(state.launches).toEqual(Array(3).fill({name:'web-portal',kind:'start'}));
+    expect(state.writes).toEqual([]);
+    const {view:_,...originalSettings}=fixtureData.responses.load_preferences;
+    expect(state.settings).toEqual(originalSettings);
+    await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  });
+}
+
+test('Ein erfolgreicher zweiter Doppelklick entfernt den Terminalfehler und zeigt den grünen Status',async({page,baseURL},testInfo)=>{
+  const scenario=scenarioById('error-11-terminal-start');
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
+  const sandbox=page.locator('.sandbox').filter({hasText:'web-portal'});
+  await sandbox.dblclick();
+  await assertTerminalFailure(page);
+  await setFailures(page,{launch:false});
+  await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.busy=true;});
+  await sandbox.dblclick();
+  await expect(page.locator('#action-feedback')).toHaveCount(0);
+  await expect(footer(page)).toHaveText('Vorgang wird ausgeführt …');
+  await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
+  await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishAction());
+  await expect(page.locator('#action-feedback')).toHaveCount(0);
+  await expect(footer(page)).toHaveText('Terminalstart angefordert.');
+  await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
+  await expect(page.locator('footer .feedback-error-icon')).toHaveCount(0);
+  const launches=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.requests.filter(request=>request.command==='launch_sandbox').map(request=>request.args));
+  expect(launches).toEqual(Array(2).fill({name:'web-portal',kind:'start'}));
+  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+});
+
+test('Terminalfehler bleibt beim Auswahlwechsel sichtbar und die Wiederholung startet die ursprünglich gewählte Sandbox',async({page,baseURL},testInfo)=>{
+  const scenario=scenarioById('error-11-terminal-start');
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
+  await scenario.run(page,features);
+  await assertTerminalFailure(page);
+  await page.locator('.sandbox').filter({hasText:'launcher-dev'}).click();
+  await expect(page.locator('.sandbox.selected')).toContainText('launcher-dev');
+  await expect(page.locator('.main #action-feedback')).toBeVisible();
+  await expect(page.getByRole('button',{name:'Öffnen',exact:true})).toBeEnabled();
+  await expect(footer(page)).toHaveText('Terminalstart fehlgeschlagen');
+  await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
+  await assertTerminalFailure(page);
+  await page.locator('.sandbox').filter({hasText:'launcher-dev'}).click();
+  await setFailures(page,{launch:false});
+  await page.locator('.main #action-feedback .retry').click();
+  await expect(page.locator('#action-feedback')).toHaveCount(0);
+  await expect(page.locator('.sandbox.selected')).toContainText('launcher-dev');
+  await expect(footer(page)).toHaveText('Terminalstart angefordert.');
+  await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
+  const launches=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.requests.filter(request=>request.command==='launch_sandbox').map(request=>request.args));
+  expect(launches).toEqual(Array(2).fill({name:'web-portal',kind:'start'}));
   await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
 });
 

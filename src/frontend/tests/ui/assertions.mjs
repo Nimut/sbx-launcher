@@ -169,6 +169,31 @@ export async function assertGroupCreateFailure(page,{inSidebar=true}={}){
   for(const selector of ['#sidebar','.list','.search','#details'])await expect(page.locator(selector)).toHaveJSProperty('inert',false);
 }
 
+export async function assertTerminalFailure(page){
+  const feedback=page.locator('#details #action-feedback');
+  await expect(feedback).toBeVisible();
+  await expect(feedback.locator('.feedback-title')).toHaveText('Terminalstart fehlgeschlagen');
+  await expect(feedback.locator('.feedback-message')).toHaveText('Die Sandbox konnte nicht im Terminal geöffnet werden. Prüfe, ob SBX und ein unterstütztes Terminal verfügbar sind. Versuche es anschließend erneut.');
+  await expect(feedback.locator('summary')).toHaveText('Technische Details');
+  await expect(feedback.locator('pre')).toHaveText(fixtureData.errors.launch_sandbox.unavailable);
+  await expect(feedback.locator('.retry')).toBeEnabled();
+  const position=await feedback.evaluate(element=>({
+    bottom:element.getBoundingClientRect().bottom,
+    buttons:document.querySelector('.launch-buttons').getBoundingClientRect().top,
+  }));
+  assert.ok(position.bottom<=position.buttons,'Terminal feedback must appear above the launch buttons');
+  for(const selector of ['#sidebar','.list','.search','#details'])await expect(page.locator(selector)).toHaveJSProperty('inert',false);
+  await expect(page.getByRole('textbox',{name:'Sandboxes suchen'})).toBeEditable();
+  await expect(page.getByRole('button',{name:'Web',exact:true})).toBeEnabled();
+  await expect(page.locator('.sandbox.selected')).toBeEnabled();
+  await expect(page.getByRole('button',{name:'Öffnen',exact:true})).toBeEnabled();
+  await expect(page.getByRole('button',{name:'Linux-Shell',exact:true})).toBeEnabled();
+  await expect(page.getByRole('textbox',{name:'Notizen',exact:true})).toBeEditable();
+  await expect(page.locator('footer [role="status"]')).toHaveText('Terminalstart fehlgeschlagen');
+  await expect(page.locator('footer .feedback-error-icon')).toBeVisible();
+  await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
+}
+
 export async function assertGroupNameConflict(page){
   const feedback=page.locator('#sidebar #group-create-feedback');
   const input=page.getByRole('textbox',{name:'Gruppenname',exact:true});
@@ -351,6 +376,7 @@ export async function verifyScenario(page,{scenario,features,theme,runtimeErrors
         }
       }
       if([8,11,12,13,14].includes(errorNumber)&&!(errorNumber===8&&features.organizationFeedback))await expect(page.locator('.details #action-feedback')).toBeVisible();
+      if(errorNumber===11&&features.terminalFeedbackAboveButtons)await assertTerminalFailure(page);
       if(errorNumber===8){
         if(features.organizationFeedback)await assertOrganizationFailure(page);
         await expect(page.locator('.editor').getByRole('button',{name:'Speichern',exact:true})).toBeEnabled();
