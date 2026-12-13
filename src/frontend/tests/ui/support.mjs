@@ -19,6 +19,7 @@ export async function inspectFeatures(directory){
     compactStatuses:app.includes('compact=false'),detailHeader:app.includes('detail-name'),
     hideUnavailableSbx:app.includes('isSbxUnavailable'),
     hideUnavailableDocker:app.includes('isDockerUnavailable'),
+    suspendInventoryOnTimeout:app.includes('isInventoryTimeout'),
   };
 }
 

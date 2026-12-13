@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {failure,errorDetails,isSbxUnavailable,isDockerUnavailable} from '../models/feedback.ts';
+import {failure,errorDetails,isSbxUnavailable,isDockerUnavailable,isInventoryTimeout} from '../models/feedback.ts';
 import {fixtureData} from './ui/fixtures.mjs';
 
 test('inventory errors give actionable instructions and keep diagnostics in optional details',()=>{
@@ -32,6 +32,22 @@ test('Docker connection failures show recovery guidance and preserve technical d
   }
   for(const variant of ['missing','timeout','invalid']){
     assert.equal(isDockerUnavailable(fixtureData.errors.inventory[variant]),false);
+  }
+});
+
+test('inventory timeouts are identified before and after a successful query',()=>{
+  for(const variant of ['timeout','timeoutEnglish']){
+    const cause=fixtureData.errors.inventory[variant];
+    assert.equal(isInventoryTimeout(cause),true);
+    for(const hasData of [false,true]){
+      const result=failure('inventory',cause,{hasData});
+      assert.equal(result.title,'Zeitlimit überschritten');
+      assert.equal(result.message,'Die Sandbox-Abfrage hat zu lange gedauert. Prüfe, ob SBX erreichbar ist. Versuche es anschließend erneut.');
+      assert.equal(result.details,cause);
+    }
+  }
+  for(const variant of ['missing','daemon','invalid']){
+    assert.equal(isInventoryTimeout(fixtureData.errors.inventory[variant]),false);
   }
 });
 

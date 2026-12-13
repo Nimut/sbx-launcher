@@ -221,3 +221,10 @@
 .app[data-sbx-unavailable] .details .detail-body { display: none; }
 .app[data-sbx-unavailable] .heading { margin-bottom: 18px; }
 .app[data-sbx-unavailable] .heading + .feedback { margin-top: 0; }
+
+.app[data-inventory-suspended] .sidebar,
+.app[data-inventory-suspended] .search,
+.app[data-inventory-suspended] .list,
+.app[data-inventory-suspended] .details,
+.app[data-inventory-suspended] .heading,
+.app[data-inventory-suspended] .column-resizer { filter: grayscale(1); opacity: .5; }

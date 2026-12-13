@@ -17,6 +17,10 @@ export function isDockerUnavailable(cause:unknown):boolean {
   return /docker[^\n]*(?:nicht erreichbar|nicht verfügbar|läuft nicht|not running|unavailable)|(?:cannot|could not|failed to) connect to (?:the )?docker (?:daemon|engine)/i.test(errorDetails(cause));
 }
 
+export function isInventoryTimeout(cause:unknown):boolean {
+  return /Zeitlimit für sbx ls erreicht|sbx[^\n]*(?:timed out|timeout)/i.test(errorDetails(cause));
+}
+
 export function failure(kind:FailureKind,cause?:unknown,options:{hasData?:boolean}={}):FeedbackError {
   const details=errorDetails(cause);
   const messages:Record<FailureKind,[string,string]> = {
@@ -37,10 +41,13 @@ export function failure(kind:FailureKind,cause?:unknown,options:{hasData?:boolea
   } else if (kind==='inventory' && isDockerUnavailable(cause)) {
     title='Docker nicht erreichbar';
     message='Prüfe, ob Docker läuft und die Verbindung verfügbar ist. Versuche es anschließend erneut.';
+  } else if (kind==='inventory' && isInventoryTimeout(cause)) {
+    title='Zeitlimit überschritten';
+    message='Die Sandbox-Abfrage hat zu lange gedauert. Prüfe, ob SBX erreichbar ist. Versuche es anschließend erneut.';
   }
   if ((kind==='terminal'||kind==='shell') && /Sandbox existiert nicht mehr/i.test(details)) {
     message='Diese Sandbox ist nicht mehr verfügbar. Aktualisiere die Liste und wähle eine vorhandene Sandbox aus.';
   }
-  if (kind==='inventory' && options.hasData && !isSbxUnavailable(cause) && !isDockerUnavailable(cause)) message+=' Die zuletzt geladenen Daten bleiben sichtbar.';
+  if (kind==='inventory' && options.hasData && !isSbxUnavailable(cause) && !isDockerUnavailable(cause) && !isInventoryTimeout(cause)) message+=' Die zuletzt geladenen Daten bleiben sichtbar.';
   return {id:kind,title,message,...(details ? {details} : {})};
 }

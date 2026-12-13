@@ -52,6 +52,35 @@ export async function assertDockerUnavailable(page,variant='daemon'){
   await expect(page.locator('footer [role="status"]')).toContainText('Docker nicht erreichbar');
 }
 
+export async function assertInventoryTimeout(page,{hasSnapshot=false,variant='timeout'}={}){
+  const feedback=page.locator('.main #inventory-feedback');
+  await expect(feedback).toBeVisible();
+  await expect(feedback.locator('.feedback-title')).toHaveText('Zeitlimit überschritten');
+  await expect(feedback.locator('.feedback-message')).toHaveText('Die Sandbox-Abfrage hat zu lange gedauert. Prüfe, ob SBX erreichbar ist. Versuche es anschließend erneut.');
+  await expect(feedback.locator('pre')).toHaveText(fixtureData.errors.inventory[variant]);
+  await expect(feedback.locator('.retry')).toHaveText('Erneut prüfen');
+  await expect(page.locator('footer [role="status"]')).toHaveText('Zeitlimit überschritten');
+  await expect(page.locator('footer .feedback-error-icon')).toBeVisible();
+  await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
+  assert.equal(await feedback.evaluate(element=>Boolean(element.closest('[inert]'))),false);
+  if(!hasSnapshot){
+    await assertInventoryUnavailable(page);
+    return;
+  }
+  for(const selector of ['#sidebar','.list','.search','#details','.sidebar-resizer','.details-resizer']){
+    const region=page.locator(selector);
+    await expect(region).toBeVisible();
+    await expect(region).toHaveJSProperty('inert',true);
+    await expect(region).toHaveAttribute('aria-disabled','true');
+    await expect(region).toHaveCSS('filter','grayscale(1)');
+    await expect(region).toHaveCSS('opacity','0.5');
+  }
+  await expect(page.locator('.groups-heading')).toBeVisible();
+  await expect(page.locator('.heading p')).toBeVisible();
+  if(await page.locator('.detail-body').count())await expect(page.locator('.detail-body')).toBeVisible();
+  else await expect(page.locator('.details .empty')).toBeVisible();
+}
+
 export async function verifyScenario(page,{scenario,features,theme,runtimeErrors}){
   const rows=page.locator('.sandbox');
   const status=page.locator('footer [role="status"]');
@@ -156,7 +185,8 @@ export async function verifyScenario(page,{scenario,features,theme,runtimeErrors
       await expect(page.locator('footer .feedback-error-icon')).toBeVisible();
       await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
       await expect(status).not.toContainText('Bereit');
-      const expectedTitle=features.hideUnavailableDocker&&[4,5].includes(errorNumber)?'Docker nicht erreichbar':expectedTitles[errorNumber];
+      const expectedTitle=features.suspendInventoryOnTimeout&&[2,23].includes(errorNumber)?'Zeitlimit überschritten'
+        :features.hideUnavailableDocker&&[4,5].includes(errorNumber)?'Docker nicht erreichbar':expectedTitles[errorNumber];
       if(expectedTitle)await expect(status).toContainText(expectedTitle);
       if([1,2,3,4,5].includes(errorNumber)){
         await expect(page.locator('#inventory-feedback')).toBeVisible();
@@ -187,6 +217,7 @@ export async function verifyScenario(page,{scenario,features,theme,runtimeErrors
       if(errorNumber===18)await expect(notices).toHaveCount(3);
       if([1,22].includes(errorNumber)&&features.hideUnavailableSbx)await assertSbxUnavailable(page);
       if([4,5].includes(errorNumber)&&features.hideUnavailableDocker)await assertDockerUnavailable(page);
+      if([2,23].includes(errorNumber)&&features.suspendInventoryOnTimeout)await assertInventoryTimeout(page,{hasSnapshot:errorNumber===23});
       if(errorNumber===20)await expect(notices).toHaveCount(2);
       if(errorNumber===21)await expect(page.locator('.sidebar .nav').filter({hasText:'Web'})).toBeVisible();
       for(const details of await notices.locator('details').all())await expect(details).not.toHaveAttribute('open');
