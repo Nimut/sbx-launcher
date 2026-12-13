@@ -125,6 +125,10 @@
     "plugin:window|set_theme": "Fensterdarstellung konnte vom Betriebssystem nicht gesetzt werden."
   },
   "variants": {
+    "groupCreate": {
+      "correctedName": "Neue Projektgruppe",
+      "parent": "Web"
+    },
     "organizationEdit": {
       "label": "Kundenportal – korrigiert",
       "group": "Desktop",

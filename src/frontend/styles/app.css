@@ -210,6 +210,7 @@
 .feedback:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #action-feedback { margin-bottom: 12px; }
 .editor .feedback { margin: 0; }
+.sidebar #group-create-feedback { flex-shrink: 0; margin: 4px 0 8px; }
 
 .app[data-sbx-unavailable] .groups-heading,
 .app[data-sbx-unavailable] .sidebar-group,

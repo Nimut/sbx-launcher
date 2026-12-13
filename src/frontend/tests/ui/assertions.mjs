@@ -143,6 +143,32 @@ export async function assertOrganizationFailure(page,{inEditor=true,name='web-po
   }else await expect(page.locator(`.main [id="organization-feedback-${name}"]`)).toBeVisible();
 }
 
+export async function assertGroupCreateFailure(page,{inSidebar=true}={}){
+  const feedback=page.locator('#group-create-feedback');
+  await expect(feedback).toHaveCount(1);
+  await expect(feedback).toBeVisible();
+  await expect(feedback.locator('.feedback-title')).toHaveText('Gruppe nicht gespeichert');
+  await expect(feedback.locator('.feedback-message')).toHaveText('Die Gruppe konnte nicht gespeichert werden. Prüfe den Schreibzugriff auf das Datenverzeichnis und versuche es erneut.');
+  await expect(feedback.locator('pre')).toHaveText(fixtureData.errors.save_preferences);
+  await expect(feedback.locator('.retry')).toHaveText('Erneut versuchen');
+  await expect(page.locator('footer [role="status"]')).toContainText('Gruppe nicht gespeichert');
+  await expect(page.locator('footer .feedback-error-icon')).toBeVisible();
+  await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
+  if(inSidebar){
+    await expect(page.locator('#sidebar #group-create-feedback')).toBeVisible();
+    await expect(feedback).toBeInViewport({ratio:1});
+    const position=await feedback.evaluate(element=>{
+      const sidebar=element.closest('.sidebar');
+      return {heading:sidebar.querySelector('.groups-heading').getBoundingClientRect().bottom,
+        top:element.getBoundingClientRect().top,bottom:element.getBoundingClientRect().bottom,
+        group:sidebar.querySelector('.sidebar-group')?.getBoundingClientRect().top??null};
+    });
+    assert.ok(position.heading<=position.top&&(position.group===null||position.bottom<=position.group),'Group creation feedback must precede the group tree');
+    await expect(page.getByRole('textbox',{name:'Gruppenname',exact:true})).toBeEditable();
+  }else await expect(page.locator('.main #group-create-feedback')).toBeVisible();
+  for(const selector of ['#sidebar','.list','.search','#details'])await expect(page.locator(selector)).toHaveJSProperty('inert',false);
+}
+
 export async function verifyScenario(page,{scenario,features,theme,runtimeErrors}){
   const rows=page.locator('.sandbox');
   const status=page.locator('footer [role="status"]');
@@ -247,7 +273,8 @@ export async function verifyScenario(page,{scenario,features,theme,runtimeErrors
       await expect(page.locator('footer .feedback-error-icon')).toBeVisible();
       await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
       await expect(status).not.toContainText('Bereit');
-      const expectedTitle=features.blockUnreadablePreferences&&[7,26].includes(errorNumber)?'Einstellungen nicht lesbar'
+      const expectedTitle=features.groupCreateFeedback&&errorNumber===9?'Gruppe nicht gespeichert'
+        :features.blockUnreadablePreferences&&[7,26].includes(errorNumber)?'Einstellungen nicht lesbar'
         :features.suspendInventoryOnTimeout&&[2,23].includes(errorNumber)?'Zeitlimit überschritten'
         :features.recreatePreferences&&[6,25].includes(errorNumber)?'Einstellungen beschädigt'
         :features.suspendInventoryOnInvalidResponse&&[3,24].includes(errorNumber)?'SBX-Antwort nicht lesbar'
@@ -293,7 +320,11 @@ export async function verifyScenario(page,{scenario,features,theme,runtimeErrors
         await expect(page.locator('.editor').getByRole('button',{name:'Speichern',exact:true})).toBeEnabled();
         assert.equal(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings.entries['web-portal'].label),original.entries['web-portal'].label);
       }
-      if(errorNumber===9){await expect(page.locator('.group-form')).toBeVisible();assert.equal(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings.groups.includes('Neues Projekt')),false);}
+      if(errorNumber===9){
+        await expect(page.locator('.group-form')).toBeVisible();
+        assert.equal(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings.groups.includes('Neues Projekt')),false);
+        if(features.groupCreateFeedback)await assertGroupCreateFailure(page);
+      }
       if(errorNumber===10){await expect(page.locator('#action-feedback details')).toHaveCount(0);await expect(page.locator('#action-feedback .retry')).toHaveCount(0);}
       if(errorNumber===13)await expect(page.locator('#action-feedback .feedback-message')).toContainText('Aktualisiere die Liste');
       if(errorNumber===18)await expect(notices).toHaveCount(3);

@@ -54,6 +54,8 @@ Sie starten und beenden ihren Vite-Server auf Port 1430 selbst. Sie prüfen insb
 - Fehler beim Speichern einer Sandbox erscheinen im Bereich „Organisation“. Eingaben bleiben beim Wechsel der Sandbox
   erhalten. „Erneut versuchen“ speichert den aktuellen Formularstand und übernimmt bereits gespeicherte andere
   Änderungen.
+- Fehler beim Anlegen einer Gruppe erscheinen über dem Gruppenbaum. Die Wiederholung verwendet den aktuellen Namen
+  und die gewählte übergeordnete Gruppe. Andere gespeicherte Änderungen bleiben erhalten.
 - Unerwartete Frontend-Laufzeitfehler, nicht definierte IPC-Aufrufe und fehlende Bilder.
 
 Die bestehenden schnellen Modelltests bleiben über `npm test` separat ausführbar. Beide Testgruppen gemeinsam starten:

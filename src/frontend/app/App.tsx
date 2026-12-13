@@ -34,6 +34,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   const [filter,setFilter]=useState<Filter>({kind:'all'}),[search,setSearch]=useState(''),[selected,setSelected]=useState('');
   const [collapsed,setCollapsed]=useState<Record<string,boolean>>({}),[error,setError]=useState(''),[message,setMessage]=useState('');
   const [actionError,setActionError]=useState<ActionFailure|null>(null);
+  const [groupCreateError,setGroupCreateError]=useState<FeedbackError|null>(null);
   const [organizationErrors,setOrganizationErrors]=useState(()=>new Map<string,FeedbackError>());
   const [organizationDrafts,setOrganizationDrafts]=useState(()=>new Map<string,OrganizationDraft>());
   const [searchCollapsed,setSearchCollapsed]=useState<Record<string,boolean>>({});
@@ -52,6 +53,12 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   const inventorySuspended=((inventoryUnusable&&updatedAt!==null)||(preferencesUnreadable&&preferencesLoaded))&&!sbxUnavailable;
   const inventoryBlocked=sbxUnavailable||inventorySuspended;
   const columns=useResizableColumns(sidebar,initialView.columns,ready);
+  const groupCreateInSidebar=sidebar&&!inventoryBlocked;
+  useEffect(()=>{
+    if(groupCreateError&&groupCreateInSidebar){
+      columns.appRef.current?.querySelector('#group-create-feedback')?.scrollIntoView({block:'nearest',inline:'nearest'});
+    }
+  },[groupCreateError,groupCreateInSidebar]);
   const reportedReadErrors=useRef(new WeakSet<FeedbackError>());
   useEffect(()=>{
     for(const entry of [columns.error,...themeErrors]){
@@ -142,6 +149,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   function cancelGroupForm(){
     setNewGroup('');
     setParentGroup(null);
+    setGroupCreateError(null);
   }
   function toggleGroupForm(){
     if(parentGroup!==null){
@@ -153,20 +161,31 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   }
   function addGroup(e:FormEvent){
     e.preventDefault();
+    void saveNewGroup();
+  }
+  async function saveNewGroup(){
+    if(busy||!ready||inventoryBlocked)return;
     const name=newGroup.trim();
     if(!name||parentGroup===null)return;
     if(settings.groups.includes(name)){
+      setGroupCreateError(null);
       setActionError({error:failure('group-name')});
       return;
     }
-    void perform(async()=>{
+    setActionError(current=>current?.error.id==='group-name'?null:current);
+    setBusy(true);setMessage('');
+    try{
       await persist({
         ...settings,
         groups:[...settings.groups,name],
         groupParents:parentGroup ? {...settings.groupParents,[name]:parentGroup} : settings.groupParents,
       });
       cancelGroupForm();
-    });
+    }catch(e){
+      if(isInvalidPreferences(e)||isPreferencesReadError(e))setPreferencesError(errorDetails(e));
+      else setGroupCreateError(failure('group-create',e));
+    }
+    finally{setBusy(false);}
   }
   function removeGroup(name:string){
     setGroupToDelete(null);
@@ -224,16 +243,16 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     setSearch(value);
     setSearchCollapsed({});
   }
-  function nav(f:Filter){setFilter(f);updateSearch('');cancelGroupForm();setGroupToDelete(null);}
+  function nav(f:Filter){setFilter(f);updateSearch('');if(!groupCreateError&&!busy)cancelGroupForm();setGroupToDelete(null);}
   function renderGroupForm(depth:number){
     return <form className="group-form" style={{marginInlineStart:Math.min(depth,6)*12}} onSubmit={addGroup}
       onKeyDown={event=>{
-        if(event.key!=='Escape')return;
+        if(event.key!=='Escape'||busy)return;
         event.preventDefault();
         cancelGroupForm();
         addGroupButton.current?.focus();
       }}>
-      <input autoFocus value={newGroup} maxLength={80} onChange={event=>setNewGroup(event.target.value)} placeholder="Gruppenname" aria-label="Gruppenname"/>
+      <input autoFocus value={newGroup} disabled={busy} maxLength={80} onChange={event=>setNewGroup(event.target.value)} placeholder="Gruppenname" aria-label="Gruppenname"/>
       <button aria-label="Gruppe speichern" disabled={!ready||busy||!newGroup.trim()}><Check size={16}/></button>
     </form>;
   }
@@ -273,6 +292,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   for(const entry of themeErrors)if(!(preferencesUnreadable&&isPreferencesReadError(entry.details)))notices.push({id:`${entry.id}-feedback`,error:entry,onRetry:themeState.retry});
   const actionInDetails=Boolean(!sbxUnavailable&&actionError?.sandbox&&actionError.sandbox===row?.name);
   if(actionError)notices.push({id:'action-feedback',error:actionError.error,onRetry:actionError.retry});
+  if(groupCreateError)notices.push({id:'group-create-feedback',error:groupCreateError,onRetry:()=>void saveNewGroup()});
   const organizationInDetails=Boolean(!sbxUnavailable&&row&&preferencesLoaded);
   for(const [name,error] of organizationErrors){
     notices.push({id:`organization-feedback-${name}`,
@@ -304,6 +324,8 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
             disabled={!ready||busy} onClick={toggleGroupForm}><FolderPlus size={17}/></button>
         </div>
       </div>
+      {groupCreateInSidebar&&groupCreateError&&<Feedback id="group-create-feedback" error={groupCreateError}
+        onRetry={()=>void saveNewGroup()} disabled={busy||!ready||parentGroup===null||!newGroup.trim()}/>}
       {parentGroup===''&&renderGroupForm(0)}
       {[...groups.values()].map(g=><Fragment key={g.name}>
         <div className="sidebar-group">
@@ -335,7 +357,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     {sidebar&&<div className="column-resizer sidebar-resizer" {...columns.handleProps('sidebar')} inert={inventorySuspended||undefined} aria-disabled={inventorySuspended||undefined}/>}
     <main ref={columns.mainRef} className="main"><div className="heading"><div><h1>{sbxUnavailable?'Alle Sandboxes':filterTitle}</h1><p>{visible.length} / {rows.length}</p></div></div>
       {(!(error&&!rows.length)||inventorySuspended)&&<div className="search" inert={inventorySuspended||undefined} aria-disabled={inventorySuspended||undefined}><Search size={18}/><input aria-label="Sandboxes suchen" placeholder="Suchen …" value={search} onChange={e=>updateSearch(e.target.value)}/>{search&&<button onClick={()=>updateSearch('')} className="icon-btn" title="Suche löschen" aria-label="Suche löschen">×</button>}</div>}
-      {notices.filter(notice=>(notice.id!=='action-feedback'||!actionInDetails)&&!(organizationInDetails&&notice.id===`organization-feedback-${row?.name}`)).map(notice=><Feedback key={notice.id} {...notice} disabled={notice.id==='inventory-feedback'?refreshing:busy||(notice.id.startsWith('organization-feedback-')&&(!ready||inventoryBlocked))}/>)}
+      {notices.filter(notice=>(notice.id!=='action-feedback'||!actionInDetails)&&!(organizationInDetails&&notice.id===`organization-feedback-${row?.name}`)&&!(groupCreateInSidebar&&notice.id==='group-create-feedback')).map(notice=><Feedback key={notice.id} {...notice} disabled={notice.id==='inventory-feedback'?refreshing:busy||(notice.id.startsWith('organization-feedback-')&&(!ready||inventoryBlocked))||(notice.id==='group-create-feedback'&&(!ready||inventoryBlocked||parentGroup===null||!newGroup.trim()))}/>)}
       {loading&&<p className="empty">Sandboxes werden geladen …</p>}
       {!loading&&!sections.length&&!error&&<div className="empty"><Box size={30}/><h3>{search?'Keine Treffer':'Keine Sandboxes'}</h3></div>}
       <div className="list" inert={inventorySuspended||undefined} aria-disabled={inventorySuspended||undefined}>{sections.map(section=>renderSection(section,0))}</div>

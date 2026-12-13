@@ -93,6 +93,15 @@ test('sandbox organization write failures explain access rights and retain actio
   assert.equal(isPreferencesReadError(cause),false);
 });
 
+test('group creation write failures show concise guidance and preserve technical details',()=>{
+  const cause=fixtureData.errors.save_preferences;
+  const result=failure('group-create',cause);
+  assert.equal(result.title,'Gruppe nicht gespeichert');
+  assert.equal(result.message,'Die Gruppe konnte nicht gespeichert werden. Prüfe den Schreibzugriff auf das Datenverzeichnis und versuche es erneut.');
+  assert.equal(result.details,cause);
+  assert.notEqual(failure('save',cause).message,result.message);
+});
+
 test('corrupt preferences explain manual correction or recreation with optional diagnostics',()=>{
   const cause=fixtureData.errors.load_preferences.invalid;
   assert.equal(isInvalidPreferences(new Error(cause)),true);

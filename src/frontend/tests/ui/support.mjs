@@ -24,6 +24,7 @@ export async function inspectFeatures(directory){
     recreatePreferences:app.includes('api.recreatePreferences'),
     blockUnreadablePreferences:app.includes('isPreferencesReadError'),
     organizationFeedback:app.includes('organizationErrors'),
+    groupCreateFeedback:app.includes('groupCreateError'),
   };
 }
 
