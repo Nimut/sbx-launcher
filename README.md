@@ -98,6 +98,12 @@ cargo test --locked --workspace
 npm run tauri dev
 ```
 
+Mit `npm run test:ui:install` installierst du einmalig Chromium für die UI-Prüfung.
+`npm run test:ui` führt die Playwright-Tests in Light und Dark Mode aus; `npm run test:all` kombiniert
+sie mit den Modelltests. Der HTML-Bericht lässt sich über `npm run test:ui:report` öffnen. Die gemeinsamen
+Beispieldaten und API-Antworten stehen in `src/frontend/tests/ui/fixtures.json`. Einrichtung, Prüfungen und
+CI-Berichte sind in der [UI-Test-Dokumentation](docs/ui-tests.md) beschrieben.
+
 Mit `npm run tauri build -- --bundles nsis -- --locked` erstellst du die Windows-Anwendung und den Installer. Die EXE
 liegt unter `target/release/sbx-launcher.exe`, der Installer unter `target/release/bundle/nsis/`.
 

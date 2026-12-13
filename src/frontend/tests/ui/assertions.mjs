@@ -1,0 +1,159 @@
+import assert from 'node:assert/strict';
+import {expect} from '@playwright/test';
+import {fixtureData} from './fixtures.mjs';
+
+const inventory=fixtureData.responses.inventory;
+const original=fixtureData.responses.load_preferences;
+const expectedTitles={
+  1:'Aktualisierung fehlgeschlagen',2:'Aktualisierung fehlgeschlagen',3:'Aktualisierung fehlgeschlagen',4:'Aktualisierung fehlgeschlagen',5:'Aktualisierung fehlgeschlagen',
+  6:'Einstellungen nicht geladen',7:'Einstellungen nicht geladen',8:'Speichern fehlgeschlagen',9:'Speichern fehlgeschlagen',10:'Gruppe bereits vorhanden',
+  11:'Terminalstart fehlgeschlagen',12:'Shellstart fehlgeschlagen',13:'Terminalstart fehlgeschlagen',14:'Kopieren fehlgeschlagen',15:'Darstellung nicht gespeichert',
+  16:'Fensterdarstellung nicht angepasst',17:'Spaltengrößen nicht gespeichert',21:'Speichern fehlgeschlagen',
+};
+
+export async function assertHealthyPage(page,{features,theme,runtimeErrors}){
+  if(features.lightTheme)await expect(page.locator('html')).toHaveAttribute('data-theme',theme);
+  assert.deepEqual(runtimeErrors,[],'Unexpected frontend runtime errors');
+  assert.deepEqual(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.unexpected),[],'Unexpected IPC commands');
+  assert.equal(await page.evaluate(()=>[...document.images].every(image=>image.complete&&image.naturalWidth>0)),true,'Images must load successfully');
+}
+
+export async function verifyScenario(page,{scenario,features,theme,runtimeErrors}){
+  const rows=page.locator('.sandbox');
+  const status=page.locator('footer [role="status"]');
+  const heading=page.locator('.main h1');
+  const search=page.getByRole('textbox',{name:'Sandboxes suchen'});
+  const id=scenario.id;
+  const number=Number(id.split('-')[0]);
+  if(!scenario.error){
+    await expect(page.locator('[role="alert"]')).toHaveCount(0);
+    if(features.feedback)await expect(page.locator('footer .feedback-error-icon')).toHaveCount(0);
+  }
+  switch(number){
+    case 1:case 12:
+      await expect(heading).toHaveText('Alle Sandboxes');
+      await expect(rows).toHaveCount(inventory.length);
+      await expect(page.locator('.details h2')).toHaveText(original.entries['web-portal'].label);
+      await expect(page.locator('.details .status')).toHaveText('Läuft');
+      if(features.compactStatuses){
+        const dot=rows.filter({hasText:'web-portal'}).getByRole('img',{name:'Status: Läuft',exact:true});
+        await expect(dot).toHaveAttribute('title','Läuft');await expect(dot).toHaveText('');
+        await expect(dot.locator('i')).toHaveCSS('background-color','rgb(47, 136, 92)');
+        await expect(page.locator('.details .status.compact')).toHaveCount(0);
+      }
+      break;
+    case 2:await expect(heading).toHaveText('Favoriten');await expect(rows).toHaveCount(2);break;
+    case 3:await expect(heading).toHaveText('Ohne Gruppe');await expect(rows).toHaveCount(2);break;
+    case 4:await expect(heading).toHaveText('Web');await expect(rows).toHaveCount(features.nestedGroups?3:2);break;
+    case 5:await expect(heading).toHaveText('Web › Backend');await expect(rows).toHaveCount(1);await expect(rows).toContainText('api-service');break;
+    case 6:await expect(rows.filter({hasText:'web-portal'})).toHaveCount(0);await expect(rows).toHaveCount(features.nestedGroups?3:4);break;
+    case 7:await expect(rows).toHaveCount(1);await expect(rows).toContainText('web-portal');break;
+    case 8:await expect(rows).toHaveCount(0);await expect(search).toBeVisible();await expect(page.getByRole('heading',{name:'Keine Treffer',exact:true})).toBeVisible();break;
+    case 9:await expect(rows).toHaveCount(0);await expect(search).toBeVisible();await expect(page.getByRole('heading',{name:'Keine Sandboxes',exact:true})).toBeVisible();break;
+    case 10:await expect(rows).toHaveCount(0);await expect(page.locator('.sidebar .nav').filter({hasText:'Web'})).toBeVisible();break;
+    case 11:await expect(heading).toHaveText('Favoriten');await expect(rows).toHaveCount(0);break;
+    case 13:await expect(page.locator('.details .status')).toHaveText('Gestoppt');await expect(page.locator('.details h2')).toHaveText(original.entries['launcher-dev'].label);break;
+    case 14:await expect(page.locator('.details .status')).toHaveText('Wartet');break;
+    case 15:await expect(page.locator('.details .status')).toHaveText('Unbekannt');break;
+    case 16:case 17:
+      await expect(page.getByRole('textbox',{name:'Gruppenname',exact:true})).toHaveValue('Neues Projekt');
+      await expect(page.locator('.group-form button')).toBeEnabled();
+      if(number===17)await expect(page.locator('.sidebar .nav.active')).toContainText('Web');
+      break;
+    case 18:await expect(page.getByRole('button',{name:'Gruppen bearbeiten',exact:true})).toHaveAttribute('aria-pressed','true');await expect(page.locator('.group-delete')).toHaveCount(original.groups.length);break;
+    case 19:await expect(page.locator('.group-delete[data-confirm-delete]')).toHaveCount(1);await expect(rows).toHaveCount(inventory.length);break;
+    case 20:
+      await expect(page.getByLabel('Anzeigename',{exact:true})).toHaveValue('Kundenportal – überarbeitet');
+      await expect(page.locator('.editor textarea')).toHaveValue('Neue Notiz, noch nicht gespeichert.');
+      await expect(page.locator('.editor button')).toBeEnabled();
+      assert.equal(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings.entries['web-portal'].label),original.entries['web-portal'].label);
+      break;
+    case 21:
+      await expect(status).toHaveText('Gespeichert.');
+      await expect(rows.filter({hasText:'web-portal'})).toContainText('Kundenportal – überarbeitet');
+      await expect(page.locator('.editor button')).toBeDisabled();
+      assert.equal(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings.entries['web-portal'].label),'Kundenportal – überarbeitet');
+      break;
+    case 22:await expect(page.locator('.sidebar')).toBeHidden();await expect(page.locator('.app')).toHaveClass(/sidebar-hidden/);break;
+    case 23:{
+      await expect(page.locator('.app')).toHaveClass(/details-below/);
+      const positions=await page.evaluate(()=>({main:document.querySelector('.main').getBoundingClientRect().bottom,detail:document.querySelector('.details').getBoundingClientRect().top}));
+      assert.ok(positions.detail>=positions.main,'Details must be below the list');break;
+    }
+    case 24:await expect(page.locator('.details h2')).toHaveText(fixtureData.variants.longNames.label);break;
+    case 25:
+      await expect(page.locator('p.empty')).toHaveText('Sandboxes werden geladen …');await expect(rows).toHaveCount(0);
+      if(features.feedback){await expect(status).toHaveText('Sandboxes werden aktualisiert …');await expect(page.locator('.feedback-success-icon')).toHaveCount(0);}
+      break;
+    case 26:
+      await expect(page.getByRole('button',{name:'Öffnen',exact:true})).toBeDisabled();
+      if(features.feedback){await expect(status).toHaveText('Vorgang wird ausgeführt …');await expect(page.locator('.feedback-success-icon')).toHaveCount(0);}
+      break;
+    case 27:case 30:
+      await expect(status).toHaveText(/^Aktualisiert /);
+      if(features.feedback)await expect(page.locator('.feedback-success-icon')).toHaveCSS('color','rgb(47, 136, 92)');
+      break;
+    case 28:
+      await expect(status).toHaveText('Kopiert.');
+      await expect(page.getByRole('textbox',{name:'Startbefehl',exact:true})).toHaveValue('sbx run --name web-portal');
+      assert.ok(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.calls.includes('plugin:clipboard-manager|write_text')));break;
+    case 29:{
+      await expect(status).toHaveText('Terminalstart angefordert.');
+      const request=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.requests.findLast(request=>request.command==='launch_sandbox'));
+      assert.deepEqual(request.args,{name:'web-portal',kind:'shell'});break;
+    }
+  }
+  if(features.detailHeader&&[1,12,24].includes(number)){
+    await expect(page.locator('.detail-name h2')).toHaveCSS('font-size','21px');
+    await expect(page.locator('.detail-name p')).toHaveCSS('font-size','13px');
+    await expect(page.locator('.detail-icon')).toHaveCSS('width','47px');
+    const geometry=await page.evaluate(()=>{
+      const rect=selector=>document.querySelector(selector).getBoundingClientRect();
+      const icon=rect('.detail-icon'),name=rect('.detail-name'),status=rect('.detail-status'),header=rect('.detail-top');
+      return {horizontal:name.left-icon.right,vertical:status.top-Math.max(name.bottom,icon.bottom),bottom:header.bottom-1-status.bottom,aligned:status.left===icon.left};
+    });
+    for(const gap of [geometry.horizontal,geometry.vertical,geometry.bottom])assert.ok(Math.abs(gap-12)<0.1,'Detail header gaps must remain 12px');
+    assert.equal(geometry.aligned,true,'Detail status must stay flush left');
+  }
+  if(scenario.error){
+    const errorNumber=Number(id.split('-')[1]);
+    if(features.feedback){
+      const notices=page.locator('.feedback');
+      await expect(page.locator('footer .feedback-error-icon')).toBeVisible();
+      await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
+      await expect(status).not.toContainText('Bereit');
+      if(expectedTitles[errorNumber])await expect(status).toContainText(expectedTitles[errorNumber]);
+      if([1,2,3,4,5].includes(errorNumber)){
+        await expect(page.locator('#inventory-feedback')).toBeVisible();
+        const variant=errorNumber===5?'daemon':scenario.options.failures.inventory;
+        await expect(page.locator('#inventory-feedback pre')).toHaveText(fixtureData.errors.inventory[variant]);
+        await expect(rows).toHaveCount(errorNumber===5?inventory.length:0);
+        if(errorNumber===5){await expect(search).toBeVisible();await expect(page.locator('#inventory-feedback .feedback-message')).toContainText('zuletzt geladenen Daten');}
+        else await expect(search).toHaveCount(0);
+      }
+      if([6,7].includes(errorNumber)){
+        await expect(page.locator('#preferences-feedback')).toBeVisible();
+        const diagnostic=fixtureData.errors.load_preferences[scenario.options.failures.preferences];
+        await expect(page.locator('#preferences-feedback pre')).toHaveText(diagnostic);
+        await expect(page.getByRole('button',{name:'Neue Gruppe',exact:true})).toBeDisabled();
+        await expect(page.locator('.editor')).toHaveCount(0);
+      }
+      if([8,11,12,13,14].includes(errorNumber))await expect(page.locator('.details #action-feedback')).toBeVisible();
+      if(errorNumber===8){
+        await expect(page.locator('.editor button')).toBeEnabled();
+        assert.equal(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings.entries['web-portal'].label),original.entries['web-portal'].label);
+      }
+      if(errorNumber===9){await expect(page.locator('.group-form')).toBeVisible();assert.equal(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings.groups.includes('Neues Projekt')),false);}
+      if(errorNumber===10){await expect(page.locator('#action-feedback details')).toHaveCount(0);await expect(page.locator('#action-feedback .retry')).toHaveCount(0);}
+      if(errorNumber===13)await expect(page.locator('#action-feedback .feedback-message')).toContainText('Aktualisiere die Liste');
+      if(errorNumber===18)await expect(notices).toHaveCount(3);
+      if(errorNumber===20)await expect(notices).toHaveCount(2);
+      if(errorNumber===21)await expect(page.locator('.sidebar .nav').filter({hasText:'Web'})).toBeVisible();
+      for(const details of await notices.locator('details').all())await expect(details).not.toHaveAttribute('open');
+      await expect(page.locator('footer button')).toHaveCount(0);
+    }else{
+      assert.ok(await page.locator('[role="alert"],.alert').count()>0||/Fehler:/.test(await status.innerText()),'Expected error state is missing');
+    }
+  }
+  await assertHealthyPage(page,{features,theme,runtimeErrors});
+}

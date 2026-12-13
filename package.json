@@ -7,6 +7,10 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "node --experimental-strip-types --test src/frontend/tests/*.test.mjs",
+    "test:ui:install": "node node_modules/@playwright/test/cli.js install chromium",
+    "test:ui": "node node_modules/@playwright/test/cli.js test",
+    "test:ui:report": "node node_modules/@playwright/test/cli.js show-report test-artifacts/ui/report",
+    "test:all": "npm test && npm run test:ui",
     "tauri": "node src/tooling/tauri.mjs"
   },
   "dependencies": {
@@ -17,6 +21,7 @@
     "react-dom": "^19.0.0"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.0",
     "@tauri-apps/cli": "^2.0.4",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",

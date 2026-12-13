@@ -8,6 +8,7 @@ node_modules/
 /release/
 /dist-windows/
 /.sbx-build/
+/test-artifacts/
 *.tsbuildinfo
 
 # Local IDE and OS files

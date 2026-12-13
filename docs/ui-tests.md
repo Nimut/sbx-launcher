@@ -1,0 +1,101 @@
+# UI-Tests
+
+Die Playwright-Tests prüfen die Oberfläche in Dark und Light Mode mit zentral definierten Beispieldaten und simulierten
+API-Antworten.
+
+## Einrichtung
+
+Nach `npm ci` einmalig Chromium installieren:
+
+```bash
+npm run test:ui:install
+```
+
+Auf minimalen Linux-Systemen lassen sich die benötigten Systembibliotheken mit `npm run test:ui:install -- --with-deps`
+installieren; dafür sind gegebenenfalls Administratorrechte erforderlich.
+
+## UI-Tests ausführen
+
+Die Tests setzen einen Quellstand mit der `settings.json`-Schnittstelle voraus. Vor der Ausführung wird geprüft,
+ob die Befehle `load_preferences`, `save_preferences` und `save_view_preferences` vorhanden sind. Ältere Quellstände
+führen zu einer Fehlermeldung.
+
+```bash
+npm run test:ui
+```
+
+Die UI-Tests prüfen den aktuellen Arbeitsstand jeweils im Dark und Light Mode.
+Sie starten und beenden ihren Vite-Server auf Port 1430 selbst. Sie prüfen insbesondere:
+
+- Filter, Suche und leere Zustände anhand der tatsächlich angezeigten Ergebnisse.
+- Auswahl und Status einer Sandbox, Tooltips und Screenreader-Beschriftung der Statuspunkte.
+- Gruppeneingabe, Bearbeitung, Löschbestätigung und gespeicherte/ungespeicherte Formulare.
+- Kopfbereich der Detailansicht mit festgelegten Schriftgrößen, Symbolgröße und Abständen.
+- Verständliche Fehlerzustände und die angezeigte Diagnose aus den zentralen API-Fixtures.
+- Sichtbarkeit und Priorität aktiver Fehler gegenüber erfolgreichen anderen Aktionen.
+- Erfolgreiche Wiederholung und den Wechsel vom roten zum grünen Statussymbol.
+- Ausbleibende Schreibaufrufe, wenn Einstellungen nicht geladen werden konnten.
+- Unerwartete Frontend-Laufzeitfehler, nicht definierte IPC-Aufrufe und fehlende Bilder.
+
+Die bestehenden schnellen Modelltests bleiben über `npm test` separat ausführbar. Beide Testgruppen gemeinsam starten:
+
+```bash
+npm run test:all
+```
+
+Die Funktionalität wird über gezielte DOM-, Zustands-, Zugänglichkeits- und Layoutprüfungen abgesichert.
+
+### Berichte
+
+```bash
+npm run test:ui:report
+```
+
+Alle UI-Testausgaben liegen im gitignorierten Verzeichnis `test-artifacts/ui/`:
+
+- `report/`: HTML-Bericht zum Durchsehen der Testergebnisse.
+- `results/`: Fehlerbilder, Traces und das maschinenlesbare Ergebnis `results.json`.
+
+`.github/workflows/test-ui.yml` führt die Tests bei Branch-Pushes und Pull Requests aus. Der Workflow installiert
+Chromium und lädt HTML-Bericht, Fehlerbilder und Traces als Artefakt hoch.
+
+## Zentrale Fixtures und API-Antworten
+
+**Alle Beispieldaten, erfolgreichen API-Antworten und technischen Fehlermeldungen stehen in
+`src/frontend/tests/ui/fixtures.json`.**
+
+| JSON-Bereich | Inhalt |
+| --- | --- |
+| `clock` | Feste Uhrzeit für vergleichbare Statusanzeigen. |
+| `responses.load_preferences` | Gruppen, Untergruppen, Anzeigenamen, Favoriten, Notizen und Ansichtseinstellungen. |
+| `responses.inventory` | Sandbox-Liste mit laufenden, gestoppten und unbekannten Zuständen. |
+| `responses.<command>` | Erfolgreiche Antwort der jeweiligen Tauri-/Plugin-Aktion. |
+| `errors.<command>` | Technische Fehlerantworten, etwa `missing`, `timeout`, `invalid` oder `daemon`. |
+| `variants.longNames` | Zusätzliche Beispieldaten für lange Anzeigenamen. |
+
+`fixtures.mjs` liest diese JSON-Datei und installiert die simulierte API im isolierten Browserkontext. Jede Ansicht und
+jeder Test erhält eine eigene Kopie. Erfolgreiches Speichern verändert nur diese Kopie; die Testdaten selbst und echte
+Benutzereinstellungen werden nicht verändert. Aufrufe einschließlich Argumenten stehen für Prüfungen unter
+`window.__SBX_SCREENSHOTS__.requests` zur Verfügung.
+
+Szenarien in `src/frontend/tests/ui/scenarios.mjs` wählen die benötigten Antworten aus. Beispiel für einen Timeout:
+
+```javascript
+options: {failures: {inventory: 'timeout'}}
+```
+
+Die eigentliche Fehlerantwort wird aus `errors.inventory.timeout` gelesen. Alle Szenarien verwenden dieselben zentralen
+Definitionen.
+
+Gemeinsame Erwartungen stehen in `assertions.mjs`; `support.mjs` stellt Browserstart-Vorbereitung und
+Quellstand-Erkennung bereit. Weitere Zustandswechsel und Fehlerprioritäten werden in `app.spec.mjs` geprüft.
+Für jedes neue Szenario muss festgelegt werden, welches Verhalten der Test prüfen soll.
+Neue Szenarien werden in beiden Themes ausgeführt.
+
+## Aussagekraft
+
+Die Tests prüfen die tatsächlichen React-Komponenten und Styles des aktuellen Arbeitsstands. Die Tauri-Antworten werden
+ausschließlich im Browserkontext simuliert. Echte SBX-Befehle, Terminalstarts, Benutzereinstellungen und Zwischenablage
+werden nicht verwendet.
+
+Sie ersetzen keinen Funktionstest auf einem unterstützten Betriebssystem mit installierter SBX-CLI.

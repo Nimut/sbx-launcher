@@ -1,0 +1,62 @@
+import {readFileSync} from 'node:fs';
+
+export const fixtureData=JSON.parse(readFileSync(new URL('./fixtures.json',import.meta.url),'utf8'));
+export const fixtureTime=fixtureData.clock;
+
+// Serialized into an isolated browser context. Data and API responses come
+// exclusively from fixtures.json, never from real preferences or processes.
+export function installFixtures({theme,features,fixtures,options={}}) {
+  const {view,...settings}=structuredClone(fixtures.responses.load_preferences);
+  const inventory=structuredClone(fixtures.responses.inventory);
+  view.theme=theme;
+  if(options.empty){inventory.length=0;settings.groups=[];settings.entries={};}
+  if(options.emptyGroups)inventory.length=0;
+  if(options.noFavorites)Object.values(settings.entries).forEach(entry=>{entry.favorite=false;});
+  if(options.longNames)Object.assign(settings.entries['web-portal'],fixtures.variants.longNames);
+  if(!features.nestedGroups)delete settings.groupParents;
+  if(options.noSavedTheme)delete view.theme;
+  const state={settings,inventory,view,failures:{...options.failures},loading:options.loading??false,busy:false,calls:[],requests:[],unexpected:[]};
+  window.__SBX_SCREENSHOTS__=state;
+  const NativeDate=Date;
+  const fixedTime=NativeDate.parse(fixtures.clock);
+  window.Date=class extends NativeDate {
+    constructor(...args){super(...(args.length?args:[fixedTime]));}
+    static now(){return fixedTime;}
+  };
+  window.isTauri=true;
+  window.__TAURI_INTERNALS__={metadata:{currentWindow:{label:'main'},currentWebview:{label:'main'}},invoke:async(command,args={})=>{
+    state.calls.push(command);state.requests.push({command,args:structuredClone(args)});
+    if(command==='load_preferences'){
+      if(state.failures.preferences)throw Error(fixtures.errors.load_preferences[state.failures.preferences]);
+      return {...state.settings,view:state.view};
+    }
+    if(command==='inventory'){
+      if(state.loading)return new Promise(resolve=>{state.finishLoading=()=>{state.loading=false;resolve(state.inventory);};});
+      if(state.failures.inventory)throw Error(fixtures.errors.inventory[state.failures.inventory]);
+      return state.inventory;
+    }
+    if(command==='save_view_preferences'){
+      if(state.failures.viewSave)throw Error(fixtures.errors.save_view_preferences);
+      state.view={...state.view,...args.view};return fixtures.responses[command];
+    }
+    if(command==='save_preferences'){
+      if(state.failures.save)throw Error(fixtures.errors.save_preferences);
+      state.settings=args.settings;return fixtures.responses.save_preferences;
+    }
+    if(command==='launch_sandbox'){
+      if(state.busy)return new Promise(()=>{});
+      if(state.failures.launch)throw Error(fixtures.errors.launch_sandbox[state.failures.launch==='removed'?'removed':'unavailable']);
+      return fixtures.responses[command];
+    }
+    if(command==='plugin:clipboard-manager|write_text'){
+      if(state.failures.clipboard)throw Error(fixtures.errors[command]);
+      return fixtures.responses[command];
+    }
+    if(command==='plugin:window|set_theme'){
+      if(state.failures.windowTheme)throw Error(fixtures.errors[command]);
+      return fixtures.responses[command];
+    }
+    state.unexpected.push(command);
+    throw Error('Unsupported fixture IPC: '+command);
+  }};
+}

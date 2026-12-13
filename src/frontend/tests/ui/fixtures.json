@@ -1,0 +1,124 @@
+{
+  "clock": "2026-12-12T10:30:00.000Z",
+  "responses": {
+    "load_preferences": {
+      "groups": [
+        "Web",
+        "Backend",
+        "Desktop",
+        "Archiv"
+      ],
+      "groupParents": {
+        "Backend": "Web"
+      },
+      "entries": {
+        "web-portal": {
+          "label": "Kundenportal",
+          "group": "Web",
+          "favorite": true,
+          "note": "Entwicklung des Kundenportals\nLokale Beispieldaten für die UI-Dokumentation."
+        },
+        "api-service": {
+          "label": "API Service",
+          "group": "Backend",
+          "favorite": false,
+          "note": "Schnittstellen und Integrationstests"
+        },
+        "launcher-dev": {
+          "label": "SBX Launcher",
+          "group": "Desktop",
+          "favorite": true,
+          "note": "Desktop-Oberfläche und Themes"
+        },
+        "rust-lab": {
+          "label": "Rust Playground",
+          "group": "",
+          "favorite": false,
+          "note": ""
+        },
+        "prototype": {
+          "label": "Prototyp",
+          "group": "Web",
+          "favorite": false,
+          "note": ""
+        },
+        "unknown-state": {
+          "label": "Unbekannter Zustand",
+          "group": "",
+          "favorite": false,
+          "note": ""
+        }
+      },
+      "view": {
+        "columns": {
+          "sidebar": 220,
+          "details": 340,
+          "detailsHeight": 320
+        }
+      }
+    },
+    "inventory": [
+      {
+        "name": "web-portal",
+        "agent": "codex",
+        "status": "running"
+      },
+      {
+        "name": "api-service",
+        "agent": "claude",
+        "status": "running"
+      },
+      {
+        "name": "launcher-dev",
+        "agent": "codex",
+        "status": "stopped"
+      },
+      {
+        "name": "rust-lab",
+        "agent": "codex",
+        "status": "stopped"
+      },
+      {
+        "name": "prototype",
+        "agent": "codex",
+        "status": "Wartet"
+      },
+      {
+        "name": "unknown-state",
+        "agent": "",
+        "status": ""
+      }
+    ],
+    "save_preferences": null,
+    "save_view_preferences": null,
+    "launch_sandbox": null,
+    "plugin:clipboard-manager|write_text": null,
+    "plugin:window|set_theme": null
+  },
+  "errors": {
+    "inventory": {
+      "missing": "JSON-Abfrage: sbx konnte nicht gestartet werden (Installation/PATH prüfen): Das System kann die angegebene Datei nicht finden. (os error 2)\nNamensabfrage: sbx konnte nicht gestartet werden (Installation/PATH prüfen): Das System kann die angegebene Datei nicht finden. (os error 2)",
+      "timeout": "JSON-Abfrage: Zeitlimit für sbx ls erreicht\nNamensabfrage: Zeitlimit für sbx ls erreicht",
+      "invalid": "JSON-Abfrage: Ungültiges sbx-JSON: expected value at line 1 column 1\nNamensabfrage: Unerwartete Ausgabe von sbx ls -q: \"service unavailable\"",
+      "daemon": "JSON-Abfrage: sbx meldet exit status 1: Docker ist nicht erreichbar.\nNamensabfrage: sbx meldet exit status 1: Docker ist nicht erreichbar."
+    },
+    "load_preferences": {
+      "invalid": "settings.json ist ungültig: expected value at line 1 column 1",
+      "read": "Zugriff auf die Konfigurationsdatei verweigert. (os error 5)"
+    },
+    "save_view_preferences": "settings.json: Zugriff beim Speichern der Darstellung verweigert. (os error 5)",
+    "save_preferences": "settings.json: Die Datei konnte nicht ersetzt werden. (os error 5)",
+    "launch_sandbox": {
+      "removed": "Sandbox existiert nicht mehr. Bitte aktualisieren.",
+      "unavailable": "Terminalstart fehlgeschlagen: Das System kann die angegebene Datei nicht finden. (os error 2)"
+    },
+    "plugin:clipboard-manager|write_text": "Zwischenablage konnte nicht geöffnet werden: Zugriff verweigert.",
+    "plugin:window|set_theme": "Fensterdarstellung konnte vom Betriebssystem nicht gesetzt werden."
+  },
+  "variants": {
+    "longNames": {
+      "label": "Kundenportal für Entwicklung, Integration und Qualitätssicherung",
+      "note": "Ein längerer Anzeigename zur Prüfung von Umbruch und Spaltenbreiten."
+    }
+  }
+}

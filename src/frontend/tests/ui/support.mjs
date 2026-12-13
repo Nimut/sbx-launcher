@@ -1,0 +1,35 @@
+import {existsSync} from 'node:fs';
+import {readFile} from 'node:fs/promises';
+import {join} from 'node:path';
+import {fixtureData,installFixtures} from './fixtures.mjs';
+
+export async function inspectFeatures(directory){
+  const service=await readFile(join(directory,'src/frontend/services/sbxApi.ts'),'utf8');
+  const unifiedPreferences=['load_preferences','save_preferences','save_view_preferences'].every(command=>service.includes(command));
+  if(!unifiedPreferences)throw Error('Dieser Quellstand wird von den UI-Tests nicht unterstützt. Benötigt wird settings.json mit den Befehlen load_preferences, save_preferences und save_view_preferences.');
+  const app=await readFile(join(directory,'src/frontend/app/App.tsx'),'utf8');
+  const css=await readFile(join(directory,'src/frontend/styles/app.css'),'utf8');
+  const themeFile=join(directory,'src/frontend/components/useTheme.ts');
+  return {
+    lightTheme:css.includes('data-theme="light"'),nestedGroups:app.includes('groupHierarchy'),
+    groupEditing:app.includes('editingGroups'),resizableColumns:app.includes('useResizableColumns'),
+    feedback:app.includes('import Feedback '),duplicateGroupError:app.includes('Dieser Gruppenname')||app.includes("failure('group-name')"),
+    unifiedPreferences,
+    windowTheme:existsSync(themeFile)&&(await readFile(themeFile,'utf8')).includes('setTheme'),
+    compactStatuses:app.includes('compact=false'),detailHeader:app.includes('detail-name'),
+  };
+}
+
+export async function openApp(page,{url,theme,features,scenario={}}){
+  const runtimeErrors=[];
+  page.on('pageerror',error=>runtimeErrors.push(String(error)));
+  page.setDefaultTimeout(10000);page.setDefaultNavigationTimeout(30000);
+  await page.setViewportSize(scenario.viewport??{width:1280,height:1000});
+  await page.addInitScript(installFixtures,{theme,features,fixtures:fixtureData,options:scenario.options??{}});
+  await page.goto(url,{waitUntil:'networkidle'});
+  await page.locator('.app').waitFor();
+  if(!scenario.loading)await page.waitForFunction(()=>![...document.querySelectorAll('p.empty')].some(element=>element.textContent.includes('werden geladen')));
+  return runtimeErrors;
+}
+
+export const setFailures=(page,patch)=>page.evaluate(patch=>Object.assign(window.__SBX_SCREENSHOTS__.failures,patch),patch);
