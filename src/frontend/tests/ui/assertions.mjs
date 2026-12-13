@@ -8,7 +8,7 @@ const expectedTitles={
   1:'Aktualisierung fehlgeschlagen',2:'Aktualisierung fehlgeschlagen',3:'Aktualisierung fehlgeschlagen',4:'Aktualisierung fehlgeschlagen',5:'Aktualisierung fehlgeschlagen',
   6:'Einstellungen nicht geladen',7:'Einstellungen nicht geladen',8:'Speichern fehlgeschlagen',9:'Speichern fehlgeschlagen',10:'Gruppe bereits vorhanden',
   11:'Terminalstart fehlgeschlagen',12:'Shellstart fehlgeschlagen',13:'Terminalstart fehlgeschlagen',14:'Kopieren fehlgeschlagen',15:'Darstellung nicht gespeichert',
-  16:'Fensterdarstellung nicht angepasst',17:'Spaltengrößen nicht gespeichert',21:'Speichern fehlgeschlagen',27:'Kopieren fehlgeschlagen',
+  16:'Fensterdarstellung nicht angepasst',17:'Spaltengrößen nicht gespeichert',21:'Speichern fehlgeschlagen',27:'Kopieren fehlgeschlagen',28:'Spaltengrößen nicht gespeichert',
 };
 
 export async function assertHealthyPage(page,{features,theme,runtimeErrors}){
@@ -308,6 +308,27 @@ export async function assertWindowFrameFailure(page){
   await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
 }
 
+export async function assertColumnWriteFailure(page){
+  const feedback=page.locator('.main #columns-feedback');
+  await expect(feedback).toBeVisible();
+  await expect(feedback.locator('.feedback-title')).toHaveText('Spaltengrößen nicht gespeichert');
+  await expect(feedback.locator('.feedback-message')).toHaveText('Die gewählten Größen gelten für diese Sitzung, konnten aber nicht für den nächsten Start gespeichert werden. Prüfe den Schreibzugriff auf das Datenverzeichnis und versuche es erneut.');
+  await expect(feedback.locator('summary')).toHaveText('Technische Details');
+  await expect(feedback.locator('pre')).toHaveText(fixtureData.errors.save_view_preferences);
+  await expect(feedback.locator('.retry')).toBeEnabled();
+  const position=await feedback.evaluate(element=>({bottom:element.getBoundingClientRect().bottom,list:document.querySelector('.list').getBoundingClientRect().top}));
+  assert.ok(position.bottom<=position.list,'Column write feedback must precede the sandbox list');
+  await expect(page.locator('#preferences-feedback')).toHaveCount(0);
+  for(const selector of ['#sidebar','.list','.search','#details'])await expect(page.locator(selector)).toHaveJSProperty('inert',false);
+  for(const separator of await page.getByRole('separator').all())await expect(separator).toHaveAttribute('tabindex','0');
+  await expect(page.getByRole('button',{name:'Web',exact:true})).toBeEnabled();
+  await expect(page.getByRole('textbox',{name:'Sandboxes suchen'})).toBeEditable();
+  await expect(page.getByRole('textbox',{name:'Notizen',exact:true})).toBeEditable();
+  await expect(page.locator('footer [role="status"]')).toContainText('Spaltengrößen nicht gespeichert');
+  await expect(page.locator('footer .feedback-error-icon')).toBeVisible();
+  await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
+}
+
 export async function assertGroupNameConflict(page){
   const feedback=page.locator('#sidebar #group-create-feedback');
   const input=page.getByRole('textbox',{name:'Gruppenname',exact:true});
@@ -498,6 +519,7 @@ export async function verifyScenario(page,{scenario,features,theme,runtimeErrors
       if(features.compactClipboardFeedback&&[14,27].includes(errorNumber))await assertClipboardFailure(page,{kind:errorNumber===27?'shell':'start'});
       if(errorNumber===15&&features.centralThemeWriteError)await assertThemeWriteFailure(page);
       if(errorNumber===16&&features.windowFrameFeedback)await assertWindowFrameFailure(page);
+      if([17,28].includes(errorNumber)&&features.columnWriteFeedback)await assertColumnWriteFailure(page);
       if(errorNumber===8){
         if(features.organizationFeedback)await assertOrganizationFailure(page);
         await expect(page.locator('.editor').getByRole('button',{name:'Speichern',exact:true})).toBeEnabled();

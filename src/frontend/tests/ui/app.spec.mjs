@@ -3,7 +3,7 @@ import {fileURLToPath} from 'node:url';
 import {cases} from './scenarios.mjs';
 import {fixtureData} from './fixtures.mjs';
 import {inspectFeatures,openApp,setFailures} from './support.mjs';
-import {assertHealthyPage,assertSbxUnavailable,assertDockerUnavailable,assertInventoryTimeout,assertInvalidInventoryResponse,assertPreferencesUnreadable,assertOrganizationFailure,assertGroupCreateFailure,assertGroupNameConflict,assertTerminalFailure,assertShellFailure,assertMissingSandbox,assertClipboardFailure,assertThemeWriteFailure,assertWindowFrameFailure,verifyScenario} from './assertions.mjs';
+import {assertHealthyPage,assertSbxUnavailable,assertDockerUnavailable,assertInventoryTimeout,assertInvalidInventoryResponse,assertPreferencesUnreadable,assertOrganizationFailure,assertGroupCreateFailure,assertGroupNameConflict,assertTerminalFailure,assertShellFailure,assertMissingSandbox,assertClipboardFailure,assertThemeWriteFailure,assertWindowFrameFailure,assertColumnWriteFailure,verifyScenario} from './assertions.mjs';
 
 const root=fileURLToPath(new URL('../../../../',import.meta.url));
 const features=await inspectFeatures(root);
@@ -604,6 +604,113 @@ test('Erfolgreiche Anpassung des Fensterrahmens entfernt einen unabhängigen Sch
   await expect(page.locator('footer .feedback-error-icon')).toBeVisible();
   await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
   await assertHealthyPage(page,{features,theme:testInfo.project.name==='dark'?'light':'dark',runtimeErrors});
+});
+
+for(const axis of [
+  {key:'sidebar',handle:'Breite der Seitenleiste',arrow:'ArrowRight'},
+  {key:'details',handle:'Breite der Detailansicht',arrow:'ArrowLeft'},
+  {key:'detailsHeight',handle:'Höhe der Detailansicht',arrow:'ArrowUp'},
+]){
+  test(`Größenspeicherfehler (${axis.handle}) erhält die gewählten Größen und wiederholt den aktuellen Stand`,async({page,baseURL},testInfo)=>{
+    const scenario=axis.key==='detailsHeight'?{viewport:{width:800,height:1100},options:{longNames:true}}:{};
+    const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
+    if(axis.key==='detailsHeight')await expect(page.locator('.app')).toHaveClass(/details-below/);
+    await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
+    const initial=await page.evaluate(()=>({settings:window.__SBX_SCREENSHOTS__.settings,columns:window.__SBX_SCREENSHOTS__.view.columns}));
+    const note=page.getByRole('textbox',{name:'Notizen',exact:true});
+    const draft='Notiz vor der Größenänderung, noch nicht gespeichert.';
+    await note.fill(draft);
+    const handle=page.getByRole('separator',{name:axis.handle,exact:true});
+    const before=Number(await handle.getAttribute('aria-valuenow'));
+    await setFailures(page,{viewSave:true});
+    await handle.focus();await page.keyboard.press(axis.arrow);
+    await assertColumnWriteFailure(page);
+    await expect(handle).toHaveAttribute('aria-valuenow',String(before+10));
+    const feedback=page.locator('#columns-feedback');
+    await expect(feedback.locator('details')).not.toHaveAttribute('open');
+    await feedback.locator('summary').click();
+    await expect(feedback.locator('pre')).toBeVisible();
+    await handle.focus();await page.keyboard.press(axis.arrow);
+    await page.waitForFunction(()=>window.__SBX_SCREENSHOTS__.calls.filter(command=>command==='save_view_preferences').length===2);
+    await assertColumnWriteFailure(page);
+    await expect(handle).toHaveAttribute('aria-valuenow',String(before+20));
+    await page.getByRole('button',{name:'Aktualisieren',exact:true}).click();
+    await assertColumnWriteFailure(page);
+    await expect(note).toHaveValue(draft);
+    expect(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.view.columns)).toEqual(initial.columns);
+    await setFailures(page,{viewSave:false});
+    await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.viewSaving=true;});
+    await feedback.locator('.retry').click();
+    await page.waitForFunction(()=>typeof window.__SBX_SCREENSHOTS__.finishViewSaving==='function');
+    await assertColumnWriteFailure(page);
+    await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishViewSaving());
+    await expect(feedback).toHaveCount(0);
+    await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
+    await expect(page.locator('footer .feedback-error-icon')).toHaveCount(0);
+    await expect(handle).toHaveAttribute('aria-valuenow',String(before+20));
+    await expect(note).toHaveValue(draft);
+    const state=await page.evaluate(()=>({settings:window.__SBX_SCREENSHOTS__.settings,view:window.__SBX_SCREENSHOTS__.view,
+      requests:window.__SBX_SCREENSHOTS__.requests}));
+    const first={...initial.columns,[axis.key]:before+10},latest={...initial.columns,[axis.key]:before+20};
+    expect(state.view.columns).toEqual(latest);
+    expect(state.view.theme).toBe(testInfo.project.name);
+    expect(state.settings).toEqual(initial.settings);
+    expect(state.requests.filter(request=>request.command==='save_view_preferences').map(request=>request.args))
+      .toEqual([{view:{columns:first}},{view:{columns:latest}},{view:{columns:latest}}]);
+    expect(state.requests.filter(request=>['save_preferences','recreate_preferences'].includes(request.command))).toEqual([]);
+    await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  });
+}
+
+test('Größenspeicherfehler nach Ziehen mit der Maus übernimmt die Größe nach dem Loslassen und lässt sich erneut speichern',async({page,baseURL},testInfo)=>{
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features});
+  const handle=page.getByRole('separator',{name:'Breite der Seitenleiste',exact:true});
+  const before=Number(await handle.getAttribute('aria-valuenow'));
+  const box=await handle.boundingBox();
+  expect(box).not.toBeNull();
+  await setFailures(page,{viewSave:true});
+  await page.mouse.move(box.x+box.width/2,box.y+box.height/2);
+  await page.mouse.down();
+  await page.mouse.move(box.x+box.width/2+24,box.y+box.height/2,{steps:3});
+  await expect(handle).toHaveAttribute('aria-valuenow',String(before+24));
+  expect(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.calls.filter(command=>command==='save_view_preferences'))).toEqual([]);
+  await page.mouse.up();
+  await assertColumnWriteFailure(page);
+  await setFailures(page,{viewSave:false});
+  await page.locator('#columns-feedback .retry').click();
+  await expect(page.locator('#columns-feedback')).toHaveCount(0);
+  await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
+  await expect(handle).toHaveAttribute('aria-valuenow',String(before+24));
+  const state=await page.evaluate(()=>({columns:window.__SBX_SCREENSHOTS__.view.columns,
+    requests:window.__SBX_SCREENSHOTS__.requests.filter(request=>request.command==='save_view_preferences')}));
+  expect(state.columns.sidebar).toBe(before+24);
+  expect(state.requests).toHaveLength(2);
+  expect(state.requests[0].args).toEqual(state.requests[1].args);
+  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+});
+
+test('Erfolgreiches Speichern der Größen erhält den offenen Theme-Speicherfehler und die anschließende Theme-Wiederholung erhält die Größen',async({page,baseURL},testInfo)=>{
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features});
+  await setFailures(page,{viewSave:true});
+  await page.getByRole('separator',{name:'Breite der Seitenleiste',exact:true}).focus();
+  await page.keyboard.press('ArrowRight');
+  await assertColumnWriteFailure(page);
+  await page.getByRole('button',{name:'Dunkle Ansicht',exact:true}).click();
+  const theme=testInfo.project.name==='dark'?'light':'dark';
+  await assertThemeWriteFailure(page);
+  await setFailures(page,{viewSave:false});
+  await page.locator('#columns-feedback .retry').click();
+  await expect(page.locator('#columns-feedback')).toHaveCount(0);
+  await expect(page.locator('#theme-feedback')).toBeVisible();
+  await expect(footer(page)).toHaveText('Darstellung nicht gespeichert');
+  await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
+  const columns={...fixtureData.responses.load_preferences.view.columns,sidebar:fixtureData.responses.load_preferences.view.columns.sidebar+10};
+  expect(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.view)).toEqual({theme:testInfo.project.name,columns});
+  await page.locator('#theme-feedback .retry').click();
+  await expect(page.locator('#theme-feedback')).toHaveCount(0);
+  await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
+  expect(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.view)).toEqual({theme,columns});
+  await assertHealthyPage(page,{features,theme,runtimeErrors});
 });
 
 test('Nicht lesbare Einstellungen bleiben nach erfolgreicher Sandbox-Abfrage ausgeblendet und werden nicht überschrieben',async({page,baseURL},testInfo)=>{

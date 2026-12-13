@@ -48,7 +48,7 @@ export function failure(kind:FailureKind,cause?:unknown,options:{hasData?:boolea
     clipboard:['Kopieren fehlgeschlagen','Bitte manuell kopieren.'],
     theme:['Darstellung nicht gespeichert','Die gewählte Darstellung ist aktiv, konnte aber nicht für den nächsten Start gespeichert werden. Prüfe den Schreibzugriff auf das Datenverzeichnis und versuche es erneut.'],
     window:['Fensterrahmen nicht angepasst','Die gewählte Darstellung ist aktiv. Der Fensterrahmen konnte nicht angepasst werden. Versuche es erneut oder starte die App neu.'],
-    columns:['Spaltengrößen nicht gespeichert','Die gewählten Spaltengrößen gelten für diese Sitzung, konnten aber nicht für den nächsten Start gespeichert werden.'],
+    columns:['Spaltengrößen nicht gespeichert','Die gewählten Größen gelten für diese Sitzung, konnten aber nicht für den nächsten Start gespeichert werden. Prüfe den Schreibzugriff auf das Datenverzeichnis und versuche es erneut.'],
     'group-name':['Gruppe bereits vorhanden','Dieser Gruppenname ist bereits vergeben. Wähle einen anderen Namen.'],
   };
   const id=(kind==='terminal'||kind==='shell')&&/Sandbox existiert nicht mehr/i.test(details)?'sandbox-missing':kind;

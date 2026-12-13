@@ -32,6 +32,7 @@ export async function inspectFeatures(directory){
     compactClipboardFeedback:app.includes('compactClipboardFeedback'),
     centralThemeWriteError:(await readFile(join(directory,'src/frontend/models/feedback.ts'),'utf8')).includes('Die gewählte Darstellung ist aktiv'),
     windowFrameFeedback:(await readFile(join(directory,'src/frontend/models/feedback.ts'),'utf8')).includes('Fensterrahmen nicht angepasst'),
+    columnWriteFeedback:(await readFile(join(directory,'src/frontend/models/feedback.ts'),'utf8')).includes('Die gewählten Größen gelten für diese Sitzung'),
   };
 }
 
