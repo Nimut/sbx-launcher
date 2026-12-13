@@ -196,6 +196,7 @@ export async function verifyScenario(page,{scenario,features,theme,runtimeErrors
       await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
       await expect(status).not.toContainText('Bereit');
       const expectedTitle=features.suspendInventoryOnTimeout&&[2,23].includes(errorNumber)?'Zeitlimit überschritten'
+        :features.recreatePreferences&&[6,25].includes(errorNumber)?'Einstellungen beschädigt'
         :features.suspendInventoryOnInvalidResponse&&[3,24].includes(errorNumber)?'SBX-Antwort nicht lesbar'
         :features.hideUnavailableDocker&&[4,5].includes(errorNumber)?'Docker nicht erreichbar':expectedTitles[errorNumber];
       if(expectedTitle)await expect(status).toContainText(expectedTitle);
@@ -216,6 +217,22 @@ export async function verifyScenario(page,{scenario,features,theme,runtimeErrors
         await expect(page.locator('#preferences-feedback pre')).toHaveText(diagnostic);
         await expect(page.getByRole('button',{name:'Neue Gruppe',exact:true})).toBeDisabled();
         await expect(page.locator('.editor')).toHaveCount(0);
+      }
+      if(features.recreatePreferences&&[6,25].includes(errorNumber)){
+        const notice=page.locator('.main #preferences-feedback');
+        await expect(notice.locator('.feedback-title')).toHaveText('Einstellungen beschädigt');
+        await expect(notice.locator('.feedback-message')).toHaveText('Die gespeicherten Einstellungen sind ungültig. Korrigiere die Datei anhand der technischen Details oder erstelle eine neue. Versuche es anschließend erneut.');
+        await expect(notice.locator('pre')).toHaveText(fixtureData.errors.load_preferences.invalid);
+        await expect(notice.getByRole('button',{name:'Erneut prüfen',exact:true})).toBeEnabled();
+        await expect(notice.getByRole('button',{name:'Einstellungen neu erstellen',exact:true})).toBeEnabled();
+        await expect(page.getByRole('button',{name:'Neue Gruppe',exact:true})).toBeDisabled();
+        await expect(rows).toHaveCount(inventory.length);
+        await expect(page.locator('.launch-buttons .primary')).toBeEnabled();
+        if(errorNumber===25){
+          await expect(page.getByRole('button',{name:'Web',exact:true})).toBeVisible();
+          await expect(page.locator('.details h2')).toHaveText(original.entries['web-portal'].label);
+          await expect(page.locator('.editor button')).toBeDisabled();
+        }
       }
       if([8,11,12,13,14].includes(errorNumber))await expect(page.locator('.details #action-feedback')).toBeVisible();
       if(errorNumber===8){

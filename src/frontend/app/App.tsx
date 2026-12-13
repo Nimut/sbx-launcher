@@ -4,13 +4,13 @@ import {Box,Layers,Star,Folder,FolderPlus,Search,RefreshCw,Terminal,Copy,Chevron
 import {version} from '../../backend/tauri.conf.json';
 import logo from '../assets/sbx-launcher-logo.svg';
 import * as api from '../services/sbxApi';
-import {command,deleteGroup,emptySettings,filterRows,groupHierarchy,groupSections,moveSandbox,rowsFrom,type Filter,type GroupSection,type Row,type Sandbox,type Settings} from '../models/sandbox';
+import {command,deleteGroup,emptySettings,filterRows,groupHierarchy,groupSections,moveSandbox,rowsFrom,settingsFromSnapshot,type Filter,type GroupSection,type Row,type Sandbox,type Settings} from '../models/sandbox';
 
 import SandboxEditor from '../components/SandboxEditor';
 import useResizableColumns from '../components/useResizableColumns';
 import useTheme from '../components/useTheme';
-import Feedback from '../components/Feedback';
-import {errorDetails,failure,isSbxUnavailable,isDockerUnavailable,isInventoryTimeout,isInvalidInventoryResponse,type FailureKind,type FeedbackError} from '../models/feedback';
+import Feedback,{type FeedbackAction} from '../components/Feedback';
+import {errorDetails,failure,isSbxUnavailable,isDockerUnavailable,isInventoryTimeout,isInvalidInventoryResponse,isInvalidPreferences,type FailureKind,type FeedbackError} from '../models/feedback';
 import type {Theme,ViewSettings} from '../models/view';
 
 const sandboxDragType='application/x-sbx-sandbox';
@@ -22,8 +22,11 @@ const buildNumber=import.meta.env.VITE_BUILD_NUMBER;
 type AppProps = {settings:Settings|null;initialView:ViewSettings;initialTheme:Theme;preferencesError?:string};
 type ActionFailure = {error:FeedbackError;retry?:()=>void;sandbox?:string};
 
-export default function App({settings:initialSettings,initialView,initialTheme,preferencesError}:AppProps){
-  const ready = initialSettings!==null;
+export default function App({settings:initialSettings,initialView,initialTheme,preferencesError:initialPreferencesError}:AppProps){
+  const [preferencesLoaded,setPreferencesLoaded]=useState(initialSettings!==null);
+  const [preferencesError,setPreferencesError]=useState(initialPreferencesError??'');
+  const [recreateError,setRecreateError]=useState<FeedbackError|null>(null);
+  const ready = preferencesLoaded&&!preferencesError;
   const themeState=useTheme(initialTheme,ready);
   const {theme,toggleTheme,errors:themeErrors}=themeState;
   const [items,setItems]=useState<Sandbox[]>([]),[settings,setSettings]=useState(initialSettings ?? emptySettings);
@@ -71,13 +74,35 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   const groupCount=(g:string)=>counts.get(g) ?? 0;
   const running=rows.filter(r=>r.status.toLowerCase()==='running').length;
   async function perform(task:()=>Promise<void>,kind:FailureKind='save',sandbox?:string){
-    if(busy)return;
+    if(busy||(kind==='save'&&!ready))return;
     setBusy(true);setMessage('');setActionError(null);
     try{await task();}
-    catch(e){setActionError({error:failure(kind,e),retry:()=>void perform(task,kind,sandbox),sandbox});}
+    catch(e){
+      if(kind==='save'&&isInvalidPreferences(e))setPreferencesError(errorDetails(e));
+      else setActionError({error:failure(kind,e),retry:()=>void perform(task,kind,sandbox),sandbox});
+    }
     finally{setBusy(false);}
   }
   async function persist(next:Settings){await api.savePreferences(next);setSettings(next);setMessage('Gespeichert.');}
+  async function retryPreferences(){
+    if(busy)return;
+    setBusy(true);setRecreateError(null);
+    try{
+      const {view:_,...loaded}=await api.loadPreferences();
+      setSettings(loaded);setPreferencesLoaded(true);setPreferencesError('');setMessage('Einstellungen geladen.');
+    }catch(e){setPreferencesError(errorDetails(e)||'Unbekannter Fehler beim Laden der Einstellungen.');}
+    finally{setBusy(false);}
+  }
+  async function recreatePreferences(){
+    if(busy)return;
+    setBusy(true);setRecreateError(null);
+    const snapshot=settingsFromSnapshot(items,settings);
+    try{
+      await api.recreatePreferences(snapshot,{theme,columns:columns.sizes});
+      setSettings(snapshot);setPreferencesLoaded(true);setPreferencesError('');setMessage('Einstellungen neu erstellt.');
+    }catch(e){setRecreateError(failure('recreate',e));}
+    finally{setBusy(false);}
+  }
   function cancelGroupForm(){
     setNewGroup('');
     setParentGroup(null);
@@ -173,7 +198,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
         addGroupButton.current?.focus();
       }}>
       <input autoFocus value={newGroup} maxLength={80} onChange={event=>setNewGroup(event.target.value)} placeholder="Gruppenname" aria-label="Gruppenname"/>
-      <button aria-label="Gruppe speichern" disabled={busy||!newGroup.trim()}><Check size={16}/></button>
+      <button aria-label="Gruppe speichern" disabled={!ready||busy||!newGroup.trim()}><Check size={16}/></button>
     </form>;
   }
   function renderSection(section:GroupSection,depth:number){
@@ -200,8 +225,13 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     </section>;
   }
   const status=(r:Row,compact=false)=>{const [label,cls]=statusFor(r.status);return <span className={'status '+cls+(compact?' compact':'')} title={compact?label:undefined} role={compact?'img':undefined} aria-label={compact?`Status: ${label}`:undefined}><i aria-hidden="true"/>{!compact&&label}</span>;};
-  const notices:{id:string;error:FeedbackError;onRetry?:()=>void;retryLabel?:string}[]=[];
-  if(!ready)notices.push({id:'preferences-feedback',error:failure('preferences',preferencesError),onRetry:()=>window.location.reload()});
+  const notices:{id:string;error:FeedbackError;onRetry?:()=>void;retryLabel?:string;action?:FeedbackAction}[]=[];
+  if(!ready)notices.push({id:'preferences-feedback',error:failure('preferences',preferencesError),onRetry:()=>void retryPreferences(),retryLabel:'Erneut prüfen',
+    action:isInvalidPreferences(preferencesError)?{
+      label:'Einstellungen neu erstellen',onClick:()=>void recreatePreferences(),
+      description:'Bereits geladene Gruppen, Favoriten, Anzeigenamen und Hinweise sowie die aktuelle Darstellung werden übernommen.',
+    }:undefined});
+  if(recreateError)notices.push({id:'preferences-create-feedback',error:recreateError});
   if(error)notices.push({id:'inventory-feedback',error:failure('inventory',error,{hasData:updatedAt!==null}),onRetry:()=>window.dispatchEvent(new Event('sbx-refresh')),retryLabel:inventoryBlocked?'Erneut prüfen':undefined});
   if(columns.error)notices.push({id:'columns-feedback',error:columns.error,onRetry:columns.retry});
   for(const entry of themeErrors)notices.push({id:`${entry.id}-feedback`,error:entry,onRetry:themeState.retry});
@@ -275,7 +305,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
       {actionInDetails&&actionError&&<Feedback id="action-feedback" error={actionError.error} onRetry={actionError.retry} disabled={busy}/>}
       <label className="command-label">Startbefehl</label><div className="command"><input readOnly aria-label="Startbefehl" value={command(row.name)} onFocus={e=>e.target.select()}/><button title="Startbefehl kopieren" aria-label="Startbefehl kopieren" disabled={busy} onClick={()=>copy(row,'start')}><Copy size={16}/></button></div>
       <label className="command-label">Shell-Befehl</label><div className="command"><input readOnly aria-label="Shell-Befehl" value={command(row.name,'shell')} onFocus={e=>e.target.select()}/><button title="Shell-Befehl kopieren" aria-label="Shell-Befehl kopieren" disabled={busy} onClick={()=>copy(row,'shell')}><Copy size={16}/></button></div>
-      {ready?<SandboxEditor key={row.name} row={row} groups={[...groups.values()]} disabled={busy} onSave={entry=>void perform(()=>persist({...settings,entries:{...settings.entries,[row.name]:entry}}),'save',row.name)}/>:null}
+      {preferencesLoaded?<SandboxEditor key={row.name} row={row} groups={[...groups.values()]} disabled={busy||!ready} onSave={entry=>void perform(()=>persist({...settings,entries:{...settings.entries,[row.name]:entry}}),'save',row.name)}/>:null}
     </div></>:null}{(!row||sbxUnavailable)&&<div className="empty"><Box size={32}/><p>Sandbox auswählen</p></div>}</aside>
     <footer><span role="status" className="footer-feedback">{feedbackError?<AlertCircle className="feedback-error-icon" size={17} aria-hidden="true"/>:feedbackSuccess?<CheckCircle2 className="feedback-success-icon" size={17} aria-hidden="true"/>:null}<span className="footer-message" title={feedbackMessage}>{feedbackMessage}</span></span><span>v{version}{buildNumber&&` · Build ${buildNumber}`}</span></footer>
   </div>;

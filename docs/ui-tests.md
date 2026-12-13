@@ -42,6 +42,12 @@ Sie starten und beenden ihren Vite-Server auf Port 1430 selbst. Sie prüfen insb
 - Eine ungültige SBX-Antwort blendet die Daten vor der ersten erfolgreichen Abfrage aus. Bereits geladene Daten werden
   ausgegraut und für Maus und Tastatur gesperrt. Eine erfolgreiche erneute Abfrage gibt sie wieder frei.
 - Auswahl und ungespeicherte Eingaben bleiben nach einer erfolgreichen erneuten Abfrage erhalten.
+- Beschädigte Einstellungen zeigen Fehlerursache und Dateipfad sowie die Schaltflächen „Erneut prüfen“
+  und „Einstellungen neu erstellen“.
+  Beim Neuerstellen werden geladene Gruppen, Zuordnungen, Favoriten, Anzeigenamen und Hinweise
+  aus dem Speicher übernommen.
+  Das aktuelle Theme und die aktuellen Spaltengrößen werden ebenfalls gespeichert.
+  Ein Schreibfehler bleibt sichtbar und kann erneut versucht werden.
 - Unerwartete Frontend-Laufzeitfehler, nicht definierte IPC-Aufrufe und fehlende Bilder.
 
 Die bestehenden schnellen Modelltests bleiben über `npm test` separat ausführbar. Beide Testgruppen gemeinsam starten:

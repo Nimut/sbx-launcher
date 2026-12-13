@@ -64,3 +64,56 @@ fn group_and_view_saves_preserve_each_other() {
     assert!(saved.settings.groups.contains("Work"));
     assert_eq!(saved.view, ViewSettings { theme: Some(Theme::Light), columns: Some(columns) });
 }
+
+#[test]
+fn recreate_preferences_uses_only_supplied_memory_snapshot() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("settings.json");
+    let mut settings = Settings::default();
+    settings.groups.extend(["Work".into(), "Archive".into()]);
+    settings.group_parents.insert("Archive".into(), "Work".into());
+    settings.entries.insert("old-project".into(), Entry {
+        group: "Archive".into(), favorite: true, label: "Remembered name".into(), note: "Remembered note".into(),
+    });
+    let view = ViewSettings {
+        theme: Some(Theme::Dark),
+        columns: Some(ColumnSizes { sidebar: 250, details: 400, details_height: 300 }),
+    };
+    for existing in [vec![0xff, 0x00, b'{'], br#"{"groups":["Disk only"],"entries":{"disk-only":{"note":"Never loaded"}}}"#.to_vec()] {
+        std::fs::write(&file, existing).unwrap();
+        recreate_preferences(dir.path(), settings.clone(), view.clone()).unwrap();
+        let loaded = load_preferences(dir.path()).unwrap();
+        assert_eq!(serde_json::to_value(loaded.settings).unwrap(), serde_json::to_value(&settings).unwrap());
+        assert_eq!(loaded.view, view);
+    }
+}
+
+#[test]
+fn recreation_validates_snapshot_before_replacing_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("settings.json");
+    let original = b"not valid JSON";
+    std::fs::write(&file, original).unwrap();
+    assert!(load_preferences(dir.path()).unwrap_err().contains(&file.display().to_string()));
+    let mut invalid = Settings::default();
+    invalid.entries.insert("invalid;name".into(), Entry::default());
+    assert!(recreate_preferences(dir.path(), invalid, ViewSettings::default()).is_err());
+    assert!(recreate_preferences(dir.path(), Settings::default(), ViewSettings {
+        theme: Some(Theme::Light),
+        columns: Some(ColumnSizes { sidebar: 1, details: 400, details_height: 300 }),
+    }).is_err());
+    assert_eq!(std::fs::read(&file).unwrap(), original);
+}
+
+#[test]
+fn recreation_propagates_write_errors_and_can_be_retried() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("settings.json");
+    std::fs::create_dir(&file).unwrap();
+    let view = ViewSettings { theme: Some(Theme::Light), columns: None };
+    assert!(recreate_preferences(dir.path(), Settings::default(), view.clone()).is_err());
+    assert!(file.is_dir());
+    std::fs::remove_dir(&file).unwrap();
+    recreate_preferences(dir.path(), Settings::default(), view.clone()).unwrap();
+    assert_eq!(load_preferences(dir.path()).unwrap().view, view);
+}

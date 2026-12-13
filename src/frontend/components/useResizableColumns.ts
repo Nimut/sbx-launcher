@@ -139,5 +139,5 @@ export default function useResizableColumns(sidebar:boolean,initial:ColumnSizes|
   const style = {
     '--sidebar-width':`${widths.sidebar}px`,'--details-width':`${widths.details}px`,'--details-height':`${detailsHeight}px`,
   } as CSSProperties;
-  return {appRef,mainRef,style,resizing,error,retry:saveSizes,detailsBelow,handleProps};
+  return {appRef,mainRef,style,resizing,error,retry:saveSizes,detailsBelow,handleProps,sizes:preferred};
 }

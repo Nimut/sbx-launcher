@@ -1,6 +1,28 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {command,validName,deleteGroup,filterRows,groupHierarchy,groupSections,moveSandbox,rowsFrom,emptySettings} from '../models/sandbox.ts';
+import {command,validName,deleteGroup,filterRows,groupHierarchy,groupSections,moveSandbox,rowsFrom,emptySettings,emptyEntry,settingsFromSnapshot} from '../models/sandbox.ts';
+import {fixtureData} from './ui/fixtures.mjs';
+
+test('new settings retain all loaded metadata and add known sandboxes without inventing metadata',()=>{
+  const {view,...settings}=structuredClone(fixtureData.responses.load_preferences);
+  const original=structuredClone(settings);
+  const inventory=fixtureData.responses.inventory.filter(item=>item.name!=='web-portal');
+  inventory.push({name:'new-project',agent:'codex',status:'running'});
+  const result=settingsFromSnapshot(inventory,settings);
+  assert.deepEqual(result.groups,settings.groups);
+  assert.deepEqual(result.groupParents,settings.groupParents);
+  for(const [name,entry] of Object.entries(settings.entries))assert.deepEqual(result.entries[name],entry);
+  assert.deepEqual(result.entries['new-project'],emptyEntry);
+  assert.deepEqual(settings,original);
+});
+
+test('new settings without a loaded snapshot contain only known sandbox names and empty metadata',()=>{
+  const result=settingsFromSnapshot(fixtureData.responses.inventory,emptySettings);
+  assert.deepEqual(result.groups,[]);
+  assert.deepEqual(Object.keys(result.entries),fixtureData.responses.inventory.map(item=>item.name));
+  for(const entry of Object.values(result.entries))assert.deepEqual(entry,emptyEntry);
+  assert.deepEqual(emptySettings,{groups:[],entries:{}});
+});
 test('safe command strings',()=>{assert.equal(command('my-project'),'sbx run --name my-project');assert.equal(command('my-project','shell'),'sbx exec -it my-project bash');for(const n of ['--help','a;b','a & b','../../x','default','a..b','a"b']){assert.equal(validName(n),false);assert.throws(()=>command(n));}});
 test('filter favorites, groups and text',()=>{const rows=rowsFrom([{name:'project-a',agent:'codex',status:'running'},{name:'project-b',agent:'codex',status:'stopped'}],{groups:['Work'],entries:{'project-a':{group:'Work',favorite:true,label:'Analyse',note:''}}});assert.equal(filterRows(rows,{kind:'favorites'},'').length,1);assert.equal(filterRows(rows,{kind:'group',group:'Work'},'analyse').length,1);assert.equal(filterRows(rows,{kind:'ungrouped'},'').length,1);assert.equal(filterRows(rows,{kind:'all'},'absent').length,0);assert.equal(rowsFrom([{name:'constructor',agent:'',status:''}],emptySettings)[0].group,'');});
 test('group metadata persists in rows and search includes notes',()=>{const settings={groups:['Work'],entries:{'my-project':{group:'Work',favorite:true,label:'Projekt',note:'Notiz'}}};const rows=rowsFrom([{name:'my-project',agent:'codex',status:'running'}],settings);assert.equal(rows[0].note,'Notiz');assert.equal(filterRows(rows,{kind:'all'},'notiz').length,1);assert.equal(filterRows(rows,{kind:'group',group:'Other'},'').length,0);});

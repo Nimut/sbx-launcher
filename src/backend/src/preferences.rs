@@ -53,7 +53,7 @@ fn read_json<T: serde::de::DeserializeOwned>(dir: &Path, name: &str) -> Result<O
     match fs::read(dir.join(name)) {
         Ok(data) => serde_json::from_slice(&data)
             .map(Some)
-            .map_err(|error| format!("{name} ist ungültig: {error}")),
+            .map_err(|error| format!("{} ist ungültig: {error}", dir.join(name).display())),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(format!("{name}: {error}")),
     }
@@ -64,8 +64,9 @@ fn read_preferences(dir: &Path) -> Result<Preferences> {
     let settings = &mut preferences.settings;
     settings.groups.extend(settings.entries.values()
         .filter(|entry| !entry.group.is_empty()).map(|entry| entry.group.clone()));
-    validate_settings(settings)?;
-    validate_view(&preferences.view)?;
+    let invalid = |error| format!("{} ist ungültig: {error}", dir.join(SETTINGS_FILE).display());
+    validate_settings(settings).map_err(invalid)?;
+    validate_view(&preferences.view).map_err(invalid)?;
     Ok(preferences)
 }
 
@@ -135,5 +136,12 @@ pub fn save_view(dir: &Path, view: ViewSettings) -> Result<()> {
     preferences.view.theme = view.theme.or(preferences.view.theme);
     preferences.view.columns = view.columns.or(preferences.view.columns);
     save_json(&dir.join(SETTINGS_FILE), &preferences)
+}
+
+pub fn recreate_preferences(dir: &Path, settings: Settings, view: ViewSettings) -> Result<()> {
+    validate_settings(&settings)?;
+    validate_view(&view)?;
+    let _guard = SETTINGS_LOCK.lock().map_err(|error| error.to_string())?;
+    save_json(&dir.join(SETTINGS_FILE), &Preferences { settings, view })
 }
 

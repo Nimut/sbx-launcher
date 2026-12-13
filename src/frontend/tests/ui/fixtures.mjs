@@ -40,8 +40,16 @@ export function installFixtures({theme,features,fixtures,options={}}) {
       state.view={...state.view,...args.view};return fixtures.responses[command];
     }
     if(command==='save_preferences'){
+      if(state.failures.preferences)throw Error(fixtures.errors.load_preferences[state.failures.preferences]);
       if(state.failures.save)throw Error(fixtures.errors.save_preferences);
       state.settings=args.settings;return fixtures.responses.save_preferences;
+    }
+    if(command==='recreate_preferences'){
+      if(state.recreating)await new Promise(resolve=>{state.finishRecreating=()=>{state.recreating=false;resolve();};});
+      if(state.failures.recreate)throw Error(fixtures.errors.recreate_preferences);
+      state.settings=structuredClone(args.settings);state.view=structuredClone(args.view);
+      state.failures.preferences=null;
+      return fixtures.responses.recreate_preferences;
     }
     if(command==='launch_sandbox'){
       if(state.busy)return new Promise(resolve=>{state.finishAction=()=>{state.busy=false;resolve(fixtures.responses[command]);};});

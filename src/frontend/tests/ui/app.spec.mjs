@@ -204,3 +204,107 @@ for(const variant of ['timeout','invalid']){
     await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
   });
 }
+
+test('Einstellungen neu erstellen verwendet beim Start nur bekannte Sandboxes und speichert das aktuelle Theme',async({page,baseURL},testInfo)=>{
+  const scenario=scenarioById('error-06-preferences-invalid');
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
+  await verifyScenario(page,{scenario,features,theme:testInfo.project.name,runtimeErrors});
+  const notice=page.locator('#preferences-feedback');
+  await notice.locator('.retry').click();
+  await expect(notice.locator('.feedback-title')).toHaveText('Einstellungen beschädigt');
+  await expect(page.locator('.sandbox')).toHaveCount(fixtureData.responses.inventory.length);
+  const theme=testInfo.project.name==='dark'?'light':'dark';
+  await page.getByRole('button',{name:'Dunkle Ansicht',exact:true}).click();
+  const separator=page.getByRole('separator',{name:'Breite der Seitenleiste',exact:true});
+  const width=Number(await separator.getAttribute('aria-valuenow'));
+  await separator.focus();await page.keyboard.press('ArrowRight');
+  const before=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.requests);
+  expect(before.filter(request=>['save_preferences','save_view_preferences','recreate_preferences'].includes(request.command))).toEqual([]);
+  await notice.getByRole('button',{name:'Einstellungen neu erstellen',exact:true}).click();
+  await expect(notice).toHaveCount(0);
+  await expect(footer(page)).toHaveText('Einstellungen neu erstellt.');
+  await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
+  await expect(page.getByRole('button',{name:'Neue Gruppe',exact:true})).toBeEnabled();
+  const requests=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.requests);
+  const created=requests.filter(request=>request.command==='recreate_preferences');
+  expect(created).toHaveLength(1);
+  expect(created[0].args.settings.groups).toEqual([]);
+  expect(Object.keys(created[0].args.settings.entries)).toEqual(fixtureData.responses.inventory.map(item=>item.name));
+  for(const entry of Object.values(created[0].args.settings.entries))expect(entry).toEqual({group:'',favorite:false,label:'',note:''});
+  expect(created[0].args.view.theme).toBe(theme);
+  expect(created[0].args.view.columns.sidebar).toBe(width+10);
+  expect(requests.filter(request=>request.command==='load_preferences')).toHaveLength(2);
+  expect(requests.filter(request=>request.command==='save_preferences')).toEqual([]);
+  await assertHealthyPage(page,{features,theme,runtimeErrors});
+});
+
+test('Neuerstellen erhält zuvor geladene Gruppen und Metadaten auch nach Schreibfehler und bewahrt ungespeicherte Eingaben',async({page,baseURL},testInfo)=>{
+  const scenario=scenarioById('error-25-cached-preferences-invalid');
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
+  await scenario.run(page,features);
+  await verifyScenario(page,{scenario,features,theme:testInfo.project.name,runtimeErrors});
+  const notice=page.locator('#preferences-feedback');
+  const create=notice.getByRole('button',{name:'Einstellungen neu erstellen',exact:true});
+  await setFailures(page,{recreate:true});
+  await create.click();
+  await expect(page.locator('#preferences-create-feedback .feedback-title')).toHaveText('Einstellungen nicht neu erstellt');
+  await expect(page.locator('#preferences-create-feedback .feedback-message')).toContainText('Prüfe den Schreibzugriff');
+  await expect(page.locator('#preferences-create-feedback pre')).toHaveText(fixtureData.errors.recreate_preferences);
+  await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
+  await expect(page.getByRole('textbox',{name:'Anzeigename',exact:true})).toHaveValue('Kundenportal – überarbeitet');
+  await expect(page.getByRole('button',{name:'Web',exact:true})).toBeVisible();
+  await expect(create).toBeEnabled();
+  await setFailures(page,{recreate:false});
+  await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.recreating=true;});
+  await create.click();
+  await expect(create).toBeDisabled();
+  await expect(notice.locator('.retry')).toBeDisabled();
+  await expect(page.getByRole('button',{name:'Neue Gruppe',exact:true})).toBeDisabled();
+  await page.waitForFunction(()=>typeof window.__SBX_SCREENSHOTS__.finishRecreating==='function');
+  await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishRecreating());
+  await expect(notice).toHaveCount(0);
+  await expect(page.locator('#preferences-create-feedback')).toHaveCount(0);
+  const {view,...settings}=fixtureData.responses.load_preferences;
+  const state=await page.evaluate(()=>window.__SBX_SCREENSHOTS__);
+  expect(state.settings).toEqual(settings);
+  expect(state.view).toEqual({...view,theme:testInfo.project.name});
+  const created=state.requests.filter(request=>request.command==='recreate_preferences');
+  expect(created).toHaveLength(2);
+  for(const request of created)expect(request.args.settings).toEqual(settings);
+  expect(state.requests.filter(request=>request.command==='load_preferences')).toHaveLength(1);
+  await expect(page.locator('.details h2')).toHaveText(settings.entries['web-portal'].label);
+  await expect(page.getByRole('textbox',{name:'Anzeigename',exact:true})).toHaveValue('Kundenportal – überarbeitet');
+  await expect(page.getByRole('textbox',{name:'Notizen',exact:true})).toHaveValue(settings.entries['web-portal'].note);
+  await expect(page.getByRole('checkbox',{name:'Favorit',exact:true})).toBeChecked();
+  await expect(page.getByRole('combobox',{name:'Gruppe',exact:true})).toHaveValue(settings.entries['web-portal'].group);
+  await expect(page.locator('.editor button')).toBeEnabled();
+  await expect(page.getByRole('button',{name:'Web › Backend',exact:true})).toBeVisible();
+  await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
+  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+});
+
+test('Erneut prüfen lädt manuell korrigierte Einstellungen ohne Neuerstellen und ohne Seitenneustart',async({page,baseURL},testInfo)=>{
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario:scenarioById('error-06-preferences-invalid')});
+  await expect(page.locator('#preferences-feedback')).toBeVisible();
+  await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
+  await setFailures(page,{preferences:null});
+  await page.locator('#preferences-feedback .retry').click();
+  await expect(page.locator('#preferences-feedback')).toHaveCount(0);
+  await expect(page.locator('.details h2')).toHaveText(fixtureData.responses.load_preferences.entries['web-portal'].label);
+  await expect(page.getByRole('button',{name:'Web',exact:true})).toBeVisible();
+  await expect(page.locator('.editor')).toBeVisible();
+  const requests=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.requests);
+  expect(requests.filter(request=>request.command==='load_preferences')).toHaveLength(2);
+  expect(requests.filter(request=>['save_preferences','recreate_preferences'].includes(request.command))).toEqual([]);
+  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+});
+
+test('Neuerstellte Einstellungen beheben einen unabhängigen SBX-Fehler nicht',async({page,baseURL},testInfo)=>{
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario:{options:{failures:{preferences:'invalid',inventory:'missing'}}}});
+  await expect(page.locator('#preferences-feedback')).toBeVisible();
+  await page.getByRole('button',{name:'Einstellungen neu erstellen',exact:true}).click();
+  await expect(page.locator('#preferences-feedback')).toHaveCount(0);
+  await assertSbxUnavailable(page);
+  await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
+  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+});

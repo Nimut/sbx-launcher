@@ -13,7 +13,7 @@ export async function inspectFeatures(directory){
   return {
     lightTheme:css.includes('data-theme="light"'),nestedGroups:app.includes('groupHierarchy'),
     groupEditing:app.includes('editingGroups'),resizableColumns:app.includes('useResizableColumns'),
-    feedback:app.includes('import Feedback '),duplicateGroupError:app.includes('Dieser Gruppenname')||app.includes("failure('group-name')"),
+    feedback:app.includes("from '../components/Feedback'"),duplicateGroupError:app.includes('Dieser Gruppenname')||app.includes("failure('group-name')"),
     unifiedPreferences,
     windowTheme:existsSync(themeFile)&&(await readFile(themeFile,'utf8')).includes('setTheme'),
     compactStatuses:app.includes('compact=false'),detailHeader:app.includes('detail-name'),
@@ -21,6 +21,7 @@ export async function inspectFeatures(directory){
     hideUnavailableDocker:app.includes('isDockerUnavailable'),
     suspendInventoryOnTimeout:app.includes('isInventoryTimeout'),
     suspendInventoryOnInvalidResponse:app.includes('isInvalidInventoryResponse'),
+    recreatePreferences:app.includes('api.recreatePreferences'),
   };
 }
 

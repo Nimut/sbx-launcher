@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {failure,errorDetails,isSbxUnavailable,isDockerUnavailable,isInventoryTimeout,isInvalidInventoryResponse} from '../models/feedback.ts';
+import {failure,errorDetails,isSbxUnavailable,isDockerUnavailable,isInventoryTimeout,isInvalidInventoryResponse,isInvalidPreferences} from '../models/feedback.ts';
 import {fixtureData} from './ui/fixtures.mjs';
 
 test('inventory errors give actionable instructions and keep diagnostics in optional details',()=>{
@@ -81,6 +81,18 @@ test('validation errors need no technical details',()=>{
   const result=failure('group-name');
   assert.match(result.message,/anderen Namen/);
   assert.equal(result.details,undefined);
+});
+
+test('corrupt preferences explain manual correction or recreation with optional diagnostics',()=>{
+  const cause=fixtureData.errors.load_preferences.invalid;
+  assert.equal(isInvalidPreferences(new Error(cause)),true);
+  assert.equal(isInvalidPreferences(fixtureData.errors.load_preferences.read),false);
+  assert.equal(isInvalidPreferences(fixtureData.errors.inventory.invalid),false);
+  const result=failure('preferences',cause);
+  assert.equal(result.title,'Einstellungen beschädigt');
+  assert.equal(result.message,'Die gespeicherten Einstellungen sind ungültig. Korrigiere die Datei anhand der technischen Details oder erstelle eine neue. Versuche es anschließend erneut.');
+  assert.equal(result.details,cause);
+  assert.equal(failure('preferences',fixtureData.errors.load_preferences.read).title,'Einstellungen nicht geladen');
 });
 
 test('native error shapes retain diagnostic information',()=>{

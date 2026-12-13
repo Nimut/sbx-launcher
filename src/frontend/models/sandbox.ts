@@ -7,6 +7,11 @@ export type Filter = {kind:'all'|'favorites'|'ungrouped'} | {kind:'group'; group
 export type GroupSection = {name:string; rows:Row[]; children:GroupSection[]; count:number};
 export const emptyEntry:Entry = {group:'',favorite:false,label:'',note:''};
 export const emptySettings:Settings = {groups:[],entries:{}};
+export function settingsFromSnapshot(items:Sandbox[],settings:Settings):Settings {
+  return {...settings,entries:Object.fromEntries([
+    ...items.map(item=>[item.name,{...emptyEntry}]),...Object.entries(settings.entries),
+  ])};
+}
 export const validName = (name:string) => name.length>=2 && name.length<=63 && name.toLowerCase()!=='default' && name.split('.').every(p=>/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/i.test(p));
 export function command(name:string, kind:'start'|'shell'='start'):string {
   if(!validName(name)) throw Error('Ungültiger Sandbox-Name');

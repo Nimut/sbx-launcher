@@ -204,7 +204,9 @@
 .feedback details { margin-top: 7px; font-size: 11px; color: var(--muted); }
 .feedback summary { cursor: pointer; width: fit-content; }
 .feedback pre { font: 11px/1.5 Consolas,monospace; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 140px; overflow: auto; margin: 8px 0 0; }
-.feedback .retry { margin-top: 9px; font-size: 11px; min-height: 28px; padding: 4px 8px; }
+.feedback .retry, .feedback .feedback-action { margin-top: 9px; font-size: 11px; min-height: 28px; padding: 4px 8px; }
+.feedback-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.feedback-action-note { font-size: 11px; line-height: 1.5; margin-top: 9px; color: var(--muted); }
 .feedback:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #action-feedback { margin-bottom: 12px; }
 

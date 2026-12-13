@@ -1,4 +1,4 @@
-export type FailureKind = 'inventory' | 'preferences' | 'save' | 'terminal' | 'shell' | 'clipboard' | 'theme' | 'window' | 'columns' | 'group-name';
+export type FailureKind = 'inventory' | 'preferences' | 'recreate' | 'save' | 'terminal' | 'shell' | 'clipboard' | 'theme' | 'window' | 'columns' | 'group-name';
 export type FeedbackError = {id:FailureKind;title:string;message:string;details?:string};
 
 export function errorDetails(cause:unknown):string {
@@ -25,11 +25,16 @@ export function isInvalidInventoryResponse(cause:unknown):boolean {
   return /Ungültiges sbx-JSON|Unbekanntes sbx-Listenformat|Nicht unterstützter Sandbox-Name|Unerwartete Ausgabe von sbx ls -q/i.test(errorDetails(cause));
 }
 
+export function isInvalidPreferences(cause:unknown):boolean {
+  return /settings\.json ist ungültig:/i.test(errorDetails(cause));
+}
+
 export function failure(kind:FailureKind,cause?:unknown,options:{hasData?:boolean}={}):FeedbackError {
   const details=errorDetails(cause);
   const messages:Record<FailureKind,[string,string]> = {
     inventory:['Aktualisierung fehlgeschlagen','Die Sandbox-Liste konnte nicht geladen werden. Prüfe, ob SBX und Docker verfügbar sind, und versuche es erneut.'],
     preferences:['Einstellungen nicht geladen','Gruppen, Favoriten und Notizen konnten nicht geladen werden. Versuche es erneut. Deine gespeicherten Einstellungen werden nicht überschrieben.'],
+    recreate:['Einstellungen nicht neu erstellt','Die neue Einstellungsdatei konnte nicht gespeichert werden. Prüfe den Schreibzugriff auf das Datenverzeichnis und versuche es erneut.'],
     save:['Speichern fehlgeschlagen','Die Änderungen konnten nicht gespeichert werden. Prüfe den Zugriff auf das Datenverzeichnis und versuche es erneut.'],
     terminal:['Terminalstart fehlgeschlagen','Die Sandbox konnte nicht im Terminal geöffnet werden. Prüfe, ob SBX und ein unterstütztes Terminal verfügbar sind.'],
     shell:['Shellstart fehlgeschlagen','Die Linux-Shell konnte nicht geöffnet werden. Prüfe, ob SBX und ein unterstütztes Terminal verfügbar sind.'],
@@ -40,6 +45,10 @@ export function failure(kind:FailureKind,cause?:unknown,options:{hasData?:boolea
     'group-name':['Gruppe bereits vorhanden','Dieser Gruppenname ist bereits vergeben. Wähle einen anderen Namen.'],
   };
   let [title,message]=messages[kind];
+  if (kind==='preferences' && isInvalidPreferences(cause)) {
+    title='Einstellungen beschädigt';
+    message='Die gespeicherten Einstellungen sind ungültig. Korrigiere die Datei anhand der technischen Details oder erstelle eine neue. Versuche es anschließend erneut.';
+  }
   if (kind==='inventory' && isSbxUnavailable(cause)) {
     message='SBX konnte nicht gestartet werden. Prüfe, ob SBX installiert und über den PATH erreichbar ist, und versuche es erneut.';
   } else if (kind==='inventory' && isDockerUnavailable(cause)) {
