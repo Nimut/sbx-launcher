@@ -73,6 +73,7 @@ export function installFixtures({theme,features,fixtures,options={}}) {
       return fixtures.responses[command];
     }
     if(command==='plugin:window|set_theme'){
+      if(state.windowApplying)await new Promise(resolve=>{state.finishWindowApplying=()=>{state.windowApplying=false;resolve();};});
       if(state.failures.windowTheme)throw Error(fixtures.errors[command]);
       return fixtures.responses[command];
     }

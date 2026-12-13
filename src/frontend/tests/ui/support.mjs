@@ -31,6 +31,7 @@ export async function inspectFeatures(directory){
     missingSandboxFeedback:app.includes('missingSandboxErrors'),
     compactClipboardFeedback:app.includes('compactClipboardFeedback'),
     centralThemeWriteError:(await readFile(join(directory,'src/frontend/models/feedback.ts'),'utf8')).includes('Die gewählte Darstellung ist aktiv'),
+    windowFrameFeedback:(await readFile(join(directory,'src/frontend/models/feedback.ts'),'utf8')).includes('Fensterrahmen nicht angepasst'),
   };
 }
 

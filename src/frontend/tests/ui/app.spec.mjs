@@ -3,7 +3,7 @@ import {fileURLToPath} from 'node:url';
 import {cases} from './scenarios.mjs';
 import {fixtureData} from './fixtures.mjs';
 import {inspectFeatures,openApp,setFailures} from './support.mjs';
-import {assertHealthyPage,assertSbxUnavailable,assertDockerUnavailable,assertInventoryTimeout,assertInvalidInventoryResponse,assertPreferencesUnreadable,assertOrganizationFailure,assertGroupCreateFailure,assertGroupNameConflict,assertTerminalFailure,assertShellFailure,assertMissingSandbox,assertClipboardFailure,assertThemeWriteFailure,verifyScenario} from './assertions.mjs';
+import {assertHealthyPage,assertSbxUnavailable,assertDockerUnavailable,assertInventoryTimeout,assertInvalidInventoryResponse,assertPreferencesUnreadable,assertOrganizationFailure,assertGroupCreateFailure,assertGroupNameConflict,assertTerminalFailure,assertShellFailure,assertMissingSandbox,assertClipboardFailure,assertThemeWriteFailure,assertWindowFrameFailure,verifyScenario} from './assertions.mjs';
 
 const root=fileURLToPath(new URL('../../../../',import.meta.url));
 const features=await inspectFeatures(root);
@@ -523,7 +523,84 @@ test('Erfolgreiches Speichern der Darstellung entfernt einen unabhängigen Fehle
   await page.locator('#theme-feedback .retry').click();
   await expect(page.locator('#theme-feedback')).toHaveCount(0);
   await expect(page.locator('#window-feedback')).toBeVisible();
-  await expect(footer(page)).toHaveText('Fensterdarstellung nicht angepasst');
+  await expect(footer(page)).toHaveText('Fensterrahmen nicht angepasst');
+  await expect(page.locator('footer .feedback-error-icon')).toBeVisible();
+  await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
+  await assertHealthyPage(page,{features,theme:testInfo.project.name==='dark'?'light':'dark',runtimeErrors});
+});
+
+test('Fensterrahmenfehler über der Liste erhält Daten und Eingaben und verschwindet nach erfolgreicher Wiederholung',async({page,baseURL},testInfo)=>{
+  const scenario=scenarioById('error-16-window-theme');
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
+  await assertWindowFrameFailure(page);
+  await page.getByRole('button',{name:'Web',exact:true}).click();
+  await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
+  const draft='Notiz trotz abweichendem Fensterrahmen, noch nicht gespeichert.';
+  const note=page.getByRole('textbox',{name:'Notizen',exact:true});
+  await note.fill(draft);
+  const feedback=page.locator('#window-feedback');
+  await expect(feedback.locator('details')).not.toHaveAttribute('open');
+  await feedback.locator('summary').click();
+  await expect(feedback.locator('pre')).toBeVisible();
+  await page.getByRole('button',{name:'Aktualisieren',exact:true}).click();
+  await assertWindowFrameFailure(page);
+  await feedback.locator('.retry').click();
+  await assertWindowFrameFailure(page);
+  await setFailures(page,{windowTheme:false});
+  await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.windowApplying=true;});
+  await feedback.locator('.retry').click();
+  await page.waitForFunction(()=>typeof window.__SBX_SCREENSHOTS__.finishWindowApplying==='function');
+  await assertWindowFrameFailure(page);
+  await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishWindowApplying());
+  await expect(feedback).toHaveCount(0);
+  await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
+  await expect(page.locator('footer .feedback-error-icon')).toHaveCount(0);
+  await expect(page.locator('.main h1')).toHaveText('Web');
+  await expect(page.locator('.sandbox.selected')).toContainText('web-portal');
+  await expect(note).toHaveValue(draft);
+  const state=await page.evaluate(()=>({settings:window.__SBX_SCREENSHOTS__.settings,requests:window.__SBX_SCREENSHOTS__.requests}));
+  const {view:_,...settings}=fixtureData.responses.load_preferences;
+  expect(state.settings).toEqual(settings);
+  expect(state.requests.filter(request=>request.command==='plugin:window|set_theme').map(request=>request.args.value))
+    .toEqual(Array(3).fill(testInfo.project.name));
+  expect(state.requests.filter(request=>['save_preferences','save_view_preferences','recreate_preferences'].includes(request.command))).toEqual([]);
+  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+});
+
+test('Wiederholung des Fensterrahmenfehlers verwendet nach einem Themewechsel die aktuell aktive Darstellung',async({page,baseURL},testInfo)=>{
+  const scenario=scenarioById('error-16-window-theme');
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
+  await assertWindowFrameFailure(page);
+  await page.getByRole('button',{name:'Dunkle Ansicht',exact:true}).click();
+  const theme=testInfo.project.name==='dark'?'light':'dark';
+  await expect(page.locator('html')).toHaveAttribute('data-theme',theme);
+  await assertWindowFrameFailure(page);
+  await setFailures(page,{windowTheme:false});
+  await page.locator('#window-feedback .retry').click();
+  await expect(page.locator('#window-feedback')).toHaveCount(0);
+  await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
+  const state=await page.evaluate(()=>({view:window.__SBX_SCREENSHOTS__.view,requests:window.__SBX_SCREENSHOTS__.requests}));
+  expect(state.view.theme).toBe(theme);
+  expect(state.requests.filter(request=>request.command==='plugin:window|set_theme').map(request=>request.args.value))
+    .toEqual([testInfo.project.name,theme,theme]);
+  expect(state.requests.filter(request=>request.command==='save_view_preferences').map(request=>request.args))
+    .toEqual([{view:{theme}}]);
+  await assertHealthyPage(page,{features,theme,runtimeErrors});
+});
+
+test('Erfolgreiche Anpassung des Fensterrahmens entfernt einen unabhängigen Schreibfehler der Darstellung nicht',async({page,baseURL},testInfo)=>{
+  const scenario=scenarioById('error-16-window-theme');
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
+  await assertWindowFrameFailure(page);
+  await setFailures(page,{viewSave:true});
+  await page.getByRole('button',{name:'Dunkle Ansicht',exact:true}).click();
+  await assertWindowFrameFailure(page);
+  await assertThemeWriteFailure(page);
+  await setFailures(page,{windowTheme:false});
+  await page.locator('#window-feedback .retry').click();
+  await expect(page.locator('#window-feedback')).toHaveCount(0);
+  await expect(page.locator('#theme-feedback')).toBeVisible();
+  await expect(footer(page)).toHaveText('Darstellung nicht gespeichert');
   await expect(page.locator('footer .feedback-error-icon')).toBeVisible();
   await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
   await assertHealthyPage(page,{features,theme:testInfo.project.name==='dark'?'light':'dark',runtimeErrors});
