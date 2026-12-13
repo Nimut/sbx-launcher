@@ -72,6 +72,9 @@ test('invalid inventory responses explain recovery and preserve both query diagn
 test('a removed sandbox asks the user to refresh instead of checking the terminal',()=>{
   for(const kind of ['terminal','shell']){
     const result=failure(kind,'Sandbox existiert nicht mehr. Bitte aktualisieren.');
+    assert.equal(result.id,'sandbox-missing');
+    assert.equal(result.title,'Sandbox nicht mehr verfügbar');
+    assert.equal(result.details,'Sandbox existiert nicht mehr. Bitte aktualisieren.');
     assert.match(result.message,/Aktualisiere die Liste/);
     assert.doesNotMatch(result.message,/unterstütztes Terminal/);
   }

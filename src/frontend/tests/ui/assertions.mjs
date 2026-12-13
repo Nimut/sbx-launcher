@@ -204,6 +204,32 @@ export const assertShellFailure=page=>assertLaunchFailure(page,{
   message:'Die Linux-Shell konnte nicht geöffnet werden. Prüfe, ob SBX und ein unterstütztes Terminal verfügbar sind. Versuche es anschließend erneut.',
 });
 
+export async function assertMissingSandbox(page,{name='web-portal',inDetails=true}={}){
+  const feedback=page.locator(`[id="sandbox-missing-feedback-${name}"]`);
+  await expect(feedback).toBeVisible();
+  await expect(feedback.locator('.feedback-title')).toHaveText(inDetails?'Sandbox nicht mehr verfügbar':`Sandbox nicht mehr verfügbar: ${name}`);
+  await expect(feedback.locator('.feedback-message')).toHaveText('Diese Sandbox ist nicht mehr verfügbar. Aktualisiere die Liste und wähle eine vorhandene Sandbox aus.');
+  await expect(feedback.locator('pre')).toHaveText(fixtureData.errors.launch_sandbox.removed);
+  await expect(feedback.locator('.retry')).toHaveText('Liste aktualisieren');
+  await expect(feedback.locator('.retry')).toBeEnabled();
+  if(inDetails){
+    await expect(page.locator('#details').locator(feedback)).toBeVisible();
+    const position=await feedback.evaluate(element=>({
+      bottom:element.getBoundingClientRect().bottom,
+      buttons:document.querySelector('.launch-buttons').getBoundingClientRect().top,
+    }));
+    assert.ok(position.bottom<=position.buttons,'Missing sandbox feedback must appear above the launch buttons');
+    await expect(page.getByRole('button',{name:'Öffnen',exact:true})).toBeDisabled();
+    await expect(page.getByRole('button',{name:'Linux-Shell',exact:true})).toBeDisabled();
+  }else await expect(page.locator('.main').locator(feedback)).toBeVisible();
+  for(const selector of ['#sidebar','.list','.search','#details'])await expect(page.locator(selector)).toHaveJSProperty('inert',false);
+  await expect(page.getByRole('button',{name:'Web',exact:true})).toBeEnabled();
+  await expect(page.getByRole('textbox',{name:'Sandboxes suchen'})).toBeEditable();
+  await expect(page.locator('footer [role="status"]')).toContainText('Sandbox nicht mehr verfügbar');
+  await expect(page.locator('footer .feedback-error-icon')).toBeVisible();
+  await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
+}
+
 export async function assertGroupNameConflict(page){
   const feedback=page.locator('#sidebar #group-create-feedback');
   const input=page.getByRole('textbox',{name:'Gruppenname',exact:true});
@@ -345,7 +371,8 @@ export async function verifyScenario(page,{scenario,features,theme,runtimeErrors
       await expect(page.locator('footer .feedback-error-icon')).toBeVisible();
       await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
       await expect(status).not.toContainText('Bereit');
-      const expectedTitle=features.groupCreateFeedback&&errorNumber===9?'Gruppe nicht gespeichert'
+      const expectedTitle=features.missingSandboxFeedback&&errorNumber===13?'Sandbox nicht mehr verfügbar'
+        :features.groupCreateFeedback&&errorNumber===9?'Gruppe nicht gespeichert'
         :features.blockUnreadablePreferences&&[7,26].includes(errorNumber)?'Einstellungen nicht lesbar'
         :features.suspendInventoryOnTimeout&&[2,23].includes(errorNumber)?'Zeitlimit überschritten'
         :features.recreatePreferences&&[6,25].includes(errorNumber)?'Einstellungen beschädigt'
@@ -386,7 +413,7 @@ export async function verifyScenario(page,{scenario,features,theme,runtimeErrors
           await expect(page.locator('.editor button')).toBeDisabled();
         }
       }
-      if([8,11,12,13,14].includes(errorNumber)&&!(errorNumber===8&&features.organizationFeedback))await expect(page.locator('.details #action-feedback')).toBeVisible();
+      if([8,11,12,13,14].includes(errorNumber)&&!(errorNumber===8&&features.organizationFeedback)&&!(errorNumber===13&&features.missingSandboxFeedback))await expect(page.locator('.details #action-feedback')).toBeVisible();
       if(errorNumber===11&&features.terminalFeedbackAboveButtons)await assertTerminalFailure(page);
       if(errorNumber===12&&features.shellFeedbackAboveButtons)await assertShellFailure(page);
       if(errorNumber===8){
@@ -403,7 +430,10 @@ export async function verifyScenario(page,{scenario,features,theme,runtimeErrors
         if(features.scopedGroupNames)await assertGroupNameConflict(page);
         else{await expect(page.locator('#action-feedback details')).toHaveCount(0);await expect(page.locator('#action-feedback .retry')).toHaveCount(0);}
       }
-      if(errorNumber===13)await expect(page.locator('#action-feedback .feedback-message')).toContainText('Aktualisiere die Liste');
+      if(errorNumber===13){
+        if(features.missingSandboxFeedback)await assertMissingSandbox(page);
+        else await expect(page.locator('#action-feedback .feedback-message')).toContainText('Aktualisiere die Liste');
+      }
       if(errorNumber===18)await expect(notices).toHaveCount(3);
       if([1,22].includes(errorNumber)&&features.hideUnavailableSbx)await assertSbxUnavailable(page);
       if([4,5].includes(errorNumber)&&features.hideUnavailableDocker)await assertDockerUnavailable(page);

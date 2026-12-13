@@ -28,6 +28,7 @@ export async function inspectFeatures(directory){
     scopedGroupNames:app.includes('groupNameExists'),
     terminalFeedbackAboveButtons:app.includes('terminalFeedbackAboveButtons'),
     shellFeedbackAboveButtons:app.includes("actionError?.error.id==='shell'"),
+    missingSandboxFeedback:app.includes('missingSandboxErrors'),
   };
 }
 

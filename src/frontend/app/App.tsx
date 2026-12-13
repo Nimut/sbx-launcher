@@ -34,6 +34,9 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   const [filter,setFilter]=useState<Filter>({kind:'all'}),[search,setSearch]=useState(''),[selected,setSelected]=useState('');
   const [collapsed,setCollapsed]=useState<Record<string,boolean>>({}),[error,setError]=useState(''),[message,setMessage]=useState('');
   const [actionError,setActionError]=useState<ActionFailure|null>(null);
+  const [missingSandboxErrors,setMissingSandboxErrors]=useState(()=>new Map<string,FeedbackError>());
+  const missingSandboxErrorsRef=useRef(missingSandboxErrors);
+  const [selectFirstAfterRefresh,setSelectFirstAfterRefresh]=useState(false);
   const [groupCreateError,setGroupCreateError]=useState<FeedbackError|null>(null);
   const [organizationErrors,setOrganizationErrors]=useState(()=>new Map<string,FeedbackError>());
   const [organizationDrafts,setOrganizationDrafts]=useState(()=>new Map<string,OrganizationDraft>());
@@ -71,7 +74,24 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   },[columns.error,themeErrors]);
   useEffect(()=>{
     let active=true; let inFlight=false;
-    async function refresh(){if(inFlight)return;inFlight=true;setRefreshing(true);try{const data=await api.inventory();if(active){setItems(data);setUpdatedAt(Date.now());setError('');setMessage('');}}catch(e){if(active)setError(errorDetails(e)||'Unbekannter Fehler bei der Sandbox-Abfrage.');}finally{inFlight=false;if(active){setLoading(false);setRefreshing(false);}}}
+    async function refresh(){
+      if(inFlight)return;
+      inFlight=true;setRefreshing(true);
+      const missingAtStart=missingSandboxErrorsRef.current;
+      try{
+        const data=await api.inventory();
+        if(active){
+          setItems(data);setUpdatedAt(Date.now());setError('');setMessage('');
+          if(missingAtStart.size){
+            const remaining=new Map(missingSandboxErrorsRef.current);
+            for(const [name,issue] of missingAtStart)if(remaining.get(name)===issue)remaining.delete(name);
+            missingSandboxErrorsRef.current=remaining;setMissingSandboxErrors(remaining);
+            setSelectFirstAfterRefresh(true);
+          }
+        }
+      }catch(e){if(active)setError(errorDetails(e)||'Unbekannter Fehler bei der Sandbox-Abfrage.');}
+      finally{inFlight=false;if(active){setLoading(false);setRefreshing(false);}}
+    }
     void refresh();const timer=window.setInterval(refresh,30000);const listener=()=>void refresh();window.addEventListener('sbx-refresh',listener);
     return ()=>{active=false;window.clearInterval(timer);window.removeEventListener('sbx-refresh',listener);};
   },[]);
@@ -89,18 +109,30 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   },[rows,groups]);
   const sections=useMemo(()=>groupSections(groups,visible,filter,search),[groups,visible,filter,search]);
   const row=rows.find(r=>r.name===selected);
-  useEffect(()=>{if(!visible.some(r=>r.name===selected))setSelected(visible[0]?.name||'');},[visible,selected]);
+  useEffect(()=>{
+    if(selectFirstAfterRefresh||!visible.some(r=>r.name===selected)){
+      setSelected(columns.appRef.current?.querySelector<HTMLElement>('.list .sandbox')?.dataset.sandboxName??'');
+      setSelectFirstAfterRefresh(false);
+    }
+  },[visible,selected,selectFirstAfterRefresh,sections,collapsed,searchCollapsed]);
   const filterTitle=filter.kind==='group'?groupLabel(filter.group):filter.kind==='all'?'Alle Sandboxes':filter.kind==='favorites'?'Favoriten':'Ohne Gruppe';
   function groupLabel(name:string){return groups.get(name)?.path ?? name;}
   const groupCount=(g:string)=>counts.get(g) ?? 0;
   const running=rows.filter(r=>r.status.toLowerCase()==='running').length;
   async function perform(task:()=>Promise<void>,kind:FailureKind='save',sandbox?:string){
     if(busy||(kind==='save'&&!ready))return;
+    if(sandbox&&(kind==='terminal'||kind==='shell')&&missingSandboxErrorsRef.current.has(sandbox))return;
     setBusy(true);setMessage('');setActionError(null);
     try{await task();}
     catch(e){
       if(kind==='save'&&(isInvalidPreferences(e)||isPreferencesReadError(e)))setPreferencesError(errorDetails(e));
-      else setActionError({error:failure(kind,e),retry:()=>void perform(task,kind,sandbox),sandbox});
+      else{
+        const issue=failure(kind,e);
+        if(issue.id==='sandbox-missing'&&sandbox){
+          const next=new Map(missingSandboxErrorsRef.current).set(sandbox,issue);
+          missingSandboxErrorsRef.current=next;setMissingSandboxErrors(next);
+        }else setActionError({error:issue,retry:()=>void perform(task,kind,sandbox),sandbox});
+      }
     }
     finally{setBusy(false);}
   }
@@ -271,7 +303,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
       </button>
       {expanded&&<div className="section-content" data-deep={depth>=5 || undefined}>
         {children.map(child=>renderSection(child,depth+1))}
-        {entries.map(r=><button key={r.name} className={'sandbox '+(selected===r.name?'selected':'')}
+        {entries.map(r=><button key={r.name} data-sandbox-name={r.name} className={'sandbox '+(selected===r.name?'selected':'')}
           draggable={ready&&!busy} onDragStart={event=>startSandboxDrag(event,r)} onDragEnd={endSandboxDrag}
           onClick={()=>setSelected(r.name)} onDoubleClick={()=>{if(!busy)start(r,'start');}}>
           <span className="sandbox-icon"><Box size={20}/></span>
@@ -295,6 +327,11 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   const actionInDetails=Boolean(!sbxUnavailable&&actionError?.sandbox&&actionError.sandbox===row?.name);
   const terminalFeedbackAboveButtons=actionInDetails&&(actionError?.error.id==='terminal'||actionError?.error.id==='shell');
   if(actionError)notices.push({id:'action-feedback',error:actionError.error,onRetry:actionError.retry});
+  const missingInDetails=!sbxUnavailable&&row?missingSandboxErrors.get(row.name):undefined;
+  const missingFeedbackId=(name:string)=>`sandbox-missing-feedback-${name}`;
+  for(const [name,issue] of missingSandboxErrors)notices.push({id:missingFeedbackId(name),
+    error:missingInDetails&&row?.name===name?issue:{...issue,title:`${issue.title}: ${name}`},
+    onRetry:()=>window.dispatchEvent(new Event('sbx-refresh')),retryLabel:'Liste aktualisieren'});
   if(groupCreateError)notices.push({id:'group-create-feedback',error:groupCreateError,onRetry:groupCreateError.id==='group-name'?undefined:()=>void saveNewGroup()});
   const organizationInDetails=Boolean(!sbxUnavailable&&row&&preferencesLoaded);
   for(const [name,error] of organizationErrors){
@@ -360,7 +397,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     {sidebar&&<div className="column-resizer sidebar-resizer" {...columns.handleProps('sidebar')} inert={inventorySuspended||undefined} aria-disabled={inventorySuspended||undefined}/>}
     <main ref={columns.mainRef} className="main"><div className="heading"><div><h1>{sbxUnavailable?'Alle Sandboxes':filterTitle}</h1><p>{visible.length} / {rows.length}</p></div></div>
       {(!(error&&!rows.length)||inventorySuspended)&&<div className="search" inert={inventorySuspended||undefined} aria-disabled={inventorySuspended||undefined}><Search size={18}/><input aria-label="Sandboxes suchen" placeholder="Suchen …" value={search} onChange={e=>updateSearch(e.target.value)}/>{search&&<button onClick={()=>updateSearch('')} className="icon-btn" title="Suche löschen" aria-label="Suche löschen">×</button>}</div>}
-      {notices.filter(notice=>(notice.id!=='action-feedback'||!actionInDetails)&&!(organizationInDetails&&notice.id===`organization-feedback-${row?.name}`)&&!(groupCreateInSidebar&&notice.id==='group-create-feedback')).map(notice=><Feedback key={notice.id} {...notice} disabled={notice.id==='inventory-feedback'?refreshing:busy||(notice.id.startsWith('organization-feedback-')&&(!ready||inventoryBlocked))||(notice.id==='group-create-feedback'&&(!ready||inventoryBlocked||parentGroup===null||!newGroup.trim()))}/>)}
+      {notices.filter(notice=>(notice.id!=='action-feedback'||!actionInDetails)&&!(organizationInDetails&&notice.id===`organization-feedback-${row?.name}`)&&!(missingInDetails&&notice.id===missingFeedbackId(row!.name))&&!(groupCreateInSidebar&&notice.id==='group-create-feedback')).map(notice=><Feedback key={notice.id} {...notice} disabled={notice.id==='inventory-feedback'||notice.id.startsWith('sandbox-missing-feedback-')?refreshing:busy||(notice.id.startsWith('organization-feedback-')&&(!ready||inventoryBlocked))||(notice.id==='group-create-feedback'&&(!ready||inventoryBlocked||parentGroup===null||!newGroup.trim()))}/>)}
       {loading&&<p className="empty">Sandboxes werden geladen …</p>}
       {!loading&&!sections.length&&!error&&<div className="empty"><Box size={30}/><h3>{search?'Keine Treffer':'Keine Sandboxes'}</h3></div>}
       <div className="list" inert={inventorySuspended||undefined} aria-disabled={inventorySuspended||undefined}>{sections.map(section=>renderSection(section,0))}</div>
@@ -372,7 +409,8 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
       <div className="detail-status">{status(row)}</div>
     </div><div className="detail-body"><div className="meta"><span>Agent</span><strong>{row.agent||'Unbekannt'}</strong></div><div className="meta"><span>Gruppe</span><strong>{groupLabel(row.group)||'Ohne Gruppe'}</strong></div>
       {terminalFeedbackAboveButtons&&actionError&&<Feedback id="action-feedback" error={actionError.error} onRetry={actionError.retry} disabled={busy}/>}
-      {<div className="launch-buttons"><button disabled={busy} className="primary" onClick={()=>start(row,'start')}><Terminal size={17}/> Öffnen <ArrowUpRight size={15}/></button><button disabled={busy} onClick={()=>start(row,'shell')}>Linux-Shell</button></div>}
+      {missingInDetails&&<Feedback id={missingFeedbackId(row.name)} error={missingInDetails} onRetry={()=>window.dispatchEvent(new Event('sbx-refresh'))} retryLabel="Liste aktualisieren" disabled={refreshing}/>}
+      {<div className="launch-buttons"><button disabled={busy||Boolean(missingInDetails)} className="primary" onClick={()=>start(row,'start')}><Terminal size={17}/> Öffnen <ArrowUpRight size={15}/></button><button disabled={busy||Boolean(missingInDetails)} onClick={()=>start(row,'shell')}>Linux-Shell</button></div>}
       {!terminalFeedbackAboveButtons&&actionInDetails&&actionError&&<Feedback id="action-feedback" error={actionError.error} onRetry={actionError.retry} disabled={busy}/>}
       <label className="command-label">Startbefehl</label><div className="command"><input readOnly aria-label="Startbefehl" value={command(row.name)} onFocus={e=>e.target.select()}/><button title="Startbefehl kopieren" aria-label="Startbefehl kopieren" disabled={busy} onClick={()=>copy(row,'start')}><Copy size={16}/></button></div>
       <label className="command-label">Shell-Befehl</label><div className="command"><input readOnly aria-label="Shell-Befehl" value={command(row.name,'shell')} onFocus={e=>e.target.select()}/><button title="Shell-Befehl kopieren" aria-label="Shell-Befehl kopieren" disabled={busy} onClick={()=>copy(row,'shell')}><Copy size={16}/></button></div>

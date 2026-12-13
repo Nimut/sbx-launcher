@@ -41,6 +41,10 @@ Sie starten und beenden ihren Vite-Server auf Port 1430 selbst. Sie prüfen insb
   Gruppen, Liste und Details bleiben bedienbar. Die Wiederholung startet die Shell der ursprünglich gewählten Sandbox.
   Nach einem erfolgreichen erneuten Start verschwindet der Fehler. Die Statuszeile zeigt „Shellstart angefordert.“
   und das grüne Statussymbol.
+- Wurde eine Sandbox zwischenzeitlich gelöscht, erscheint der Fehler über den Startbuttons. Nur ihre Startaktionen
+  werden gesperrt. Gruppen und andere Sandboxes bleiben bedienbar. „Liste aktualisieren“ lädt die Liste erneut.
+  Nach erfolgreicher Aktualisierung wird die erste Sandbox der sichtbaren Listenansicht ausgewählt. Filter und Suche
+  bleiben erhalten. Bei einer leeren Liste wird keine Sandbox ausgewählt. Gespeicherte Einstellungen bleiben erhalten.
 - Ausbleibende Schreibaufrufe, wenn Einstellungen nicht geladen werden konnten.
 - Bei fehlendem SBX oder nicht erreichbarem Docker bleiben die Seitenleisten sichtbar. Gruppen, Sandboxes und die Suche
   werden ausgeblendet.

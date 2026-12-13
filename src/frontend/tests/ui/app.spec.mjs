@@ -3,7 +3,7 @@ import {fileURLToPath} from 'node:url';
 import {cases} from './scenarios.mjs';
 import {fixtureData} from './fixtures.mjs';
 import {inspectFeatures,openApp,setFailures} from './support.mjs';
-import {assertHealthyPage,assertSbxUnavailable,assertDockerUnavailable,assertInventoryTimeout,assertInvalidInventoryResponse,assertPreferencesUnreadable,assertOrganizationFailure,assertGroupCreateFailure,assertGroupNameConflict,assertTerminalFailure,assertShellFailure,verifyScenario} from './assertions.mjs';
+import {assertHealthyPage,assertSbxUnavailable,assertDockerUnavailable,assertInventoryTimeout,assertInvalidInventoryResponse,assertPreferencesUnreadable,assertOrganizationFailure,assertGroupCreateFailure,assertGroupNameConflict,assertTerminalFailure,assertShellFailure,assertMissingSandbox,verifyScenario} from './assertions.mjs';
 
 const root=fileURLToPath(new URL('../../../../',import.meta.url));
 const features=await inspectFeatures(root);
@@ -245,6 +245,138 @@ test('Shellfehler bleibt beim Auswahlwechsel sichtbar und die Wiederholung öffn
   await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
   const launches=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.requests.filter(request=>request.command==='launch_sandbox').map(request=>request.args));
   expect(launches).toEqual(Array(2).fill({name:'web-portal',kind:'shell'}));
+  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+});
+
+for(const trigger of ['Öffnen','Linux-Shell']){
+  test(`Entfernte Sandbox (${trigger}) sperrt ihre Startaktionen bis zur erfolgreichen Aktualisierung und erhält gespeicherte Daten`,async({page,baseURL},testInfo)=>{
+    const scenario=scenarioById('error-13-sandbox-removed');
+    const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
+    await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
+    const note=page.getByRole('textbox',{name:'Notizen',exact:true});
+    const draft='Notiz vor dem Startversuch, noch nicht gespeichert.';
+    await note.fill(draft);
+    await page.getByRole('button',{name:trigger,exact:true}).click();
+    await assertMissingSandbox(page);
+    const feedback=page.locator('#sandbox-missing-feedback-web-portal');
+    await expect(feedback.locator('details')).not.toHaveAttribute('open');
+    await feedback.locator('summary').click();
+    await expect(feedback.locator('pre')).toBeVisible();
+    await page.locator('.sandbox.selected').dblclick();
+    expect(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.requests.filter(request=>request.command==='launch_sandbox').map(request=>request.args)))
+      .toEqual([{name:'web-portal',kind:trigger==='Öffnen'?'start':'shell'}]);
+    await setFailures(page,{inventory:'timeout'});
+    await feedback.locator('.retry').click();
+    await expect(page.locator('#inventory-feedback .feedback-title')).toHaveText('Zeitlimit überschritten');
+    await expect(footer(page)).toHaveText('Zeitlimit überschritten · Sandbox nicht mehr verfügbar');
+    for(const selector of ['#sidebar','.list','#details'])await expect(page.locator(selector)).toHaveJSProperty('inert',true);
+    await expect(page.locator('#inventory-feedback .retry')).toBeEnabled();
+    await expect(feedback).toBeVisible();
+    await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
+    await page.evaluate(()=>{
+      const state=window.__SBX_SCREENSHOTS__;
+      state.inventory=state.inventory.filter(sandbox=>sandbox.name!=='web-portal');
+      state.failures.inventory=null;state.failures.launch=false;
+    });
+    await page.locator('#inventory-feedback .retry').click();
+    await expect(page.locator('[id^="sandbox-missing-feedback-"],#inventory-feedback')).toHaveCount(0);
+    await expect(page.locator('.sandbox').filter({hasText:'web-portal'})).toHaveCount(0);
+    await expect(page.locator('.sandbox.selected')).toHaveAttribute('data-sandbox-name','rust-lab');
+    await expect(page.locator('.sandbox').first()).toHaveClass(/selected/);
+    await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
+    const state=await page.evaluate(()=>({settings:window.__SBX_SCREENSHOTS__.settings,
+      writes:window.__SBX_SCREENSHOTS__.calls.filter(command=>command==='save_preferences')}));
+    const {view:_,...originalSettings}=fixtureData.responses.load_preferences;
+    expect(state.settings).toEqual(originalSettings);expect(state.writes).toEqual([]);
+    await page.evaluate(sandbox=>{
+      const state=window.__SBX_SCREENSHOTS__;
+      state.inventory=[...state.inventory,sandbox];
+    },fixtureData.responses.inventory.find(sandbox=>sandbox.name==='web-portal'));
+    await page.getByRole('button',{name:'Aktualisieren',exact:true}).click();
+    await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
+    await expect(note).toHaveValue(draft);
+    await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  });
+}
+
+test('Entfernte Sandbox bleibt nach dem erfolgreichen Start einer anderen Sandbox gesperrt und die Aktualisierung wählt den ersten Listeneintrag',async({page,baseURL},testInfo)=>{
+  const scenario=scenarioById('error-13-sandbox-removed');
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
+  await scenario.run(page,features);
+  await page.locator('.sandbox').filter({hasText:'launcher-dev'}).click();
+  await assertMissingSandbox(page,{inDetails:false});
+  await setFailures(page,{launch:false});
+  await page.getByRole('button',{name:'Linux-Shell',exact:true}).click();
+  await assertMissingSandbox(page,{inDetails:false});
+  await expect(page.getByRole('button',{name:'Öffnen',exact:true})).toBeEnabled();
+  await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
+  await assertMissingSandbox(page);
+  await page.locator('.sandbox').filter({hasText:'launcher-dev'}).click();
+  await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.inventory=window.__SBX_SCREENSHOTS__.inventory.filter(sandbox=>sandbox.name!=='web-portal');});
+  await page.locator('.main #sandbox-missing-feedback-web-portal .retry').click();
+  await expect(page.locator('[id^="sandbox-missing-feedback-"]')).toHaveCount(0);
+  await expect(page.locator('.sandbox').first()).toHaveClass(/selected/);
+  await expect(page.locator('.sandbox.selected')).toHaveAttribute('data-sandbox-name','rust-lab');
+  await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
+  const launches=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.requests.filter(request=>request.command==='launch_sandbox').map(request=>request.args));
+  expect(launches).toEqual([{name:'web-portal',kind:'start'},{name:'launcher-dev',kind:'shell'}]);
+  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+});
+
+for(const view of ['group','search','collapsed','empty','returned']){
+  test(`Entfernte Sandbox: Aktualisierung wählt den ersten sichtbaren Listeneintrag (${view})`,async({page,baseURL},testInfo)=>{
+    const scenario=scenarioById('error-13-sandbox-removed');
+    const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
+    if(view==='group')await page.getByRole('button',{name:'Web',exact:true}).click();
+    if(view==='search')await page.getByRole('textbox',{name:'Sandboxes suchen'}).fill('codex');
+    if(view==='collapsed')await page.locator('.section-title').filter({hasText:'Ohne Gruppe'}).click();
+    await scenario.run(page,features);
+    await assertMissingSandbox(page);
+    await page.evaluate(view=>{
+      const state=window.__SBX_SCREENSHOTS__;
+      if(view==='empty')state.inventory=[];
+      else if(view!=='returned')state.inventory=state.inventory.filter(sandbox=>sandbox.name!=='web-portal');
+      state.failures.launch=false;
+    },view);
+    await page.locator('#sandbox-missing-feedback-web-portal .retry').click();
+    await expect(page.locator('[id^="sandbox-missing-feedback-"]')).toHaveCount(0);
+    await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
+    if(view==='empty'){
+      await expect(page.locator('.sandbox.selected')).toHaveCount(0);
+      await expect(page.locator('.details .detail-top')).toHaveCount(0);
+      await expect(page.locator('.details .empty')).toContainText('Sandbox auswählen');
+    }else{
+      await expect(page.locator('.sandbox').first()).toHaveClass(/selected/);
+      const expected=view==='group'?'api-service':view==='collapsed'?'launcher-dev':'rust-lab';
+      await expect(page.locator('.sandbox.selected')).toHaveAttribute('data-sandbox-name',expected);
+    }
+    if(view==='group')await expect(page.locator('.main h1')).toHaveText('Web');
+    if(view==='search')await expect(page.getByRole('textbox',{name:'Sandboxes suchen'})).toHaveValue('codex');
+    if(view==='collapsed')await expect(page.locator('.section-title').filter({hasText:'Ohne Gruppe'})).toHaveAttribute('aria-expanded','false');
+    if(view==='returned'){
+      await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
+      await expect(page.getByRole('button',{name:'Öffnen',exact:true})).toBeEnabled();
+      await page.getByRole('button',{name:'Öffnen',exact:true}).click();
+      await expect(footer(page)).toHaveText('Terminalstart angefordert.');
+    }
+    await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  });
+}
+
+test('Entfernte Sandbox bleibt nach einer bereits vor dem Startfehler begonnenen Aktualisierung gesperrt',async({page,baseURL},testInfo)=>{
+  const scenario=scenarioById('error-13-sandbox-removed');
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
+  await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.loading=true;});
+  await page.getByRole('button',{name:'Aktualisieren',exact:true}).click();
+  await expect(footer(page)).toHaveText('Sandboxes werden aktualisiert …');
+  await scenario.run(page,features);
+  await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishLoading());
+  await assertMissingSandbox(page);
+  await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.inventory=window.__SBX_SCREENSHOTS__.inventory.filter(sandbox=>sandbox.name!=='web-portal');});
+  await page.locator('#sandbox-missing-feedback-web-portal .retry').click();
+  await expect(page.locator('[id^="sandbox-missing-feedback-"]')).toHaveCount(0);
+  await expect(page.locator('.sandbox').first()).toHaveClass(/selected/);
+  await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
   await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
 });
 
