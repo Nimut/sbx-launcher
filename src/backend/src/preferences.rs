@@ -87,14 +87,17 @@ fn validate_view(view: &ViewSettings) -> Result<()> {
 }
 
 fn save_json(path: &Path, value: &impl Serialize) -> Result<()> {
-    let parent = path.parent().ok_or("Kein Zielverzeichnis")?;
-    fs::create_dir_all(parent).map_err(|e| e.to_string())?;
-    let mut temp = tempfile::NamedTempFile::new_in(parent).map_err(|e| e.to_string())?;
-    serde_json::to_writer_pretty(&mut temp, value).map_err(|e| e.to_string())?;
-    temp.write_all(b"\n").map_err(|e| e.to_string())?;
-    temp.as_file().sync_all().map_err(|e| e.to_string())?;
-    temp.persist(path).map_err(|e| e.to_string())?;
-    Ok(())
+    let result = (|| {
+        let parent = path.parent().ok_or("Kein Zielverzeichnis")?;
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+        let mut temp = tempfile::NamedTempFile::new_in(parent).map_err(|e| e.to_string())?;
+        serde_json::to_writer_pretty(&mut temp, value).map_err(|e| e.to_string())?;
+        temp.write_all(b"\n").map_err(|e| e.to_string())?;
+        temp.as_file().sync_all().map_err(|e| e.to_string())?;
+        temp.persist(path).map_err(|e| e.to_string())?;
+        Ok(())
+    })();
+    result.map_err(|error:String| format!("{} konnte nicht gespeichert werden: {error}", path.display()))
 }
 
 pub fn validate_settings(settings: &Settings) -> Result<()> {

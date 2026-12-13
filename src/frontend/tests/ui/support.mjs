@@ -23,6 +23,7 @@ export async function inspectFeatures(directory){
     suspendInventoryOnInvalidResponse:app.includes('isInvalidInventoryResponse'),
     recreatePreferences:app.includes('api.recreatePreferences'),
     blockUnreadablePreferences:app.includes('isPreferencesReadError'),
+    organizationFeedback:app.includes('organizationErrors'),
   };
 }
 

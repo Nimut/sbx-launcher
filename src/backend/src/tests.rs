@@ -111,7 +111,8 @@ fn recreation_propagates_write_errors_and_can_be_retried() {
     let file = dir.path().join("settings.json");
     std::fs::create_dir(&file).unwrap();
     let view = ViewSettings { theme: Some(Theme::Light), columns: None };
-    assert!(recreate_preferences(dir.path(), Settings::default(), view.clone()).is_err());
+    let error = recreate_preferences(dir.path(), Settings::default(), view.clone()).unwrap_err();
+    assert!(error.starts_with(&format!("{} konnte nicht gespeichert werden:", file.display())));
     assert!(file.is_dir());
     std::fs::remove_dir(&file).unwrap();
     recreate_preferences(dir.path(), Settings::default(), view.clone()).unwrap();

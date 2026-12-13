@@ -115,7 +115,7 @@
       "readLocked": "/user-data/SBX-Launcher/settings.json konnte nicht gelesen werden: Die Datei wird von einem anderen Prozess verwendet. (os error 32)"
     },
     "save_view_preferences": "settings.json: Zugriff beim Speichern der Darstellung verweigert. (os error 5)",
-    "save_preferences": "settings.json: Die Datei konnte nicht ersetzt werden. (os error 5)",
+    "save_preferences": "/user-data/SBX-Launcher/settings.json konnte nicht gespeichert werden: Zugriff verweigert. (os error 5)",
     "recreate_preferences": "/user-data/SBX-Launcher/settings.json: Die neue Datei konnte nicht gespeichert werden. Zugriff verweigert. (os error 5)",
     "launch_sandbox": {
       "removed": "Sandbox existiert nicht mehr. Bitte aktualisieren.",
@@ -125,6 +125,18 @@
     "plugin:window|set_theme": "Fensterdarstellung konnte vom Betriebssystem nicht gesetzt werden."
   },
   "variants": {
+    "organizationEdit": {
+      "label": "Kundenportal – korrigiert",
+      "group": "Desktop",
+      "favorite": false,
+      "note": "Aktuelle Notiz nach einem fehlgeschlagenen Speicherversuch."
+    },
+    "organizationEditDuringSave": {
+      "label": "Kundenportal – weiterbearbeitet",
+      "group": "",
+      "favorite": true,
+      "note": "Weitere Änderungen während des laufenden Speichervorgangs."
+    },
     "longNames": {
       "label": "Kundenportal für Entwicklung, Integration und Qualitätssicherung",
       "note": "Ein längerer Anzeigename zur Prüfung von Umbruch und Spaltenbreiten."

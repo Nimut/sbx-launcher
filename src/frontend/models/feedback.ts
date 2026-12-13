@@ -1,4 +1,4 @@
-export type FailureKind = 'inventory' | 'preferences' | 'recreate' | 'save' | 'terminal' | 'shell' | 'clipboard' | 'theme' | 'window' | 'columns' | 'group-name';
+export type FailureKind = 'inventory' | 'preferences' | 'recreate' | 'organization' | 'save' | 'terminal' | 'shell' | 'clipboard' | 'theme' | 'window' | 'columns' | 'group-name';
 export type FeedbackError = {id:FailureKind;title:string;message:string;details?:string};
 
 export function errorDetails(cause:unknown):string {
@@ -40,6 +40,7 @@ export function failure(kind:FailureKind,cause?:unknown,options:{hasData?:boolea
     preferences:['Einstellungen nicht geladen','Gruppen, Favoriten und Notizen konnten nicht geladen werden. Versuche es erneut. Deine gespeicherten Einstellungen werden nicht überschrieben.'],
     recreate:['Einstellungen nicht neu erstellt','Die neue Einstellungsdatei konnte nicht gespeichert werden. Prüfe den Schreibzugriff auf das Datenverzeichnis und versuche es erneut.'],
     save:['Speichern fehlgeschlagen','Die Änderungen konnten nicht gespeichert werden. Prüfe den Zugriff auf das Datenverzeichnis und versuche es erneut.'],
+    organization:['Speichern fehlgeschlagen','Die Änderungen konnten nicht gespeichert werden. Prüfe den Schreibzugriff auf das Datenverzeichnis und versuche es erneut. Deine Eingaben bleiben erhalten.'],
     terminal:['Terminalstart fehlgeschlagen','Die Sandbox konnte nicht im Terminal geöffnet werden. Prüfe, ob SBX und ein unterstütztes Terminal verfügbar sind.'],
     shell:['Shellstart fehlgeschlagen','Die Linux-Shell konnte nicht geöffnet werden. Prüfe, ob SBX und ein unterstütztes Terminal verfügbar sind.'],
     clipboard:['Kopieren fehlgeschlagen','Der Befehl konnte nicht in die Zwischenablage kopiert werden. Du kannst ihn im Befehlsfeld markieren und manuell kopieren.'],

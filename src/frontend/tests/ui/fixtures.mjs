@@ -42,6 +42,7 @@ export function installFixtures({theme,features,fixtures,options={}}) {
       state.view={...state.view,...args.view};return fixtures.responses[command];
     }
     if(command==='save_preferences'){
+      if(state.saving)await new Promise(resolve=>{state.finishSaving=()=>{state.saving=false;resolve();};});
       if(state.failures.preferences)throw Error(fixtures.errors.load_preferences[state.failures.preferences]);
       if(state.failures.save)throw Error(fixtures.errors.save_preferences);
       state.settings=args.settings;return fixtures.responses.save_preferences;

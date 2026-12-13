@@ -3,7 +3,7 @@ import {fileURLToPath} from 'node:url';
 import {cases} from './scenarios.mjs';
 import {fixtureData} from './fixtures.mjs';
 import {inspectFeatures,openApp,setFailures} from './support.mjs';
-import {assertHealthyPage,assertSbxUnavailable,assertDockerUnavailable,assertInventoryTimeout,assertInvalidInventoryResponse,assertPreferencesUnreadable,verifyScenario} from './assertions.mjs';
+import {assertHealthyPage,assertSbxUnavailable,assertDockerUnavailable,assertInventoryTimeout,assertInvalidInventoryResponse,assertPreferencesUnreadable,assertOrganizationFailure,verifyScenario} from './assertions.mjs';
 
 const root=fileURLToPath(new URL('../../../../',import.meta.url));
 const features=await inspectFeatures(root);
@@ -427,5 +427,134 @@ test('Erfolgreich geladene leere Einstellungen zählen beim späteren Lesefehler
   await expect(page.locator('#sidebar')).toHaveJSProperty('inert',false);
   await expect(page.getByRole('textbox',{name:'Gruppenname',exact:true})).toHaveValue('Neues Projekt');
   expect(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings.groups)).toEqual([]);
+  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+});
+
+async function fillOrganization(page,entry){
+  await page.getByRole('textbox',{name:'Anzeigename',exact:true}).fill(entry.label);
+  await page.getByRole('combobox',{name:'Gruppe',exact:true}).selectOption(entry.group);
+  await page.getByRole('checkbox',{name:'Favorit',exact:true}).setChecked(entry.favorite);
+  await page.getByRole('textbox',{name:'Notizen',exact:true}).fill(entry.note);
+}
+
+async function expectOrganization(page,entry){
+  await expect(page.getByRole('textbox',{name:'Anzeigename',exact:true})).toHaveValue(entry.label);
+  await expect(page.getByRole('combobox',{name:'Gruppe',exact:true})).toHaveValue(entry.group);
+  await expect(page.getByRole('checkbox',{name:'Favorit',exact:true})).toBeChecked({checked:entry.favorite});
+  await expect(page.getByRole('textbox',{name:'Notizen',exact:true})).toHaveValue(entry.note);
+}
+
+test('Sandbox-Speicherfehler bleibt nach anderer erfolgreicher Aktion sichtbar und die Wiederholung speichert aktuelle Eingaben',async({page,baseURL},testInfo)=>{
+  const scenario=scenarioById('error-08-save-organization');
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
+  await scenario.run(page,features);
+  await assertOrganizationFailure(page);
+  const current=fixtureData.variants.organizationEdit;
+  await fillOrganization(page,current);
+  const error=page.locator('#organization-feedback-web-portal');
+  await error.locator('summary').click();
+  await expect(error.locator('pre')).toBeVisible();
+  await error.locator('.retry').click();
+  await assertOrganizationFailure(page);
+  await expectOrganization(page,current);
+  expect(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings.entries['web-portal'])).toEqual(fixtureData.responses.load_preferences.entries['web-portal']);
+  await setFailures(page,{save:false});
+  await scenarioById('16-new-group').run(page,features);
+  const groupName=await page.getByRole('textbox',{name:'Gruppenname',exact:true}).inputValue();
+  await page.getByRole('button',{name:'Gruppe speichern',exact:true}).click();
+  await expect(page.getByRole('button',{name:groupName,exact:true})).toBeVisible();
+  await assertOrganizationFailure(page);
+  await expectOrganization(page,current);
+  await error.locator('.retry').click();
+  await expect(error).toHaveCount(0);
+  await expect(footer(page)).toHaveText('Gespeichert.');
+  await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
+  await expect(page.locator('footer .feedback-error-icon')).toHaveCount(0);
+  const state=await page.evaluate(()=>({settings:window.__SBX_SCREENSHOTS__.settings,requests:window.__SBX_SCREENSHOTS__.requests}));
+  expect(state.settings.entries['web-portal']).toEqual(current);
+  expect(state.settings.groups).toContain(groupName);
+  const saves=state.requests.filter(request=>request.command==='save_preferences');
+  expect(saves).toHaveLength(4);
+  expect(saves.at(-1).args.settings.entries['web-portal']).toEqual(current);
+  expect(saves.at(-1).args.settings.groups).toContain(groupName);
+  await expect(page.locator('.details h2')).toHaveText(current.label);
+  await expect(page.locator('.sandbox.selected')).toContainText(current.label);
+  await expect(page.locator('.editor').getByRole('button',{name:'Speichern',exact:true})).toBeDisabled();
+  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+});
+
+test('Sandbox-Wechsel erhält fehlgeschlagene Eingaben und Wiederholen übernimmt bereits gespeicherte andere Sandbox-Änderungen',async({page,baseURL},testInfo)=>{
+  const scenario=scenarioById('error-08-save-organization');
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
+  await scenario.run(page,features);
+  const current=fixtureData.variants.organizationEditDuringSave;
+  await fillOrganization(page,current);
+  await page.locator('.sandbox').filter({hasText:'launcher-dev'}).click();
+  await assertOrganizationFailure(page,{inEditor:false});
+  await setFailures(page,{save:false});
+  await page.getByRole('textbox',{name:'Notizen',exact:true}).fill(fixtureData.variants.organizationEdit.note);
+  await page.locator('.editor').getByRole('button',{name:'Speichern',exact:true}).click();
+  await assertOrganizationFailure(page,{inEditor:false});
+  const other=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings.entries['launcher-dev']);
+  expect(other.note).toBe(fixtureData.variants.organizationEdit.note);
+  await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
+  await expectOrganization(page,current);
+  await assertOrganizationFailure(page);
+  await page.locator('.sandbox').filter({hasText:'launcher-dev'}).click();
+  await page.locator('.main #organization-feedback-web-portal .retry').click();
+  await expect(page.locator('#organization-feedback-web-portal')).toHaveCount(0);
+  const settings=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings);
+  expect(settings.entries['web-portal']).toEqual(current);
+  expect(settings.entries['launcher-dev']).toEqual(other);
+  await expect(page.locator('.sandbox.selected')).toContainText('launcher-dev');
+  await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
+  await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
+  await expectOrganization(page,current);
+  await expect(page.locator('.editor').getByRole('button',{name:'Speichern',exact:true})).toBeDisabled();
+  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+});
+
+test('Weitere Eingaben während einer Speicherwiederholung bleiben als ungespeicherte Änderungen erhalten',async({page,baseURL},testInfo)=>{
+  const scenario=scenarioById('error-08-save-organization');
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
+  await scenario.run(page,features);
+  const submitted=fixtureData.variants.organizationEdit;
+  const next=fixtureData.variants.organizationEditDuringSave;
+  await fillOrganization(page,submitted);
+  await setFailures(page,{save:false});
+  await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.saving=true;});
+  const error=page.locator('#organization-feedback-web-portal');
+  await error.locator('.retry').click();
+  await expect(error.locator('.retry')).toBeDisabled();
+  await expect(page.locator('.editor').getByRole('button',{name:'Speichern',exact:true})).toBeDisabled();
+  await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
+  await fillOrganization(page,next);
+  await page.waitForFunction(()=>typeof window.__SBX_SCREENSHOTS__.finishSaving==='function');
+  await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishSaving());
+  await expect(error).toHaveCount(0);
+  expect(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings.entries['web-portal'])).toEqual(submitted);
+  await expectOrganization(page,next);
+  await expect(page.getByText('Ungespeicherte Änderungen',{exact:true})).toBeVisible();
+  await page.locator('.sandbox').filter({hasText:'launcher-dev'}).click();
+  await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
+  await expectOrganization(page,next);
+  await page.locator('.editor').getByRole('button',{name:'Speichern',exact:true}).click();
+  expect(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings.entries['web-portal'])).toEqual(next);
+  await expect(page.getByText('Ungespeicherte Änderungen',{exact:true})).toHaveCount(0);
+  await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
+  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+});
+
+test('Speichern im Formular wiederholt einen fehlgeschlagenen Versuch mit dem aktuellen Stand',async({page,baseURL},testInfo)=>{
+  const scenario=scenarioById('error-08-save-organization');
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
+  await scenario.run(page,features);
+  const current=fixtureData.variants.organizationEdit;
+  await fillOrganization(page,current);
+  await setFailures(page,{save:false});
+  await page.locator('.editor').getByRole('button',{name:'Speichern',exact:true}).click();
+  await expect(page.locator('#organization-feedback-web-portal')).toHaveCount(0);
+  expect(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings.entries['web-portal'])).toEqual(current);
+  await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
   await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
 });

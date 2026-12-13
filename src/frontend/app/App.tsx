@@ -4,7 +4,7 @@ import {Box,Layers,Star,Folder,FolderPlus,Search,RefreshCw,Terminal,Copy,Chevron
 import {version} from '../../backend/tauri.conf.json';
 import logo from '../assets/sbx-launcher-logo.svg';
 import * as api from '../services/sbxApi';
-import {command,deleteGroup,emptySettings,filterRows,groupHierarchy,groupSections,moveSandbox,rowsFrom,settingsFromSnapshot,type Filter,type GroupSection,type Row,type Sandbox,type Settings} from '../models/sandbox';
+import {command,deleteGroup,emptySettings,filterRows,groupHierarchy,groupSections,moveSandbox,rowsFrom,settingsFromSnapshot,type Entry,type Filter,type GroupSection,type Row,type Sandbox,type Settings} from '../models/sandbox';
 
 import SandboxEditor from '../components/SandboxEditor';
 import useResizableColumns from '../components/useResizableColumns';
@@ -21,6 +21,7 @@ const buildNumber=import.meta.env.VITE_BUILD_NUMBER;
 
 type AppProps = {settings:Settings|null;initialView:ViewSettings;initialTheme:Theme;preferencesError?:string};
 type ActionFailure = {error:FeedbackError;retry?:()=>void;sandbox?:string};
+type OrganizationDraft = {entry:Entry;group:string};
 
 export default function App({settings:initialSettings,initialView,initialTheme,preferencesError:initialPreferencesError}:AppProps){
   const [preferencesLoaded,setPreferencesLoaded]=useState(initialSettings!==null);
@@ -33,6 +34,8 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   const [filter,setFilter]=useState<Filter>({kind:'all'}),[search,setSearch]=useState(''),[selected,setSelected]=useState('');
   const [collapsed,setCollapsed]=useState<Record<string,boolean>>({}),[error,setError]=useState(''),[message,setMessage]=useState('');
   const [actionError,setActionError]=useState<ActionFailure|null>(null);
+  const [organizationErrors,setOrganizationErrors]=useState(()=>new Map<string,FeedbackError>());
+  const [organizationDrafts,setOrganizationDrafts]=useState(()=>new Map<string,OrganizationDraft>());
   const [searchCollapsed,setSearchCollapsed]=useState<Record<string,boolean>>({});
   const addGroupButton=useRef<HTMLButtonElement>(null);
   const [busy,setBusy]=useState(false),[loading,setLoading]=useState(true);
@@ -93,6 +96,30 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     finally{setBusy(false);}
   }
   async function persist(next:Settings){await api.savePreferences(next);setSettings(next);setMessage('Gespeichert.');}
+  function organizationDraft(name:string):Entry|undefined{
+    const draft=organizationDrafts.get(name);
+    if(!draft)return;
+    const group=settings.entries[name]?.group??'';
+    const followSavedGroup=draft.entry.group===draft.group||(draft.entry.group!==''&&!groups.has(draft.entry.group));
+    return {...draft.entry,group:followSavedGroup?group:draft.entry.group};
+  }
+  async function saveOrganization(name:string,entry:Entry){
+    if(busy||!ready||inventoryBlocked)return;
+    setBusy(true);setMessage('');
+    setOrganizationDrafts(current=>new Map(current).set(name,{entry,group:settings.entries[name]?.group??''}));
+    try{
+      await persist({...settings,entries:{...settings.entries,[name]:entry}});
+      setOrganizationErrors(current=>{const next=new Map(current);next.delete(name);return next;});
+      setOrganizationDrafts(current=>{
+        if(current.get(name)?.entry!==entry)return current;
+        const next=new Map(current);next.delete(name);return next;
+      });
+    }catch(e){
+      if(isInvalidPreferences(e)||isPreferencesReadError(e))setPreferencesError(errorDetails(e));
+      else setOrganizationErrors(current=>new Map(current).set(name,failure('organization',e)));
+    }
+    finally{setBusy(false);}
+  }
   async function retryPreferences(){
     if(busy)return;
     setBusy(true);setRecreateError(null);
@@ -246,6 +273,15 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   for(const entry of themeErrors)if(!(preferencesUnreadable&&isPreferencesReadError(entry.details)))notices.push({id:`${entry.id}-feedback`,error:entry,onRetry:themeState.retry});
   const actionInDetails=Boolean(!sbxUnavailable&&actionError?.sandbox&&actionError.sandbox===row?.name);
   if(actionError)notices.push({id:'action-feedback',error:actionError.error,onRetry:actionError.retry});
+  const organizationInDetails=Boolean(!sbxUnavailable&&row&&preferencesLoaded);
+  for(const [name,error] of organizationErrors){
+    notices.push({id:`organization-feedback-${name}`,
+      error:organizationInDetails&&row?.name===name?error:{...error,title:`${error.title}: ${name}`},
+      onRetry:()=>{
+        const entry=organizationDraft(name);
+        if(entry)void saveOrganization(name,entry);
+      }});
+  }
   const feedbackError=notices.length>0;
   const feedbackSuccess=!feedbackError&&!refreshing&&!busy&&(Boolean(message)||updatedAt!==null);
   const feedbackMessage=feedbackError ? notices.map(notice=>notice.error.title).join(' · ')
@@ -299,7 +335,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     {sidebar&&<div className="column-resizer sidebar-resizer" {...columns.handleProps('sidebar')} inert={inventorySuspended||undefined} aria-disabled={inventorySuspended||undefined}/>}
     <main ref={columns.mainRef} className="main"><div className="heading"><div><h1>{sbxUnavailable?'Alle Sandboxes':filterTitle}</h1><p>{visible.length} / {rows.length}</p></div></div>
       {(!(error&&!rows.length)||inventorySuspended)&&<div className="search" inert={inventorySuspended||undefined} aria-disabled={inventorySuspended||undefined}><Search size={18}/><input aria-label="Sandboxes suchen" placeholder="Suchen …" value={search} onChange={e=>updateSearch(e.target.value)}/>{search&&<button onClick={()=>updateSearch('')} className="icon-btn" title="Suche löschen" aria-label="Suche löschen">×</button>}</div>}
-      {notices.filter(notice=>notice.id!=='action-feedback'||!actionInDetails).map(notice=><Feedback key={notice.id} {...notice} disabled={notice.id==='inventory-feedback'?refreshing:busy}/>)}
+      {notices.filter(notice=>(notice.id!=='action-feedback'||!actionInDetails)&&!(organizationInDetails&&notice.id===`organization-feedback-${row?.name}`)).map(notice=><Feedback key={notice.id} {...notice} disabled={notice.id==='inventory-feedback'?refreshing:busy||(notice.id.startsWith('organization-feedback-')&&(!ready||inventoryBlocked))}/>)}
       {loading&&<p className="empty">Sandboxes werden geladen …</p>}
       {!loading&&!sections.length&&!error&&<div className="empty"><Box size={30}/><h3>{search?'Keine Treffer':'Keine Sandboxes'}</h3></div>}
       <div className="list" inert={inventorySuspended||undefined} aria-disabled={inventorySuspended||undefined}>{sections.map(section=>renderSection(section,0))}</div>
@@ -314,7 +350,10 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
       {actionInDetails&&actionError&&<Feedback id="action-feedback" error={actionError.error} onRetry={actionError.retry} disabled={busy}/>}
       <label className="command-label">Startbefehl</label><div className="command"><input readOnly aria-label="Startbefehl" value={command(row.name)} onFocus={e=>e.target.select()}/><button title="Startbefehl kopieren" aria-label="Startbefehl kopieren" disabled={busy} onClick={()=>copy(row,'start')}><Copy size={16}/></button></div>
       <label className="command-label">Shell-Befehl</label><div className="command"><input readOnly aria-label="Shell-Befehl" value={command(row.name,'shell')} onFocus={e=>e.target.select()}/><button title="Shell-Befehl kopieren" aria-label="Shell-Befehl kopieren" disabled={busy} onClick={()=>copy(row,'shell')}><Copy size={16}/></button></div>
-      {preferencesLoaded?<SandboxEditor key={row.name} row={row} groups={[...groups.values()]} disabled={busy||!ready} onSave={entry=>void perform(()=>persist({...settings,entries:{...settings.entries,[row.name]:entry}}),'save',row.name)}/>:null}
+      {preferencesLoaded?<SandboxEditor key={row.name} row={row} groups={[...groups.values()]} disabled={busy||!ready||inventoryBlocked}
+        draft={organizationDraft(row.name)} error={organizationErrors.get(row.name)}
+        onDraftChange={entry=>setOrganizationDrafts(current=>new Map(current).set(row.name,{entry,group:row.group}))}
+        onSave={entry=>void saveOrganization(row.name,entry)}/>:null}
     </div></>:null}{(!row||sbxUnavailable)&&<div className="empty"><Box size={32}/><p>Sandbox auswählen</p></div>}</aside>
     <footer><span role="status" className="footer-feedback">{feedbackError?<AlertCircle className="feedback-error-icon" size={17} aria-hidden="true"/>:feedbackSuccess?<CheckCircle2 className="feedback-success-icon" size={17} aria-hidden="true"/>:null}<span className="footer-message" title={feedbackMessage}>{feedbackMessage}</span></span><span>v{version}{buildNumber&&` · Build ${buildNumber}`}</span></footer>
   </div>;

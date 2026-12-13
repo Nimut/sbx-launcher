@@ -83,6 +83,16 @@ test('validation errors need no technical details',()=>{
   assert.equal(result.details,undefined);
 });
 
+test('sandbox organization write failures explain access rights and retain actionable diagnostics',()=>{
+  const cause=fixtureData.errors.save_preferences;
+  const result=failure('organization',cause);
+  assert.equal(result.title,'Speichern fehlgeschlagen');
+  assert.equal(result.message,'Die Änderungen konnten nicht gespeichert werden. Prüfe den Schreibzugriff auf das Datenverzeichnis und versuche es erneut. Deine Eingaben bleiben erhalten.');
+  assert.equal(result.details,cause);
+  assert.notEqual(failure('save',cause).message,result.message);
+  assert.equal(isPreferencesReadError(cause),false);
+});
+
 test('corrupt preferences explain manual correction or recreation with optional diagnostics',()=>{
   const cause=fixtureData.errors.load_preferences.invalid;
   assert.equal(isInvalidPreferences(new Error(cause)),true);

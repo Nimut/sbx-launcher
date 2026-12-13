@@ -112,6 +112,37 @@ export async function assertPreferencesUnreadable(page,{hasSnapshot=false,varian
   else await assertDataUnavailable(page,'preferences-feedback');
 }
 
+export async function assertOrganizationFailure(page,{inEditor=true,name='web-portal'}={}){
+  const feedback=page.locator(`[id="organization-feedback-${name}"]`);
+  await expect(feedback).toBeVisible();
+  await expect(feedback.locator('.feedback-title')).toHaveText(inEditor?'Speichern fehlgeschlagen':`Speichern fehlgeschlagen: ${name}`);
+  await expect(feedback.locator('.feedback-message')).toHaveText('Die Änderungen konnten nicht gespeichert werden. Prüfe den Schreibzugriff auf das Datenverzeichnis und versuche es erneut. Deine Eingaben bleiben erhalten.');
+  await expect(feedback.locator('pre')).toHaveText(fixtureData.errors.save_preferences);
+  await expect(feedback.locator('.retry')).toHaveText('Erneut versuchen');
+  await expect(page.locator('footer [role="status"]')).toContainText('Speichern fehlgeschlagen');
+  await expect(page.locator('footer .feedback-error-icon')).toBeVisible();
+  await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
+  for(const selector of ['#sidebar','.list','.search','#details']){
+    await expect(page.locator(selector)).toHaveJSProperty('inert',false);
+    await expect(page.locator(selector)).toHaveCSS('opacity','1');
+  }
+  if(inEditor){
+    await expect(page.locator(`.editor [id="organization-feedback-${name}"]`)).toBeVisible();
+    await expect(feedback).toBeInViewport({ratio:1});
+    await expect(page.getByRole('textbox',{name:'Anzeigename',exact:true})).toBeEditable();
+    await expect(page.getByRole('textbox',{name:'Notizen',exact:true})).toBeEditable();
+    await expect(page.getByRole('combobox',{name:'Gruppe',exact:true})).toBeEnabled();
+    await expect(page.getByRole('checkbox',{name:'Favorit',exact:true})).toBeEnabled();
+    await expect(page.locator('.editor').getByRole('button',{name:'Speichern',exact:true})).toBeEnabled();
+    const position=await feedback.evaluate(element=>{
+      const form=element.closest('form');
+      return {text:form.querySelector('textarea').getBoundingClientRect().bottom,error:element.getBoundingClientRect().top,
+        bottom:element.getBoundingClientRect().bottom,save:form.querySelector('button[type="submit"]').getBoundingClientRect().top};
+    });
+    assert.ok(position.error>=position.text&&position.bottom<=position.save,'Save feedback belongs between the inputs and the submit button');
+  }else await expect(page.locator(`.main [id="organization-feedback-${name}"]`)).toBeVisible();
+}
+
 export async function verifyScenario(page,{scenario,features,theme,runtimeErrors}){
   const rows=page.locator('.sandbox');
   const status=page.locator('footer [role="status"]');
@@ -256,9 +287,10 @@ export async function verifyScenario(page,{scenario,features,theme,runtimeErrors
           await expect(page.locator('.editor button')).toBeDisabled();
         }
       }
-      if([8,11,12,13,14].includes(errorNumber))await expect(page.locator('.details #action-feedback')).toBeVisible();
+      if([8,11,12,13,14].includes(errorNumber)&&!(errorNumber===8&&features.organizationFeedback))await expect(page.locator('.details #action-feedback')).toBeVisible();
       if(errorNumber===8){
-        await expect(page.locator('.editor button')).toBeEnabled();
+        if(features.organizationFeedback)await assertOrganizationFailure(page);
+        await expect(page.locator('.editor').getByRole('button',{name:'Speichern',exact:true})).toBeEnabled();
         assert.equal(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings.entries['web-portal'].label),original.entries['web-portal'].label);
       }
       if(errorNumber===9){await expect(page.locator('.group-form')).toBeVisible();assert.equal(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings.groups.includes('Neues Projekt')),false);}

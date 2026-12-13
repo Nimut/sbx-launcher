@@ -51,6 +51,9 @@ Sie starten und beenden ihren Vite-Server auf Port 1430 selbst. Sie prüfen insb
 - Nicht lesbare Einstellungen blenden beim Start alle Daten aus. Nach erfolgreichem Laden bleiben bei einem Lesefehler
   die Daten sichtbar, ausgegraut und für Maus und Tastatur gesperrt. „Erneut prüfen“ gibt sie nach erfolgreichem Laden
   frei.
+- Fehler beim Speichern einer Sandbox erscheinen im Bereich „Organisation“. Eingaben bleiben beim Wechsel der Sandbox
+  erhalten. „Erneut versuchen“ speichert den aktuellen Formularstand und übernimmt bereits gespeicherte andere
+  Änderungen.
 - Unerwartete Frontend-Laufzeitfehler, nicht definierte IPC-Aufrufe und fehlende Bilder.
 
 Die bestehenden schnellen Modelltests bleiben über `npm test` separat ausführbar. Beide Testgruppen gemeinsam starten:
