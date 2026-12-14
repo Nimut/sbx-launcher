@@ -373,6 +373,30 @@ export async function assertCombinedFailures(page,{remaining=['inventory','colum
   }
 }
 
+export async function assertGroupDeleteFailure(page,{group='Web',path='Web',sidebarVisible=true}={}){
+  const feedback=page.locator(`[id="group-delete-feedback-${encodeURIComponent(group)}"]`);
+  await expect(feedback).toBeAttached();
+  await expect(feedback.locator('.feedback-title')).toHaveText(`Gruppe nicht gelöscht: ${path}`);
+  await expect(feedback.locator('.feedback-message')).toHaveText('Die Gruppe konnte nicht gelöscht werden. Prüfe den Schreibzugriff auf das Datenverzeichnis und versuche es erneut.');
+  await expect(feedback.locator('pre')).toHaveText(fixtureData.errors.save_preferences);
+  await expect(feedback.locator('summary')).toHaveText('Technische Details');
+  await expect(page.locator('.main [id^="group-delete-feedback-"]')).toHaveCount(0);
+  assert.equal(await feedback.evaluate(element=>Boolean(element.closest('#sidebar'))),true);
+  if(sidebarVisible){
+    await expect(feedback).toBeVisible();
+    await expect(feedback.locator('.retry')).toBeEnabled();
+    const position=await feedback.evaluate(element=>({
+      heading:document.querySelector('.groups-heading').getBoundingClientRect().bottom,
+      top:element.getBoundingClientRect().top,bottom:element.getBoundingClientRect().bottom,
+      tree:document.querySelector('.sidebar-group').getBoundingClientRect().top,
+    }));
+    assert.ok(position.heading<=position.top&&position.bottom<=position.tree,'Group deletion feedback must stay above the group tree');
+  }else await expect(feedback).toBeHidden();
+  await expect(page.locator('footer [role="status"]')).toContainText(`Gruppe nicht gelöscht: ${path}`);
+  await expect(page.locator('footer .feedback-error-icon')).toBeVisible();
+  await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
+}
+
 export async function assertGroupNameConflict(page){
   const feedback=page.locator('#sidebar #group-create-feedback');
   const input=page.getByRole('textbox',{name:'Gruppenname',exact:true});
@@ -514,7 +538,8 @@ export async function verifyScenario(page,{scenario,features,theme,runtimeErrors
       await expect(page.locator('footer .feedback-error-icon')).toBeVisible();
       await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
       await expect(status).not.toContainText('Bereit');
-      const expectedTitle=features.windowFrameFeedback&&errorNumber===16?'Fensterrahmen nicht angepasst'
+      const expectedTitle=features.groupDeleteFeedback&&[21,30].includes(errorNumber)?'Gruppe nicht gelöscht'
+        :features.windowFrameFeedback&&errorNumber===16?'Fensterrahmen nicht angepasst'
         :features.missingSandboxFeedback&&errorNumber===13?'Sandbox nicht mehr verfügbar'
         :features.groupCreateFeedback&&errorNumber===9?'Gruppe nicht gespeichert'
         :features.blockUnreadablePreferences&&[7,26].includes(errorNumber)?'Einstellungen nicht lesbar'
@@ -564,6 +589,7 @@ export async function verifyScenario(page,{scenario,features,theme,runtimeErrors
       if(errorNumber===15&&features.centralThemeWriteError)await assertThemeWriteFailure(page);
       if(errorNumber===16&&features.windowFrameFeedback)await assertWindowFrameFailure(page);
       if([17,28].includes(errorNumber)&&features.columnWriteFeedback)await assertColumnWriteFailure(page);
+      if([21,30].includes(errorNumber)&&features.groupDeleteFeedback)await assertGroupDeleteFailure(page,{sidebarVisible:errorNumber!==30});
       if(errorNumber===8){
         if(features.organizationFeedback)await assertOrganizationFailure(page);
         await expect(page.locator('.editor').getByRole('button',{name:'Speichern',exact:true})).toBeEnabled();

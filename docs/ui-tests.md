@@ -46,6 +46,9 @@ Sie starten und beenden ihren Vite-Server auf Port 1430 selbst. Sie prüfen insb
   Nach erfolgreicher Aktualisierung wird die erste Sandbox der sichtbaren Listenansicht ausgewählt. Filter und Suche
   bleiben erhalten. Bei einer leeren Liste wird keine Sandbox ausgewählt. Gespeicherte Einstellungen bleiben erhalten.
 - Ausbleibende Schreibaufrufe, wenn Einstellungen nicht geladen werden konnten.
+- Fehler beim Löschen einer Gruppe erscheinen mit dem Gruppenpfad oberhalb des Gruppenbaums. Die Meldung bleibt beim
+  Aus- und Einblenden der Seitenleiste erhalten. Eine Wiederholung verwendet den aktuellen Einstellungsstand und erhält
+  zwischenzeitlich gespeicherte Gruppen, Zuordnungen, Favoriten, Anzeigenamen und Notizen.
 - Mehrere Fehler erscheinen untereinander. Neu hinzukommende Fehler stehen ganz oben. Bereits sichtbare Fehler
   behalten bei erneut fehlgeschlagenen Versuchen ihre Position. Jede Wiederholung führt die zugehörige Aktion aus.
   Gelöste Fehler verschwinden einzeln; verbleibende Fehler bleiben sichtbar.

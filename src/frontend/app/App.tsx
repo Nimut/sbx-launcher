@@ -14,6 +14,7 @@ import {errorDetails,failure,keepFailureOrder,nextFailureSequence,isSbxUnavailab
 import type {Theme,ViewSettings} from '../models/view';
 
 const sandboxDragType='application/x-sbx-sandbox';
+const groupDeleteFeedbackId=(id:string)=>`group-delete-feedback-${encodeURIComponent(id)}`;
 const titleFor=(r:Row)=>r.label||r.name;
 const statusFor=(status:string)=>{const s=status.toLowerCase();return s==='running'?['Läuft','running']:s==='stopped'?['Gestoppt','stopped']:s?[status,'other']:['Unbekannt','other'];};
 
@@ -40,6 +41,8 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   const missingSandboxErrorsRef=useRef(missingSandboxErrors);
   const [selectFirstAfterRefresh,setSelectFirstAfterRefresh]=useState(false);
   const [groupCreateError,setGroupCreateError]=useState<FeedbackError|null>(null);
+  const [groupDeleteErrors,setGroupDeleteErrors]=useState(()=>new Map<string,FeedbackError>());
+  const groupDeleteFocus=useRef<string|null>(null);
   const [organizationErrors,setOrganizationErrors]=useState(()=>new Map<string,FeedbackError>());
   const [organizationDrafts,setOrganizationDrafts]=useState(()=>new Map<string,OrganizationDraft>());
   const [searchCollapsed,setSearchCollapsed]=useState<Record<string,boolean>>({});
@@ -75,6 +78,11 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
       if(groupCreateError.id==='group-name')groupNameInput.current?.focus();
     }
   },[groupCreateError,groupCreateInSidebar]);
+  useEffect(()=>{
+    if(groupDeleteFocus.current&&sidebar){
+      columns.appRef.current?.querySelector(`[id="${groupDeleteFeedbackId(groupDeleteFocus.current)}"]`)?.scrollIntoView({block:'nearest',inline:'nearest'});
+    }
+  },[groupDeleteErrors,sidebar]);
   const reportedReadErrors=useRef(new WeakSet<FeedbackError>());
   useEffect(()=>{
     for(const entry of [columns.error,...themeErrors]){
@@ -240,22 +248,37 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     }
     finally{setBusy(false);}
   }
-  function removeGroup(name:string){
+  async function removeGroup(name:string){
+    if(busy||!ready||inventoryBlocked)return;
     setGroupToDelete(null);
+    if(!groups.has(name)){
+      setGroupDeleteErrors(current=>new Map([...current].filter(([id])=>groups.has(id))));
+      return;
+    }
     const parent=groups.get(name)?.ancestors.at(-1);
     const next=deleteGroup(settings,name);
     const remaining=new Set(next.groups);
     function keepRemaining(current:Record<string,boolean>){
       return Object.fromEntries(Object.entries(current).filter(([group])=>group===''||remaining.has(group)));
     }
-    void perform(async()=>{
+    setBusy(true);setMessage('');
+    try{
       await persist(next);
+      setGroupDeleteErrors(current=>new Map([...current].filter(([id])=>remaining.has(id))));
       setFilter(current=>current.kind==='group'&&!remaining.has(current.group)
-        ? parent ? {kind:'group',group:parent} : {kind:'all'}
+        ? parent&&remaining.has(parent) ? {kind:'group',group:parent} : {kind:'all'}
         : current);
       setCollapsed(keepRemaining);
       setSearchCollapsed(keepRemaining);
-    });
+    }catch(e){
+      if(isInvalidPreferences(e)||isPreferencesReadError(e))setPreferencesError(errorDetails(e));
+      else{
+        const issue=failure('group-delete',e);
+        groupDeleteFocus.current=name;
+        setGroupDeleteErrors(current=>new Map(current).set(name,keepFailureOrder({...issue,title:`${issue.title}: ${groupLabel(name)}`},current.get(name))));
+      }
+    }
+    finally{setBusy(false);}
   }
   function startSandboxDrag(event:DragEvent<HTMLButtonElement>, sandbox:Row){
     event.dataTransfer.effectAllowed='move';
@@ -361,6 +384,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     error:missingInDetails&&row?.name===name?issue:{...issue,title:`${issue.title}: ${name}`},
     onRetry:()=>window.dispatchEvent(new Event('sbx-refresh')),retryLabel:'Liste aktualisieren'});
   if(groupCreateError)notices.push({id:'group-create-feedback',error:groupCreateError,onRetry:groupCreateError.id==='group-name'?undefined:()=>void saveNewGroup()});
+  for(const [name,issue] of groupDeleteErrors)notices.push({id:groupDeleteFeedbackId(name),error:issue,onRetry:()=>void removeGroup(name)});
   const organizationInDetails=Boolean(!sbxUnavailable&&row&&preferencesLoaded);
   for(const [name,error] of organizationErrors){
     notices.push({id:`organization-feedback-${name}`,
@@ -393,8 +417,8 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
             disabled={!ready||busy} onClick={toggleGroupForm}><FolderPlus size={17}/></button>
         </div>
       </div>
-      {groupCreateInSidebar&&groupCreateError&&<Feedback id="group-create-feedback" error={groupCreateError}
-        onRetry={groupCreateError.id==='group-name'?undefined:()=>void saveNewGroup()} disabled={busy||!ready||parentGroup===null||!newGroup.trim()}/>}
+      {notices.filter(notice=>(groupCreateInSidebar&&notice.id==='group-create-feedback')||notice.id.startsWith('group-delete-feedback-')).map(notice=><Feedback key={notice.id} {...notice}
+        disabled={busy||!ready||inventoryBlocked||(notice.id==='group-create-feedback'&&(parentGroup===null||!newGroup.trim()))}/>)}
       {parentGroup===''&&renderGroupForm(0)}
       {[...groups.values()].map(g=><Fragment key={g.id}>
         <div className="sidebar-group">
@@ -426,7 +450,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     {sidebar&&<div className="column-resizer sidebar-resizer" {...columns.handleProps('sidebar')} inert={inventorySuspended||undefined} aria-disabled={inventorySuspended||undefined}/>}
     <main ref={columns.mainRef} className="main"><div className="heading"><div><h1>{sbxUnavailable?'Alle Sandboxes':filterTitle}</h1><p>{visible.length} / {rows.length}</p></div></div>
       {(!(error&&!rows.length)||inventorySuspended)&&<div className="search" inert={inventorySuspended||undefined} aria-disabled={inventorySuspended||undefined}><Search size={18}/><input aria-label="Sandboxes suchen" placeholder="Suchen …" value={search} onChange={e=>updateSearch(e.target.value)}/>{search&&<button onClick={()=>updateSearch('')} className="icon-btn" title="Suche löschen" aria-label="Suche löschen">×</button>}</div>}
-      {notices.filter(notice=>(notice.id!=='action-feedback'||!actionInDetails)&&!(organizationInDetails&&notice.id===`organization-feedback-${row?.name}`)&&!(missingInDetails&&notice.id===missingFeedbackId(row!.name))&&!(groupCreateInSidebar&&notice.id==='group-create-feedback')).map(notice=><Feedback key={notice.id} {...notice} disabled={notice.id==='inventory-feedback'||notice.id.startsWith('sandbox-missing-feedback-')?refreshing:busy||(notice.id.startsWith('organization-feedback-')&&(!ready||inventoryBlocked))||(notice.id==='group-create-feedback'&&(!ready||inventoryBlocked||parentGroup===null||!newGroup.trim()))}/>)}
+      {notices.filter(notice=>!notice.id.startsWith('group-delete-feedback-')&&(notice.id!=='action-feedback'||!actionInDetails)&&!(organizationInDetails&&notice.id===`organization-feedback-${row?.name}`)&&!(missingInDetails&&notice.id===missingFeedbackId(row!.name))&&!(groupCreateInSidebar&&notice.id==='group-create-feedback')).map(notice=><Feedback key={notice.id} {...notice} disabled={notice.id==='inventory-feedback'||notice.id.startsWith('sandbox-missing-feedback-')?refreshing:busy||(notice.id.startsWith('organization-feedback-')&&(!ready||inventoryBlocked))||(notice.id==='group-create-feedback'&&(!ready||inventoryBlocked||parentGroup===null||!newGroup.trim()))}/>)}
       {loading&&<p className="empty">Sandboxes werden geladen …</p>}
       {!loading&&!sections.length&&!error&&<div className="empty"><Box size={30}/><h3>{search?'Keine Treffer':'Keine Sandboxes'}</h3></div>}
       <div className="list" inert={inventorySuspended||undefined} aria-disabled={inventorySuspended||undefined}>{sections.map(section=>renderSection(section,0))}</div>

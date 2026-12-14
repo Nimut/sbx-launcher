@@ -26,6 +26,7 @@ export async function inspectFeatures(directory){
     blockUnreadablePreferences:app.includes('isPreferencesReadError'),
     organizationFeedback:app.includes('organizationErrors'),
     groupCreateFeedback:app.includes('groupCreateError'),
+    groupDeleteFeedback:app.includes('groupDeleteErrors'),
     scopedGroupNames:app.includes('groupNameExists'),
     terminalFeedbackAboveButtons:app.includes('terminalFeedbackAboveButtons'),
     shellFeedbackAboveButtons:app.includes("actionError?.error.id==='shell'"),

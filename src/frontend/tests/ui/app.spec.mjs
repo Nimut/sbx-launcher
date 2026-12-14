@@ -3,12 +3,16 @@ import {fileURLToPath} from 'node:url';
 import {cases} from './scenarios.mjs';
 import {fixtureData} from './fixtures.mjs';
 import {inspectFeatures,openApp,setFailures} from './support.mjs';
-import {assertHealthyPage,assertSbxUnavailable,assertDockerUnavailable,assertInventoryTimeout,assertInvalidInventoryResponse,assertPreferencesUnreadable,assertOrganizationFailure,assertGroupCreateFailure,assertGroupNameConflict,assertTerminalFailure,assertShellFailure,assertMissingSandbox,assertClipboardFailure,assertThemeWriteFailure,assertWindowFrameFailure,assertColumnWriteFailure,assertCombinedFailures,verifyScenario} from './assertions.mjs';
+import {assertHealthyPage,assertSbxUnavailable,assertDockerUnavailable,assertInventoryTimeout,assertInvalidInventoryResponse,assertPreferencesUnreadable,assertOrganizationFailure,assertGroupCreateFailure,assertGroupDeleteFailure,assertGroupNameConflict,assertTerminalFailure,assertShellFailure,assertMissingSandbox,assertClipboardFailure,assertThemeWriteFailure,assertWindowFrameFailure,assertColumnWriteFailure,assertCombinedFailures,verifyScenario} from './assertions.mjs';
 
 const root=fileURLToPath(new URL('../../../../',import.meta.url));
 const features=await inspectFeatures(root);
 const scenarioById=id=>cases.find(scenario=>scenario.id===id);
 const footer=page=>page.locator('footer [role="status"]');
+const confirmGroupDeletion=async(page,path)=>{
+  await page.getByRole('button',{name:`Gruppe ${path} löschen`,exact:true}).click();
+  await page.locator('.group-delete[data-confirm-delete]').click();
+};
 const apiCallCounts=page=>page.evaluate(()=>Object.fromEntries(
   ['inventory','save_view_preferences','plugin:window|set_theme'].map(command=>[
     command,window.__SBX_SCREENSHOTS__.calls.filter(call=>call===command).length,
@@ -1749,3 +1753,152 @@ test('Erstmaliger Theme-Speicherfehler erhält den unabhängigen SBX-Fehler und 
   await expect(page.getByRole('checkbox',{name:'Favorit',exact:true})).toBeChecked();
   await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
 });
+
+test('Gruppen-Löschfehler erhält Gruppen und Metadaten bis zur bestätigten Speicherung und sperrt doppelte Wiederholungen',async({page,baseURL},testInfo)=>{
+  const scenario=scenarioById('error-21-delete-group');
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
+  await scenario.run(page,features);
+  await assertGroupDeleteFailure(page);
+  const feedback=page.locator('#group-delete-feedback-Web');
+  await expect(feedback.locator('details')).not.toHaveAttribute('open');
+  await feedback.locator('summary').click();
+  await expect(feedback.locator('pre')).toBeVisible();
+  const {view:_,...original}=fixtureData.responses.load_preferences;
+  expect(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings)).toEqual(original);
+  await feedback.locator('.retry').click();
+  await assertGroupDeleteFailure(page);
+  await expect(page.locator('[id^="group-delete-feedback-"]')).toHaveCount(1);
+  await setFailures(page,{save:false});
+  await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.saving=true;});
+  await feedback.locator('.retry').click();
+  await page.waitForFunction(()=>typeof window.__SBX_SCREENSHOTS__.finishSaving==='function');
+  await expect(feedback.locator('.retry')).toBeDisabled();
+  await expect(page.getByRole('button',{name:'Neue Gruppe',exact:true})).toBeDisabled();
+  await expect(page.locator('.group-delete:enabled')).toHaveCount(0);
+  await feedback.locator('.retry').evaluate(button=>button.click());
+  expect(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.calls.filter(command=>command==='save_preferences'))).toHaveLength(3);
+  expect(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings)).toEqual(original);
+  await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
+  await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishSaving());
+  await expect(feedback).toHaveCount(0);
+  await expect(page.getByRole('button',{name:'Web',exact:true})).toHaveCount(0);
+  await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
+  const saved=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings);
+  expect(saved.groups).toEqual(['Desktop','Archiv']);
+  for(const name of ['web-portal','api-service'])expect(saved.entries[name]).toEqual({...original.entries[name],group:''});
+  for(const name of ['launcher-dev','rust-lab','prototype','unknown-state']){
+    expect(saved.entries[name]).toEqual({...original.entries[name],group:original.entries[name].group==='Web'?'':original.entries[name].group});
+  }
+  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+});
+
+test('Gruppen-Löschwiederholung erhält nach dem Fehler gespeicherte Metadaten, neue Gruppen und Zuordnungen und bleibt in der Seitenleiste',async({page,baseURL},testInfo)=>{
+  const scenario=scenarioById('error-21-delete-group');
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
+  await scenario.run(page,features);
+  await assertGroupDeleteFailure(page);
+  await setFailures(page,{save:false});
+  await page.locator('.sandbox').filter({hasText:'launcher-dev'}).click();
+  const label='Aktueller Anzeigename',note='Zwischenzeitlich gespeicherter Hinweis';
+  await page.getByLabel('Anzeigename',{exact:true}).fill(label);
+  await page.getByRole('textbox',{name:'Notizen',exact:true}).fill(note);
+  await page.getByRole('checkbox',{name:'Favorit',exact:true}).uncheck();
+  await page.locator('.editor').getByRole('button',{name:'Speichern',exact:true}).click();
+  await expect.poll(()=>page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings.entries['launcher-dev'].label)).toBe(label);
+  await assertGroupDeleteFailure(page);
+  const newName='Nach dem Löschfehler angelegt';
+  await page.getByRole('button',{name:'Neue Gruppe',exact:true}).click();
+  await page.getByRole('textbox',{name:'Gruppenname',exact:true}).fill(newName);
+  await page.locator('.group-form button').click();
+  await expect(page.locator('.group-form')).toHaveCount(0);
+  const groups=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings);
+  const [newGroup]=storedGroupIds(groups,newName);
+  expect(newGroup).toBeTruthy();
+  await page.getByRole('combobox',{name:'Gruppe',exact:true}).selectOption(newGroup);
+  await page.locator('.editor').getByRole('button',{name:'Speichern',exact:true}).click();
+  await expect.poll(()=>page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings.entries['launcher-dev'].group)).toBe(newGroup);
+  const before=await page.evaluate(()=>({settings:window.__SBX_SCREENSHOTS__.settings,view:window.__SBX_SCREENSHOTS__.view}));
+  await page.locator('#group-delete-feedback-Web summary').click();
+  await page.getByRole('button',{name:'Seitenleiste umschalten',exact:true}).click();
+  await assertGroupDeleteFailure(page,{sidebarVisible:false});
+  await page.getByRole('button',{name:'Seitenleiste umschalten',exact:true}).click();
+  await assertGroupDeleteFailure(page);
+  await expect(page.locator('#group-delete-feedback-Web details')).toHaveAttribute('open');
+  await page.locator('#group-delete-feedback-Web .retry').click();
+  await expect(page.locator('[id^="group-delete-feedback-"]')).toHaveCount(0);
+  await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
+  await expect(page.getByRole('button',{name:newName,exact:true})).toBeVisible();
+  const saved=await page.evaluate(()=>({settings:window.__SBX_SCREENSHOTS__.settings,view:window.__SBX_SCREENSHOTS__.view}));
+  expect(saved.settings.groups).toEqual(before.settings.groups.filter(id=>!['Web','Backend'].includes(id)));
+  expect(saved.settings.groupNames[newGroup]).toBe(newName);
+  for(const [name,entry] of Object.entries(before.settings.entries)){
+    expect(saved.settings.entries[name]).toEqual({...entry,group:['Web','Backend'].includes(entry.group)?'':entry.group});
+  }
+  expect(saved.settings.entries['launcher-dev']).toEqual({group:newGroup,label,note,favorite:false});
+  expect(saved.view).toEqual(before.view);
+  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+});
+
+test('Fehlgeschlagene Löschung einer gleichnamigen Untergruppe betrifft nur ihren Zweig und wechselt nach Erfolg zur übergeordneten Gruppe',async({page,baseURL},testInfo)=>{
+  const scenario={options:{sharedGroupNames:true,failures:{save:true}}};
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
+  await page.getByRole('button',{name:'Web › Backend',exact:true}).click();
+  const before=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings);
+  await page.getByRole('button',{name:'Gruppen bearbeiten',exact:true}).click();
+  await confirmGroupDeletion(page,'Web › Backend');
+  await assertGroupDeleteFailure(page,{group:'Backend',path:'Web › Backend'});
+  await setFailures(page,{save:false});
+  await page.locator('#group-delete-feedback-Backend .retry').click();
+  await expect(page.locator('[id^="group-delete-feedback-"]')).toHaveCount(0);
+  await expect(page.locator('.main h1')).toHaveText('Web');
+  await expect(page.getByRole('button',{name:'Desktop › Backend',exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Web › Backend',exact:true})).toHaveCount(0);
+  const saved=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings);
+  const shared=fixtureData.variants.sharedGroup;
+  expect(saved.groups).toEqual(before.groups.filter(id=>id!=='Backend'));
+  expect(saved.groupNames[shared.id]).toBe(shared.name);
+  expect(saved.groupParents[shared.id]).toBe(shared.parent);
+  expect(saved.entries['launcher-dev']).toEqual(before.entries['launcher-dev']);
+  expect(saved.entries['api-service']).toEqual({...before.entries['api-service'],group:'Web'});
+  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+});
+
+test('Erfolgreiche Löschung einer übergeordneten Gruppe entfernt auch offene Löschfehler ihrer Untergruppen',async({page,baseURL},testInfo)=>{
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario:{options:{failures:{save:true}}}});
+  await page.getByRole('button',{name:'Gruppen bearbeiten',exact:true}).click();
+  await confirmGroupDeletion(page,'Web › Backend');
+  await assertGroupDeleteFailure(page,{group:'Backend',path:'Web › Backend'});
+  await confirmGroupDeletion(page,'Web');
+  await assertGroupDeleteFailure(page);
+  await expect(page.locator('#sidebar [id^="group-delete-feedback-"]')).toHaveCount(2);
+  await setFailures(page,{save:false});
+  await page.locator('#group-delete-feedback-Web .retry').click();
+  await expect(page.locator('[id^="group-delete-feedback-"]')).toHaveCount(0);
+  await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
+  const settings=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings);
+  expect(settings.groups).toEqual(['Desktop','Archiv']);
+  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+});
+
+for(const variant of ['read','invalid']){
+  test(`Gruppenlöschung bei ${variant} Einstellungen erhält die geladenen Daten und zeigt den bestehenden Einstellungsfehler`,async({page,baseURL},testInfo)=>{
+    const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features});
+    await setFailures(page,{preferences:variant});
+    await page.getByRole('button',{name:'Gruppen bearbeiten',exact:true}).click();
+    await confirmGroupDeletion(page,'Web');
+    if(variant==='read')await assertPreferencesUnreadable(page,{hasSnapshot:true});
+    else{
+      await expect(page.locator('#preferences-feedback .feedback-title')).toHaveText('Einstellungen beschädigt');
+      await expect(page.getByRole('button',{name:'Einstellungen neu erstellen',exact:true})).toBeEnabled();
+    }
+    await expect(page.locator('[id^="group-delete-feedback-"]')).toHaveCount(0);
+    await expect(page.getByRole('button',{name:'Web',exact:true,includeHidden:true})).toBeAttached();
+    const state=await page.evaluate(()=>({settings:window.__SBX_SCREENSHOTS__.settings,requests:window.__SBX_SCREENSHOTS__.requests}));
+    const {view:_,...settings}=fixtureData.responses.load_preferences;
+    expect(state.settings).toEqual(settings);
+    expect(state.requests.filter(request=>request.command==='save_preferences')).toHaveLength(1);
+    expect(state.requests.filter(request=>request.command==='recreate_preferences')).toEqual([]);
+    await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
+    await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  });
+}
