@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "SBX Launcher", "version": "0.3.0", "identifier": "local.sbx.launcher",
+  "productName": "SBX Launcher", "version": "0.3.1", "identifier": "local.sbx.launcher",
   "build": {"beforeDevCommand": "npm run dev", "devUrl": "http://127.0.0.1:1420", "beforeBuildCommand": "npm run build", "frontendDist": "../../dist"},
   "app": {"windows": [{"label":"main","dragDropEnabled":false,"title":"SBX Launcher","width":1180,"height":780,"minWidth":800,"minHeight":520}], "security":{"csp":"default-src 'self'; connect-src 'self' ipc: http://ipc.localhost; img-src 'self' data:; style-src 'self'; script-src 'self'; base-uri 'none'; frame-src 'none'; object-src 'none'"}},
   "bundle":{"active":true,"targets":["nsis"],"icon":["icons/icon.png","icons/icon.ico"]}
