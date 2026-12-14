@@ -61,6 +61,9 @@ Sie starten und beenden ihren Vite-Server auf Port 1430 selbst. Sie prüfen insb
   Schreibzugriff, technischen Details und einer Wiederholung.
   Die gewählte Darstellung bleibt aktiv. Gruppen, Liste und Details bleiben bedienbar. „Erneut versuchen“ speichert
   die aktuell gewählte Darstellung. Nach erfolgreichem Speichern verschwinden Fehler und rotes Statussymbol.
+- Ohne gespeichertes Theme wird beim Start die Systemdarstellung übernommen und gespeichert. Ein Speicherfehler lässt
+  geladene Gruppen, Favoriten, Anzeigenamen, Notizen und deren Bearbeitung verfügbar. Die Meldung erscheint oberhalb der
+  Sandbox-Liste. Eine Wiederholung speichert die aktuell gewählte Darstellung und erhält ungespeicherte Eingaben.
 - Kopierfehler erscheinen als kompakter Hinweis oberhalb der Befehlsfelder. Der betroffene Befehl wird für das manuelle
   Kopieren markiert. Technische Details lassen sich aufklappen. Gruppen, Liste und Details bleiben bedienbar.
   Das Kopiersymbol wiederholt den Versuch. Erfolgreiches Kopieren entfernt den Hinweis und zeigt den grünen Status.

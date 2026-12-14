@@ -592,6 +592,14 @@ export async function verifyScenario(page,{scenario,features,theme,runtimeErrors
       if([2,23].includes(errorNumber)&&features.suspendInventoryOnTimeout)await assertInventoryTimeout(page,{hasSnapshot:errorNumber===23});
       if([3,24].includes(errorNumber)&&features.suspendInventoryOnInvalidResponse)await assertInvalidInventoryResponse(page,{hasSnapshot:errorNumber===24});
       if([7,20,26].includes(errorNumber)&&features.blockUnreadablePreferences)await assertPreferencesUnreadable(page,{hasSnapshot:errorNumber===26});
+      if(errorNumber===19&&features.initialThemeError){
+        await assertThemeWriteFailure(page);
+        await expect(status).toHaveText('Darstellung nicht gespeichert');
+        await expect(page.locator('#theme-feedback')).toBeVisible();
+        await expect(page.locator('#preferences-feedback')).toHaveCount(0);
+        await expect(page.locator('.editor')).toBeVisible();
+        await expect(page.getByRole('button',{name:'Neue Gruppe',exact:true})).toBeEnabled();
+      }
       if(errorNumber===20)await expect(notices).toHaveCount(2);
       if(errorNumber===21)await expect(page.locator('.sidebar .nav').filter({hasText:'Web'})).toBeVisible();
       for(const details of await notices.locator('details').all())await expect(details).not.toHaveAttribute('open');

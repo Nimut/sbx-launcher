@@ -6,9 +6,9 @@ import {saveViewPreferences} from '../services/sbxApi';
 import {applyTheme} from '../services/theme';
 import {failure,keepFailureOrder,type FeedbackError} from '../models/feedback';
 
-export default function useTheme(initialTheme:Theme, persist:boolean) {
+export default function useTheme(initialTheme:Theme, persist:boolean, initialStorageError:FeedbackError|null=null) {
   const [theme,setTheme] = useState(initialTheme);
-  const [storageError,setStorageError] = useState<FeedbackError|null>(null);
+  const [storageError,setStorageError] = useState<FeedbackError|null>(initialStorageError);
   const [windowError,setWindowError] = useState<FeedbackError|null>(null);
   const [retryAttempt,setRetryAttempt] = useState(0);
 

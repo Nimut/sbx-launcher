@@ -1616,3 +1616,136 @@ test('Filter, Suche und Löschen unterscheiden gleichnamige Gruppen und erhalten
   await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
   await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
 });
+
+test('Geladene Einstellungen bleiben beim erstmaligen Theme-Speicherfehler verfügbar',async({page,baseURL},testInfo)=>{
+  const scenario=scenarioById('error-19-initial-theme-save');
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
+  await scenario.run(page,features);
+  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  const original=fixtureData.responses.load_preferences;
+  const entry=original.entries['web-portal'];
+  await expect(page.getByRole('separator',{name:'Breite der Seitenleiste',exact:true}))
+    .toHaveAttribute('aria-valuenow',String(original.view.columns.sidebar));
+  await expect(page.getByRole('separator',{name:'Breite der Detailansicht',exact:true}))
+    .toHaveAttribute('aria-valuenow',String(original.view.columns.details));
+  await expect(page.locator('.editor')).toBeVisible();
+  await expect(page.getByRole('button',{name:'Neue Gruppe',exact:true})).toBeEnabled();
+  await expect(page.getByRole('button',{name:'Web',exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Web › Backend',exact:true})).toBeVisible();
+  await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
+  await expect(page.getByLabel('Anzeigename',{exact:true})).toHaveValue(entry.label);
+  await expect(page.getByRole('textbox',{name:'Notizen',exact:true})).toHaveValue(entry.note);
+  await expect(page.getByRole('checkbox',{name:'Favorit',exact:true})).toBeChecked();
+  await expect(page.getByRole('combobox',{name:'Gruppe',exact:true})).toHaveValue(entry.group);
+  await expect(page.getByLabel('Anzeigename',{exact:true})).toBeEditable();
+  await expect(page.getByRole('checkbox',{name:'Favorit',exact:true})).toBeEnabled();
+  const note=page.getByRole('textbox',{name:'Notizen',exact:true});
+  const draft=entry.note+'\nNoch nicht gespeichert.';
+  await note.fill(draft);
+  await page.getByRole('button',{name:'Web',exact:true}).click();
+  await page.locator('.sandbox').filter({hasText:'api-service'}).click();
+  await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
+  await expect(note).toHaveValue(draft);
+  await page.getByRole('button',{name:'Aktualisieren',exact:true}).click();
+  await assertThemeWriteFailure(page);
+  await expect(page.locator('#preferences-feedback')).toHaveCount(0);
+  await expect(page.locator('#theme-feedback')).toBeVisible();
+  await expect(page.locator('#theme-feedback .feedback-message')).toContainText('Prüfe den Schreibzugriff auf das Datenverzeichnis und versuche es erneut.');
+  await expect(page.locator('#theme-feedback pre')).toHaveText(fixtureData.errors.save_view_preferences);
+  await page.locator('#theme-feedback summary').click();
+  await expect(page.locator('#theme-feedback pre')).toBeVisible();
+  await expect(footer(page)).toHaveText('Darstellung nicht gespeichert');
+  await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
+  const savedBeforeRetry=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings);
+  const {view,...settings}=original;
+  expect(savedBeforeRetry).toEqual(settings);
+
+  await page.locator('#theme-feedback .retry').click();
+  await assertThemeWriteFailure(page);
+  await expect(note).toHaveValue(draft);
+  await setFailures(page,{viewSave:false});
+  await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.viewSaving=true;});
+  await page.locator('#theme-feedback .retry').click();
+  await page.waitForFunction(()=>typeof window.__SBX_SCREENSHOTS__.finishViewSaving==='function');
+  await assertThemeWriteFailure(page);
+  await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishViewSaving());
+  await expect(page.locator('#theme-feedback')).toHaveCount(0);
+  await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
+  await expect(note).toHaveValue(draft);
+  const saved=await page.evaluate(()=>({view:window.__SBX_SCREENSHOTS__.view,settings:window.__SBX_SCREENSHOTS__.settings,requests:window.__SBX_SCREENSHOTS__.requests}));
+  expect(saved.view).toEqual({...view,theme:testInfo.project.name});
+  expect(saved.settings).toEqual(settings);
+  expect(saved.requests.filter(request=>request.command==='load_preferences')).toHaveLength(1);
+  expect(saved.requests.filter(request=>request.command==='save_view_preferences').map(request=>request.args)).toEqual([
+    {view:{theme:testInfo.project.name}},
+    {view:{theme:testInfo.project.name}},
+    {view:{theme:testInfo.project.name}},
+  ]);
+  expect(saved.requests.filter(request=>request.command==='save_preferences')).toEqual([]);
+  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+});
+
+test('Systemdarstellung wird beim ersten Start gespeichert und geladene Einstellungen bleiben erhalten',async({page,baseURL},testInfo)=>{
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario:{options:{noSavedTheme:true}}});
+  await expect(page.locator('.editor')).toBeVisible();
+  await expect(page.locator('[role="alert"]')).toHaveCount(0);
+  const {view,...settings}=fixtureData.responses.load_preferences;
+  const saved=await page.evaluate(()=>({view:window.__SBX_SCREENSHOTS__.view,settings:window.__SBX_SCREENSHOTS__.settings,requests:window.__SBX_SCREENSHOTS__.requests}));
+  expect(saved.view).toEqual({...view,theme:testInfo.project.name});
+  expect(saved.settings).toEqual(settings);
+  expect(saved.requests.filter(request=>request.command==='save_view_preferences').map(request=>request.args)).toEqual([{view:{theme:testInfo.project.name}}]);
+  expect(saved.requests.filter(request=>request.command==='save_preferences')).toEqual([]);
+  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+});
+
+test('Erstmaliger Theme-Speicherfehler wiederholt nach einem Themewechsel die aktuell aktive Darstellung',async({page,baseURL},testInfo)=>{
+  const scenario=scenarioById('error-19-initial-theme-save');
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
+  await assertThemeWriteFailure(page);
+  await page.getByRole('button',{name:'Dunkle Ansicht',exact:true}).click();
+  const theme=testInfo.project.name==='dark'?'light':'dark';
+  await expect(page.locator('html')).toHaveAttribute('data-theme',theme);
+  await assertThemeWriteFailure(page);
+  await setFailures(page,{viewSave:false});
+  await page.locator('#theme-feedback .retry').click();
+  await expect(page.locator('#theme-feedback')).toHaveCount(0);
+  await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
+  const state=await page.evaluate(()=>({view:window.__SBX_SCREENSHOTS__.view,settings:window.__SBX_SCREENSHOTS__.settings,
+    requests:window.__SBX_SCREENSHOTS__.requests}));
+  const {view,...settings}=fixtureData.responses.load_preferences;
+  expect(state.view).toEqual({...view,theme});
+  expect(state.settings).toEqual(settings);
+  expect(state.requests.filter(request=>request.command==='load_preferences')).toHaveLength(1);
+  expect(state.requests.filter(request=>request.command==='save_view_preferences').map(request=>request.args))
+    .toEqual([{view:{theme:testInfo.project.name}},{view:{theme}},{view:{theme}}]);
+  expect(state.requests.filter(request=>['save_preferences','recreate_preferences'].includes(request.command))).toEqual([]);
+  await assertHealthyPage(page,{features,theme,runtimeErrors});
+});
+
+test('Erstmaliger Theme-Speicherfehler erhält den unabhängigen SBX-Fehler und gibt geladene Daten nach dessen Behebung frei',async({page,baseURL},testInfo)=>{
+  const scenario={options:{noSavedTheme:true,failures:{viewSave:true,inventory:'missing'}}};
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
+  await assertSbxUnavailable(page);
+  await expect(page.locator('#theme-feedback')).toBeVisible();
+  const cards=page.locator('.main > .feedback');
+  await expect.poll(()=>cards.evaluateAll(elements=>elements.map(element=>element.id))).toEqual(['inventory-feedback','theme-feedback']);
+  await page.locator('#theme-feedback .retry').click();
+  await expect.poll(()=>cards.evaluateAll(elements=>elements.map(element=>element.id))).toEqual(['inventory-feedback','theme-feedback']);
+  await assertSbxUnavailable(page);
+  await setFailures(page,{viewSave:false});
+  await page.locator('#theme-feedback .retry').click();
+  await expect(page.locator('#theme-feedback')).toHaveCount(0);
+  await assertSbxUnavailable(page);
+  await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
+  await setFailures(page,{inventory:false});
+  await page.locator('#inventory-feedback .retry').click();
+  await expect(page.locator('[role="alert"]')).toHaveCount(0);
+  await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
+  await expect(page.locator('.sandbox:visible')).toHaveCount(fixtureData.responses.inventory.length);
+  await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
+  const original=fixtureData.responses.load_preferences.entries['web-portal'];
+  await expect(page.getByLabel('Anzeigename',{exact:true})).toHaveValue(original.label);
+  await expect(page.getByRole('textbox',{name:'Notizen',exact:true})).toHaveValue(original.note);
+  await expect(page.getByRole('checkbox',{name:'Favorit',exact:true})).toBeChecked();
+  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+});
