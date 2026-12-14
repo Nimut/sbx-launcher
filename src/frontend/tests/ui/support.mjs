@@ -33,6 +33,9 @@ export async function inspectFeatures(directory){
     centralThemeWriteError:(await readFile(join(directory,'src/frontend/models/feedback.ts'),'utf8')).includes('Die gewählte Darstellung ist aktiv'),
     windowFrameFeedback:(await readFile(join(directory,'src/frontend/models/feedback.ts'),'utf8')).includes('Fensterrahmen nicht angepasst'),
     columnWriteFeedback:(await readFile(join(directory,'src/frontend/models/feedback.ts'),'utf8')).includes('Die gewählten Größen gelten für diese Sitzung'),
+    independentThemeRetries:app.includes('themeState.retryStorage')&&app.includes('themeState.retryWindow'),
+    newestErrorFirst:app.includes('nextFailureSequence')&&app.includes('notices.sort'),
+    stableErrorOrder:app.includes('keepFailureOrder')&&app.includes('notices.sort'),
   };
 }
 

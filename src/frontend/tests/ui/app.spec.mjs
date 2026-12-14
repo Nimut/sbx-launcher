@@ -3,12 +3,17 @@ import {fileURLToPath} from 'node:url';
 import {cases} from './scenarios.mjs';
 import {fixtureData} from './fixtures.mjs';
 import {inspectFeatures,openApp,setFailures} from './support.mjs';
-import {assertHealthyPage,assertSbxUnavailable,assertDockerUnavailable,assertInventoryTimeout,assertInvalidInventoryResponse,assertPreferencesUnreadable,assertOrganizationFailure,assertGroupCreateFailure,assertGroupNameConflict,assertTerminalFailure,assertShellFailure,assertMissingSandbox,assertClipboardFailure,assertThemeWriteFailure,assertWindowFrameFailure,assertColumnWriteFailure,verifyScenario} from './assertions.mjs';
+import {assertHealthyPage,assertSbxUnavailable,assertDockerUnavailable,assertInventoryTimeout,assertInvalidInventoryResponse,assertPreferencesUnreadable,assertOrganizationFailure,assertGroupCreateFailure,assertGroupNameConflict,assertTerminalFailure,assertShellFailure,assertMissingSandbox,assertClipboardFailure,assertThemeWriteFailure,assertWindowFrameFailure,assertColumnWriteFailure,assertCombinedFailures,verifyScenario} from './assertions.mjs';
 
 const root=fileURLToPath(new URL('../../../../',import.meta.url));
 const features=await inspectFeatures(root);
 const scenarioById=id=>cases.find(scenario=>scenario.id===id);
 const footer=page=>page.locator('footer [role="status"]');
+const apiCallCounts=page=>page.evaluate(()=>Object.fromEntries(
+  ['inventory','save_view_preferences','plugin:window|set_theme'].map(command=>[
+    command,window.__SBX_SCREENSHOTS__.calls.filter(call=>call===command).length,
+  ]),
+));
 const storedGroupIds=(settings,name,parent='')=>settings.groups.filter(id=>{
   const label=settings.groupNames&&Object.hasOwn(settings.groupNames,id)?settings.groupNames[id]:id;
   const parentId=settings.groupParents&&Object.hasOwn(settings.groupParents,id)?settings.groupParents[id]:'';
@@ -711,6 +716,189 @@ test('Erfolgreiches Speichern der Größen erhält den offenen Theme-Speicherfeh
   await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
   expect(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.view)).toEqual({theme,columns});
   await assertHealthyPage(page,{features,theme,runtimeErrors});
+});
+
+for(const order of [
+  ['inventory','window','columns'],['window','columns','inventory'],['columns','inventory','window'],
+]){
+  test(`Mehrfachfehler verschwinden unabhängig in der Reihenfolge ${order.join(' → ')} und erhalten Daten und Eingaben`,async({page,baseURL},testInfo)=>{
+    const scenario=scenarioById('error-18-multiple-errors');
+    const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
+    await page.getByRole('button',{name:'Web',exact:true}).click();
+    await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
+    const note=page.getByRole('textbox',{name:'Notizen',exact:true});
+    const draft='Notiz vor den Mehrfachfehlern, noch nicht gespeichert.';
+    await note.fill(draft);
+    await scenario.run(page,features);
+    let remaining=['inventory','columns','window'];
+    await assertCombinedFailures(page,{remaining});
+    for(const id of order){
+      const before=await apiCallCounts(page);
+      const failureKey={inventory:'inventory',columns:'viewSave',window:'windowTheme'}[id];
+      const command={inventory:'inventory',columns:'save_view_preferences',window:'plugin:window|set_theme'}[id];
+      await setFailures(page,{[failureKey]:false});
+      await page.locator(`#${id}-feedback .retry`).click();
+      remaining=remaining.filter(active=>active!==id);
+      await assertCombinedFailures(page,{remaining});
+      expect(await apiCallCounts(page)).toEqual({...before,[command]:before[command]+1});
+      if(id==='inventory'){
+        await expect(page.locator('.main h1')).toHaveText('Web');
+        await expect(page.locator('.sandbox.selected')).toContainText('web-portal');
+        await expect(note).toHaveValue(draft);
+      }
+    }
+    await expect(note).toHaveValue(draft);
+    const state=await page.evaluate(()=>({settings:window.__SBX_SCREENSHOTS__.settings,view:window.__SBX_SCREENSHOTS__.view,
+      writes:window.__SBX_SCREENSHOTS__.requests.filter(request=>['save_preferences','recreate_preferences'].includes(request.command))}));
+    const {view,...settings}=fixtureData.responses.load_preferences;
+    expect(state.settings).toEqual(settings);
+    expect(state.view).toEqual({...view,theme:testInfo.project.name,columns:{...view.columns,sidebar:view.columns.sidebar+10}});
+    expect(state.writes).toEqual([]);
+    await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  });
+}
+
+for(const first of ['theme','window']){
+  test(`Mehrfachfehler mit Theme und Fensterrahmen: „${first}“ wiederholt ausschließlich die zugehörige Aktion`,async({page,baseURL},testInfo)=>{
+    const scenario=scenarioById('error-18-multiple-errors');
+    const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
+    await scenario.run(page,features);
+    await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.windowApplying=true;});
+    await page.getByRole('button',{name:'Dunkle Ansicht',exact:true}).click();
+    const theme=testInfo.project.name==='dark'?'light':'dark';
+    await assertCombinedFailures(page,{remaining:['theme','inventory','columns','window']});
+    await page.waitForFunction(()=>typeof window.__SBX_SCREENSHOTS__.finishWindowApplying==='function');
+    await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishWindowApplying());
+    let remaining=['theme','inventory','columns','window'];
+    await assertCombinedFailures(page,{remaining});
+    await setFailures(page,{viewSave:false,windowTheme:false});
+    for(const id of [first,first==='theme'?'window':'theme','columns','inventory']){
+      const before=await apiCallCounts(page);
+      const command={inventory:'inventory',columns:'save_view_preferences',theme:'save_view_preferences',window:'plugin:window|set_theme'}[id];
+      if(id==='inventory')await setFailures(page,{inventory:false});
+      await page.locator(`#${id}-feedback .retry`).click();
+      remaining=remaining.filter(active=>active!==id);
+      await assertCombinedFailures(page,{remaining});
+      expect(await apiCallCounts(page)).toEqual({...before,[command]:before[command]+1});
+    }
+    const state=await page.evaluate(()=>({settings:window.__SBX_SCREENSHOTS__.settings,view:window.__SBX_SCREENSHOTS__.view}));
+    const {view,...settings}=fixtureData.responses.load_preferences;
+    expect(state.settings).toEqual(settings);
+    expect(state.view).toEqual({...view,theme,columns:{...view.columns,sidebar:view.columns.sidebar+10}});
+    await assertHealthyPage(page,{features,theme,runtimeErrors});
+  });
+}
+
+test('Mehrfachfehler mit Timeout lassen Wiederholungen bedienbar und Daten bis zur erfolgreichen Sandbox-Abfrage gesperrt',async({page,baseURL},testInfo)=>{
+  const scenario={options:{failures:{windowTheme:true}}};
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
+  await setFailures(page,{viewSave:true});
+  await page.getByRole('separator',{name:'Breite der Seitenleiste',exact:true}).focus();
+  await page.keyboard.press('ArrowRight');
+  await assertColumnWriteFailure(page);
+  await setFailures(page,{inventory:'timeout'});
+  await page.getByRole('button',{name:'Aktualisieren',exact:true}).click();
+  await assertCombinedFailures(page,{inventory:'timeout'});
+  await page.locator('#inventory-feedback .retry').click();
+  await assertCombinedFailures(page,{inventory:'timeout'});
+  await setFailures(page,{viewSave:false,windowTheme:false});
+  await page.locator('#columns-feedback .retry').click();
+  await assertCombinedFailures(page,{remaining:['inventory','window'],inventory:'timeout'});
+  await page.locator('#window-feedback .retry').click();
+  await assertCombinedFailures(page,{remaining:['inventory'],inventory:'timeout'});
+  await setFailures(page,{inventory:false});
+  await page.locator('#inventory-feedback .retry').click();
+  await assertCombinedFailures(page,{remaining:[]});
+  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+});
+
+test('Mehrfachfehler folgen bei unterschiedlichen Auslösern der tatsächlichen Reihenfolge ihres Auftretens',async({page,baseURL},testInfo)=>{
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features});
+  await setFailures(page,{viewSave:true});
+  await page.getByRole('separator',{name:'Breite der Seitenleiste',exact:true}).focus();
+  await page.keyboard.press('ArrowRight');
+  await assertColumnWriteFailure(page);
+  await setFailures(page,{viewSave:false,windowTheme:true});
+  await page.getByRole('button',{name:'Dunkle Ansicht',exact:true}).click();
+  const theme=testInfo.project.name==='dark'?'light':'dark';
+  await assertCombinedFailures(page,{remaining:['window','columns']});
+  await setFailures(page,{inventory:'daemon'});
+  await page.getByRole('button',{name:'Aktualisieren',exact:true}).click();
+  let remaining=['inventory','window','columns'];
+  await assertCombinedFailures(page,{remaining});
+  await setFailures(page,{windowTheme:false,inventory:false});
+  for(const id of ['inventory','window','columns']){
+    await page.locator(`#${id}-feedback .retry`).click();
+    remaining=remaining.filter(active=>active!==id);
+    await assertCombinedFailures(page,{remaining});
+  }
+  await assertHealthyPage(page,{features,theme,runtimeErrors});
+});
+
+test('Mehrfachfehler: Sichtbare Fehler behalten bei fehlgeschlagenen Wiederholungen ihre Position und behobene Fehler erscheinen bei erneutem Auftreten oben',async({page,baseURL},testInfo)=>{
+  const scenario=scenarioById('error-18-multiple-errors');
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
+  await scenario.run(page,features);
+  let remaining=['inventory','columns','window'];
+  await assertCombinedFailures(page,{remaining});
+  for(const id of ['columns','window','inventory']){
+    const before=await apiCallCounts(page);
+    const command={inventory:'inventory',columns:'save_view_preferences',window:'plugin:window|set_theme'}[id];
+    await page.locator(`#${id}-feedback .retry`).click();
+    await assertCombinedFailures(page,{remaining});
+    expect(await apiCallCounts(page)).toEqual({...before,[command]:before[command]+1});
+    if(id==='window'){
+      const calls=await apiCallCounts(page);
+      await page.getByRole('button',{name:'Seitenleiste umschalten',exact:true}).click();
+      await page.getByRole('button',{name:'Seitenleiste umschalten',exact:true}).click();
+      await assertCombinedFailures(page,{remaining});
+      expect(await apiCallCounts(page)).toEqual(calls);
+    }
+  }
+  await setFailures(page,{viewSave:false});
+  await page.locator('#columns-feedback .retry').click();
+  remaining=['inventory','window'];
+  await assertCombinedFailures(page,{remaining});
+  await setFailures(page,{viewSave:true});
+  await page.getByRole('separator',{name:'Breite der Seitenleiste',exact:true}).focus();
+  await page.keyboard.press('ArrowRight');
+  remaining=['columns','inventory','window'];
+  await assertCombinedFailures(page,{remaining});
+  await page.locator('#window-feedback .retry').click();
+  await assertCombinedFailures(page,{remaining});
+  await setFailures(page,{viewSave:false,windowTheme:false,inventory:false});
+  for(const id of ['inventory','columns','window']){
+    await page.locator(`#${id}-feedback .retry`).click();
+    remaining=remaining.filter(active=>active!==id);
+    await assertCombinedFailures(page,{remaining});
+  }
+  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+});
+
+test('Mehrfachfehler: Ein sichtbarer Terminalfehler behält seine Position auch nach einem erneut fehlgeschlagenen Start',async({page,baseURL},testInfo)=>{
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario:{options:{failures:{windowTheme:true}}}});
+  await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
+  await setFailures(page,{launch:true});
+  await page.getByRole('button',{name:'Öffnen',exact:true}).click();
+  await expect(page.locator('#action-feedback')).toBeVisible();
+  await setFailures(page,{viewSave:true});
+  await page.getByRole('separator',{name:'Breite der Seitenleiste',exact:true}).focus();
+  await page.keyboard.press('ArrowRight');
+  await page.locator('.sandbox').filter({hasText:'launcher-dev'}).click();
+  await assertCombinedFailures(page,{remaining:['columns','action','window']});
+  await page.locator('#action-feedback .retry').click();
+  await assertCombinedFailures(page,{remaining:['columns','action','window']});
+  const launches=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.requests.filter(request=>request.command==='launch_sandbox').map(request=>request.args));
+  expect(launches).toEqual([{name:'web-portal',kind:'start'},{name:'web-portal',kind:'start'}]);
+  await setFailures(page,{launch:false});
+  await page.locator('#action-feedback .retry').click();
+  await assertCombinedFailures(page,{remaining:['columns','window']});
+  await setFailures(page,{viewSave:false,windowTheme:false});
+  await page.locator('#columns-feedback .retry').click();
+  await assertCombinedFailures(page,{remaining:['window']});
+  await page.locator('#window-feedback .retry').click();
+  await assertCombinedFailures(page,{remaining:[]});
+  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
 });
 
 test('Nicht lesbare Einstellungen bleiben nach erfolgreicher Sandbox-Abfrage ausgeblendet und werden nicht überschrieben',async({page,baseURL},testInfo)=>{

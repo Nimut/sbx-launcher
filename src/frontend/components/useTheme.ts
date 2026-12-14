@@ -4,7 +4,7 @@ import {getCurrentWindow} from '@tauri-apps/api/window';
 import type {Theme} from '../models/view';
 import {saveViewPreferences} from '../services/sbxApi';
 import {applyTheme} from '../services/theme';
-import {failure,type FeedbackError} from '../models/feedback';
+import {failure,keepFailureOrder,type FeedbackError} from '../models/feedback';
 
 export default function useTheme(initialTheme:Theme, persist:boolean) {
   const [theme,setTheme] = useState(initialTheme);
@@ -19,7 +19,10 @@ export default function useTheme(initialTheme:Theme, persist:boolean) {
       void getCurrentWindow().setTheme(theme).then(()=>{
         if (active) setWindowError(null);
       }).catch(error=>{
-        if (active) setWindowError(failure('window',error));
+        if (active) {
+          const issue=failure('window',error);
+          setWindowError(previous=>keepFailureOrder(issue,previous));
+        }
       });
     }
     return ()=>{active=false;};
@@ -28,7 +31,10 @@ export default function useTheme(initialTheme:Theme, persist:boolean) {
   function persistTheme(next:Theme) {
     if (persist) {
       void saveViewPreferences({theme:next}).then(()=>setStorageError(null))
-        .catch(error=>setStorageError(failure('theme',error)));
+        .catch(error=>{
+          const issue=failure('theme',error);
+          setStorageError(previous=>keepFailureOrder(issue,previous));
+        });
     }
   }
 
@@ -38,10 +44,13 @@ export default function useTheme(initialTheme:Theme, persist:boolean) {
     persistTheme(next);
   }
 
-  function retry() {
+  function retryStorage() {
     if (storageError) persistTheme(theme);
+  }
+
+  function retryWindow() {
     if (windowError) setRetryAttempt(attempt=>attempt+1);
   }
 
-  return {theme,toggleTheme,retry,errors:[storageError,windowError].filter((error):error is FeedbackError=>error!==null)};
+  return {theme,toggleTheme,retryStorage,retryWindow,errors:[storageError,windowError].filter((error):error is FeedbackError=>error!==null)};
 }

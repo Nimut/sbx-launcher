@@ -46,6 +46,11 @@ Sie starten und beenden ihren Vite-Server auf Port 1430 selbst. Sie prüfen insb
   Nach erfolgreicher Aktualisierung wird die erste Sandbox der sichtbaren Listenansicht ausgewählt. Filter und Suche
   bleiben erhalten. Bei einer leeren Liste wird keine Sandbox ausgewählt. Gespeicherte Einstellungen bleiben erhalten.
 - Ausbleibende Schreibaufrufe, wenn Einstellungen nicht geladen werden konnten.
+- Mehrere Fehler erscheinen untereinander. Neu hinzukommende Fehler stehen ganz oben. Bereits sichtbare Fehler
+  behalten bei erneut fehlgeschlagenen Versuchen ihre Position. Jede Wiederholung führt die zugehörige Aktion aus.
+  Gelöste Fehler verschwinden einzeln; verbleibende Fehler bleiben sichtbar.
+  Ausgeblendete oder gesperrte Daten werden nach Behebung des blockierenden Fehlers wieder nutzbar. Der Erfolgsstatus
+  erscheint nach Behebung aller aktiven Fehler. Eingaben und gespeicherte Einstellungen bleiben erhalten.
 - Fehler beim Speichern der Seitenleisten- und Detailbreite sowie der Detailhöhe erscheinen oberhalb der Sandbox-Liste.
   Die eingestellten Größen bleiben aktiv und die App bedienbar. Hinweise zum Schreibzugriff, technische Details und
   eine Wiederholung helfen bei der Behebung. Die Wiederholung speichert die aktuellen Größen und erhält andere Fehler.

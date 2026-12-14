@@ -1,5 +1,12 @@
 export type FailureKind = 'inventory' | 'preferences' | 'recreate' | 'organization' | 'group-create' | 'save' | 'terminal' | 'shell' | 'sandbox-missing' | 'clipboard' | 'theme' | 'window' | 'columns' | 'group-name';
-export type FeedbackError = {id:FailureKind;title:string;message:string;details?:string};
+export type FeedbackError = {id:FailureKind;title:string;message:string;details?:string;sequence:number};
+
+let failureSequence=0;
+export function nextFailureSequence():number {return ++failureSequence;}
+
+export function keepFailureOrder(error:FeedbackError,previous:FeedbackError|null|undefined):FeedbackError {
+  return previous?.id===error.id?{...error,sequence:previous.sequence}:error;
+}
 
 export function errorDetails(cause:unknown):string {
   if (cause == null) return '';
@@ -33,7 +40,7 @@ export function isPreferencesReadError(cause:unknown):boolean {
   return /settings\.json konnte nicht gelesen werden:/i.test(errorDetails(cause));
 }
 
-export function failure(kind:FailureKind,cause?:unknown,options:{hasData?:boolean}={}):FeedbackError {
+export function failure(kind:FailureKind,cause?:unknown,options:{hasData?:boolean;sequence?:number}={}):FeedbackError {
   const details=errorDetails(cause);
   const messages:Record<FailureKind,[string,string]> = {
     inventory:['Aktualisierung fehlgeschlagen','Die Sandbox-Liste konnte nicht geladen werden. Prüfe, ob SBX und Docker verfügbar sind, und versuche es erneut.'],
@@ -73,5 +80,5 @@ export function failure(kind:FailureKind,cause?:unknown,options:{hasData?:boolea
     message='Die Sandbox-Liste konnte nicht verarbeitet werden. Versuche es erneut. Wenn der Fehler bestehen bleibt, prüfe, ob eine neuere Version von SBX oder SBX Launcher verfügbar ist.';
   }
   if (kind==='inventory' && options.hasData && !isSbxUnavailable(cause) && !isDockerUnavailable(cause) && !isInventoryTimeout(cause) && !isInvalidInventoryResponse(cause)) message+=' Die zuletzt geladenen Daten bleiben sichtbar.';
-  return {id,title,message,...(details ? {details} : {})};
+  return {id,title,message,...(details ? {details} : {}),sequence:options.sequence??nextFailureSequence()};
 }

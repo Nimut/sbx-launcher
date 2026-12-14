@@ -10,7 +10,7 @@ import SandboxEditor from '../components/SandboxEditor';
 import useResizableColumns from '../components/useResizableColumns';
 import useTheme from '../components/useTheme';
 import Feedback,{type FeedbackAction} from '../components/Feedback';
-import {errorDetails,failure,isSbxUnavailable,isDockerUnavailable,isInventoryTimeout,isInvalidInventoryResponse,isInvalidPreferences,isPreferencesReadError,type FailureKind,type FeedbackError} from '../models/feedback';
+import {errorDetails,failure,keepFailureOrder,nextFailureSequence,isSbxUnavailable,isDockerUnavailable,isInventoryTimeout,isInvalidInventoryResponse,isInvalidPreferences,isPreferencesReadError,type FailureKind,type FeedbackError} from '../models/feedback';
 import type {Theme,ViewSettings} from '../models/view';
 
 const sandboxDragType='application/x-sbx-sandbox';
@@ -25,14 +25,16 @@ type OrganizationDraft = {entry:Entry;group:string};
 
 export default function App({settings:initialSettings,initialView,initialTheme,preferencesError:initialPreferencesError}:AppProps){
   const [preferencesLoaded,setPreferencesLoaded]=useState(initialSettings!==null);
-  const [preferencesError,setPreferencesError]=useState(initialPreferencesError??'');
+  const [preferencesError,setPreferencesErrorValue]=useState(initialPreferencesError??'');
+  const [preferencesErrorSequence,setPreferencesErrorSequence]=useState(()=>initialPreferencesError?nextFailureSequence():0);
   const [recreateError,setRecreateError]=useState<FeedbackError|null>(null);
   const ready = preferencesLoaded&&!preferencesError;
   const themeState=useTheme(initialTheme,ready);
   const {theme,toggleTheme,errors:themeErrors}=themeState;
   const [items,setItems]=useState<Sandbox[]>([]),[settings,setSettings]=useState(initialSettings ?? emptySettings);
   const [filter,setFilter]=useState<Filter>({kind:'all'}),[search,setSearch]=useState(''),[selected,setSelected]=useState('');
-  const [collapsed,setCollapsed]=useState<Record<string,boolean>>({}),[error,setError]=useState(''),[message,setMessage]=useState('');
+  const [collapsed,setCollapsed]=useState<Record<string,boolean>>({}),[error,setErrorValue]=useState(''),[message,setMessage]=useState('');
+  const [inventoryErrorSequence,setInventoryErrorSequence]=useState(0);
   const [actionError,setActionError]=useState<ActionFailure|null>(null);
   const [missingSandboxErrors,setMissingSandboxErrors]=useState(()=>new Map<string,FeedbackError>());
   const missingSandboxErrorsRef=useRef(missingSandboxErrors);
@@ -52,6 +54,14 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   const [draggedSandbox,setDraggedSandbox]=useState<Row|null>(null);
   const [dropTarget,setDropTarget]=useState<string|null>(null);
   const [updatedAt,setUpdatedAt]=useState<number|null>(null),[sidebar,setSidebar]=useState(true);
+  function setPreferencesError(value:string){
+    const sequence=value?nextFailureSequence():0;
+    setPreferencesErrorValue(value);setPreferencesErrorSequence(previous=>value?previous||sequence:0);
+  }
+  function setError(value:string){
+    const sequence=value?nextFailureSequence():0;
+    setErrorValue(value);setInventoryErrorSequence(previous=>value?previous||sequence:0);
+  }
   const inventoryUnusable=isInventoryTimeout(error)||isInvalidInventoryResponse(error);
   const preferencesUnreadable=isPreferencesReadError(preferencesError);
   const sbxUnavailable=isSbxUnavailable(error)||isDockerUnavailable(error)||(inventoryUnusable&&updatedAt===null)||(preferencesUnreadable&&!preferencesLoaded);
@@ -125,19 +135,20 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   function groupLabel(name:string){return groups.get(name)?.path ?? name;}
   const groupCount=(g:string)=>counts.get(g) ?? 0;
   const running=rows.filter(r=>r.status.toLowerCase()==='running').length;
-  async function perform(task:()=>Promise<void>,kind:FailureKind='save',sandbox?:string,commandKind?:'start'|'shell'){
+  async function perform(task:()=>Promise<void>,kind:FailureKind='save',sandbox?:string,commandKind?:'start'|'shell',previousError?:FeedbackError){
     if(busy||(kind==='save'&&!ready))return;
     if(sandbox&&(kind==='terminal'||kind==='shell')&&missingSandboxErrorsRef.current.has(sandbox))return;
+    const previous=previousError??(actionError?.sandbox===sandbox&&actionError?.commandKind===commandKind?actionError?.error:undefined);
     setBusy(true);setMessage('');setActionError(null);
     try{await task();}
     catch(e){
       if(kind==='save'&&(isInvalidPreferences(e)||isPreferencesReadError(e)))setPreferencesError(errorDetails(e));
       else{
-        const issue=failure(kind,e);
+        const issue=keepFailureOrder(failure(kind,e),previous);
         if(issue.id==='sandbox-missing'&&sandbox){
           const next=new Map(missingSandboxErrorsRef.current).set(sandbox,issue);
           missingSandboxErrorsRef.current=next;setMissingSandboxErrors(next);
-        }else setActionError({error:issue,retry:()=>void perform(task,kind,sandbox,commandKind),sandbox,commandKind});
+        }else setActionError({error:issue,retry:()=>void perform(task,kind,sandbox,commandKind,issue),sandbox,commandKind});
       }
     }
     finally{setBusy(false);}
@@ -163,7 +174,10 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
       });
     }catch(e){
       if(isInvalidPreferences(e)||isPreferencesReadError(e))setPreferencesError(errorDetails(e));
-      else setOrganizationErrors(current=>new Map(current).set(name,failure('organization',e)));
+      else{
+        const issue=failure('organization',e);
+        setOrganizationErrors(current=>new Map(current).set(name,keepFailureOrder(issue,current.get(name))));
+      }
     }
     finally{setBusy(false);}
   }
@@ -178,12 +192,13 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   }
   async function recreatePreferences(){
     if(busy)return;
+    const previous=recreateError;
     setBusy(true);setRecreateError(null);
     const snapshot=settingsFromSnapshot(items,settings);
     try{
       await api.recreatePreferences(snapshot,{theme,columns:columns.sizes});
       setSettings(snapshot);setPreferencesLoaded(true);setPreferencesError('');setMessage('Einstellungen neu erstellt.');
-    }catch(e){setRecreateError(failure('recreate',e));}
+    }catch(e){setRecreateError(keepFailureOrder(failure('recreate',e),previous));}
     finally{setBusy(false);}
   }
   function cancelGroupForm(){
@@ -208,7 +223,8 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     const name=newGroup.trim();
     if(!name||parentGroup===null)return;
     if(groupNameExists(settings,name,parentGroup)){
-      setGroupCreateError(failure('group-name'));
+      const issue=failure('group-name');
+      setGroupCreateError(previous=>keepFailureOrder(issue,previous));
       return;
     }
     setBusy(true);setMessage('');
@@ -217,7 +233,10 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
       cancelGroupForm();
     }catch(e){
       if(isInvalidPreferences(e)||isPreferencesReadError(e))setPreferencesError(errorDetails(e));
-      else setGroupCreateError(failure('group-create',e));
+      else{
+        const issue=failure('group-create',e);
+        setGroupCreateError(previous=>keepFailureOrder(issue,previous));
+      }
     }
     finally{setBusy(false);}
   }
@@ -321,15 +340,15 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   }
   const status=(r:Row,compact=false)=>{const [label,cls]=statusFor(r.status);return <span className={'status '+cls+(compact?' compact':'')} title={compact?label:undefined} role={compact?'img':undefined} aria-label={compact?`Status: ${label}`:undefined}><i aria-hidden="true"/>{!compact&&label}</span>;};
   const notices:{id:string;error:FeedbackError;onRetry?:()=>void;retryLabel?:string;action?:FeedbackAction;compact?:boolean}[]=[];
-  if(!ready)notices.push({id:'preferences-feedback',error:failure('preferences',preferencesError),onRetry:()=>void retryPreferences(),retryLabel:'Erneut prüfen',
+  if(!ready)notices.push({id:'preferences-feedback',error:failure('preferences',preferencesError,{sequence:preferencesErrorSequence}),onRetry:()=>void retryPreferences(),retryLabel:'Erneut prüfen',
     action:isInvalidPreferences(preferencesError)?{
       label:'Einstellungen neu erstellen',onClick:()=>void recreatePreferences(),
       description:'Bereits geladene Gruppen, Favoriten, Anzeigenamen und Hinweise sowie die aktuelle Darstellung werden übernommen.',
     }:undefined});
   if(recreateError)notices.push({id:'preferences-create-feedback',error:recreateError});
-  if(error)notices.push({id:'inventory-feedback',error:failure('inventory',error,{hasData:updatedAt!==null}),onRetry:()=>window.dispatchEvent(new Event('sbx-refresh')),retryLabel:inventoryBlocked?'Erneut prüfen':undefined});
+  if(error)notices.push({id:'inventory-feedback',error:failure('inventory',error,{hasData:updatedAt!==null,sequence:inventoryErrorSequence}),onRetry:()=>window.dispatchEvent(new Event('sbx-refresh')),retryLabel:inventoryBlocked?'Erneut prüfen':undefined});
   if(columns.error&&!(preferencesUnreadable&&isPreferencesReadError(columns.error.details)))notices.push({id:'columns-feedback',error:columns.error,onRetry:columns.retry});
-  for(const entry of themeErrors)if(!(preferencesUnreadable&&isPreferencesReadError(entry.details)))notices.push({id:`${entry.id}-feedback`,error:entry,onRetry:themeState.retry});
+  for(const entry of themeErrors)if(!(preferencesUnreadable&&isPreferencesReadError(entry.details)))notices.push({id:`${entry.id}-feedback`,error:entry,onRetry:entry.id==='theme'?themeState.retryStorage:themeState.retryWindow});
   const actionInDetails=Boolean(!sbxUnavailable&&actionError?.sandbox&&actionError.sandbox===row?.name);
   const terminalFeedbackAboveButtons=actionInDetails&&(actionError?.error.id==='terminal'||actionError?.error.id==='shell');
   const compactClipboardFeedback=actionError?.error.id==='clipboard';
@@ -351,6 +370,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
         if(entry)void saveOrganization(name,entry);
       }});
   }
+  notices.sort((a,b)=>b.error.sequence-a.error.sequence);
   const feedbackError=notices.length>0;
   const feedbackSuccess=!feedbackError&&!refreshing&&!busy&&(Boolean(message)||updatedAt!==null);
   const feedbackMessage=feedbackError ? notices.map(notice=>notice.error.title).join(' · ')

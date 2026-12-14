@@ -1,7 +1,7 @@
 import {useEffect,useLayoutEffect,useRef,useState,type CSSProperties,type HTMLAttributes} from 'react';
 import {defaultSizes as defaults,minimumSizes as minimum,maximumSize,type ColumnSizes} from '../models/view';
 import {saveViewPreferences} from '../services/sbxApi';
-import {failure,type FeedbackError} from '../models/feedback';
+import {failure,keepFailureOrder,type FeedbackError} from '../models/feedback';
 
 type Side = 'sidebar' | 'details';
 type Widths = Record<Side,number>;
@@ -63,7 +63,10 @@ export default function useResizableColumns(sidebar:boolean,initial:ColumnSizes|
   function saveSizes() {
     if (persist) {
       void saveViewPreferences({columns:latest.current}).then(()=>setError(null))
-        .catch(error=>setError(failure('columns',error)));
+        .catch(error=>{
+          const issue=failure('columns',error);
+          setError(previous=>keepFailureOrder(issue,previous));
+        });
     }
   }
 

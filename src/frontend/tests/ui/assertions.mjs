@@ -329,6 +329,50 @@ export async function assertColumnWriteFailure(page){
   await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
 }
 
+export async function assertCombinedFailures(page,{remaining=['inventory','columns','window'],inventory='daemon'}={}){
+  const cards=page.locator('.main > .feedback');
+  await expect(cards).toHaveCount(remaining.length);
+  await expect.poll(()=>cards.evaluateAll(elements=>elements.map(element=>element.id))).toEqual(remaining.map(id=>`${id}-feedback`));
+  const titles={inventory:inventory==='timeout'?'Zeitlimit überschritten':'Docker nicht erreichbar',
+    columns:'Spaltengrößen nicht gespeichert',theme:'Darstellung nicht gespeichert',window:'Fensterrahmen nicht angepasst',action:'Terminalstart fehlgeschlagen'};
+  const details={inventory:fixtureData.errors.inventory[inventory],columns:fixtureData.errors.save_view_preferences,
+    theme:fixtureData.errors.save_view_preferences,window:fixtureData.errors['plugin:window|set_theme'],action:fixtureData.errors.launch_sandbox.unavailable};
+  for(const id of remaining){
+    const card=page.locator(`#${id}-feedback`);
+    await expect(card).toBeVisible();
+    await expect(card.locator('.feedback-title')).toHaveText(titles[id]);
+    await expect(card.locator('pre')).toHaveText(details[id]);
+    await expect(card.locator('.retry')).toBeEnabled();
+    assert.equal(await card.evaluate(element=>Boolean(element.closest('[inert]'))),false,'Each error must remain independently actionable');
+  }
+  const layout=await cards.evaluateAll(elements=>({
+    cards:elements.map(element=>({top:element.getBoundingClientRect().top,bottom:element.getBoundingClientRect().bottom})),
+    list:document.querySelector('.list').getClientRects().length?document.querySelector('.list').getBoundingClientRect().top:null,
+    beforeList:elements.every(element=>Boolean(element.compareDocumentPosition(document.querySelector('.list'))&Node.DOCUMENT_POSITION_FOLLOWING)),
+  }));
+  assert.equal(layout.beforeList,true,'Error cards must precede the list');
+  for(let index=0;index<layout.cards.length-1;index++){
+    assert.ok(layout.cards[index].bottom<=layout.cards[index+1].top,'Error cards must remain stacked');
+  }
+  if(layout.list!==null&&layout.cards.length)assert.ok(layout.cards.at(-1).bottom<=layout.list,'Error cards must remain above the visible list');
+  if(remaining.length){
+    await expect(page.locator('footer [role="status"]')).toHaveText(remaining.map(id=>titles[id]).join(' · '));
+    await expect(page.locator('footer .feedback-error-icon')).toBeVisible();
+    await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
+  }else{
+    await expect(page.locator('footer .feedback-error-icon')).toHaveCount(0);
+    await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
+  }
+  if(remaining.includes('inventory')){
+    if(inventory==='daemon')await assertDockerUnavailable(page);
+    else await assertDataSuspended(page);
+  }else{
+    for(const selector of ['#sidebar','.list','.search','#details'])await expect(page.locator(selector)).toHaveJSProperty('inert',false);
+    assert.ok(await page.locator('.sandbox:visible').count()>0,'Data must become usable after the blocking error is resolved');
+    await expect(page.locator('.detail-top')).toBeVisible();
+  }
+}
+
 export async function assertGroupNameConflict(page){
   const feedback=page.locator('#sidebar #group-create-feedback');
   const input=page.getByRole('textbox',{name:'Gruppenname',exact:true});
@@ -538,7 +582,11 @@ export async function verifyScenario(page,{scenario,features,theme,runtimeErrors
         if(features.missingSandboxFeedback)await assertMissingSandbox(page);
         else await expect(page.locator('#action-feedback .feedback-message')).toContainText('Aktualisiere die Liste');
       }
-      if(errorNumber===18)await expect(notices).toHaveCount(3);
+      if(errorNumber===18){
+        if(features.independentThemeRetries)await assertCombinedFailures(page);
+        else await expect(notices).toHaveCount(3);
+      }
+      if(errorNumber===29&&features.stableErrorOrder)await assertCombinedFailures(page,{remaining:['theme','inventory','columns','window']});
       if([1,22].includes(errorNumber)&&features.hideUnavailableSbx)await assertSbxUnavailable(page);
       if([4,5].includes(errorNumber)&&features.hideUnavailableDocker)await assertDockerUnavailable(page);
       if([2,23].includes(errorNumber)&&features.suspendInventoryOnTimeout)await assertInventoryTimeout(page,{hasSnapshot:errorNumber===23});
