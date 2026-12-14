@@ -41,14 +41,14 @@ async function assertDataUnavailable(page,feedbackId='inventory-feedback'){
 export async function assertSbxUnavailable(page){
   await assertDataUnavailable(page);
   await expect(page.locator('#inventory-feedback .feedback-message')).toContainText('SBX installiert');
-  await expect(page.locator('#inventory-feedback pre')).toHaveText(fixtureData.errors.inventory.missing);
+  await expect(page.locator('#inventory-feedback pre')).toHaveText(fixtureData.errors.inventory.missing.message);
 }
 
 export async function assertDockerUnavailable(page,variant='daemon'){
   await assertDataUnavailable(page);
   await expect(page.locator('#inventory-feedback .feedback-title')).toHaveText('Docker nicht erreichbar');
   await expect(page.locator('#inventory-feedback .feedback-message')).toHaveText('Prüfe, ob Docker läuft und die Verbindung verfügbar ist. Versuche es anschließend erneut.');
-  await expect(page.locator('#inventory-feedback pre')).toHaveText(fixtureData.errors.inventory[variant]);
+  await expect(page.locator('#inventory-feedback pre')).toHaveText(fixtureData.errors.inventory[variant].message);
   await expect(page.locator('footer [role="status"]')).toContainText('Docker nicht erreichbar');
 }
 
@@ -57,7 +57,7 @@ async function assertInventoryQueryFailure(page,{hasSnapshot,variant,title,messa
   await expect(feedback).toBeVisible();
   await expect(feedback.locator('.feedback-title')).toHaveText(title);
   await expect(feedback.locator('.feedback-message')).toHaveText(message);
-  await expect(feedback.locator('pre')).toHaveText(fixtureData.errors.inventory[variant]);
+  await expect(feedback.locator('pre')).toHaveText(fixtureData.errors.inventory[variant].message);
   await expect(feedback.locator('.retry')).toHaveText('Erneut prüfen');
   await expect(page.locator('footer [role="status"]')).toHaveText(title);
   await expect(page.locator('footer .feedback-error-icon')).toBeVisible();
@@ -101,7 +101,7 @@ export async function assertPreferencesUnreadable(page,{hasSnapshot=false,varian
   await expect(feedback).toBeVisible();
   await expect(feedback.locator('.feedback-title')).toHaveText('Einstellungen nicht lesbar');
   await expect(feedback.locator('.feedback-message')).toHaveText('Die gespeicherten Einstellungen konnten nicht gelesen werden. Prüfe die Zugriffsrechte auf die Datei und das Datenverzeichnis. Versuche es anschließend erneut.');
-  await expect(feedback.locator('pre')).toHaveText(fixtureData.errors.load_preferences[variant]);
+  await expect(feedback.locator('pre')).toHaveText(fixtureData.errors.load_preferences[variant].message);
   await expect(feedback.locator('.retry')).toHaveText('Erneut prüfen');
   await expect(feedback.getByRole('button',{name:'Einstellungen neu erstellen',exact:true})).toHaveCount(0);
   await expect(page.locator('footer [role="status"]')).toContainText('Einstellungen nicht lesbar');
@@ -117,7 +117,7 @@ export async function assertOrganizationFailure(page,{inEditor=true,name='web-po
   await expect(feedback).toBeVisible();
   await expect(feedback.locator('.feedback-title')).toHaveText(inEditor?'Speichern fehlgeschlagen':`Speichern fehlgeschlagen: ${name}`);
   await expect(feedback.locator('.feedback-message')).toHaveText('Die Änderungen konnten nicht gespeichert werden. Prüfe den Schreibzugriff auf das Datenverzeichnis und versuche es erneut. Deine Eingaben bleiben erhalten.');
-  await expect(feedback.locator('pre')).toHaveText(fixtureData.errors.save_preferences);
+  await expect(feedback.locator('pre')).toHaveText(fixtureData.errors.save_preferences.message);
   await expect(feedback.locator('.retry')).toHaveText('Erneut versuchen');
   await expect(page.locator('footer [role="status"]')).toContainText('Speichern fehlgeschlagen');
   await expect(page.locator('footer .feedback-error-icon')).toBeVisible();
@@ -149,7 +149,7 @@ export async function assertGroupCreateFailure(page,{inSidebar=true}={}){
   await expect(feedback).toBeVisible();
   await expect(feedback.locator('.feedback-title')).toHaveText('Gruppe nicht gespeichert');
   await expect(feedback.locator('.feedback-message')).toHaveText('Die Gruppe konnte nicht gespeichert werden. Prüfe den Schreibzugriff auf das Datenverzeichnis und versuche es erneut.');
-  await expect(feedback.locator('pre')).toHaveText(fixtureData.errors.save_preferences);
+  await expect(feedback.locator('pre')).toHaveText(fixtureData.errors.save_preferences.message);
   await expect(feedback.locator('.retry')).toHaveText('Erneut versuchen');
   await expect(page.locator('footer [role="status"]')).toContainText('Gruppe nicht gespeichert');
   await expect(page.locator('footer .feedback-error-icon')).toBeVisible();
@@ -175,7 +175,7 @@ async function assertLaunchFailure(page,{title,message}){
   await expect(feedback.locator('.feedback-title')).toHaveText(title);
   await expect(feedback.locator('.feedback-message')).toHaveText(message);
   await expect(feedback.locator('summary')).toHaveText('Technische Details');
-  await expect(feedback.locator('pre')).toHaveText(fixtureData.errors.launch_sandbox.unavailable);
+  await expect(feedback.locator('pre')).toHaveText(fixtureData.errors.launch_sandbox.unavailable.message);
   await expect(feedback.locator('.retry')).toBeEnabled();
   const position=await feedback.evaluate(element=>({
     bottom:element.getBoundingClientRect().bottom,
@@ -209,7 +209,7 @@ export async function assertMissingSandbox(page,{name='web-portal',inDetails=tru
   await expect(feedback).toBeVisible();
   await expect(feedback.locator('.feedback-title')).toHaveText(inDetails?'Sandbox nicht mehr verfügbar':`Sandbox nicht mehr verfügbar: ${name}`);
   await expect(feedback.locator('.feedback-message')).toHaveText('Diese Sandbox ist nicht mehr verfügbar. Aktualisiere die Liste und wähle eine vorhandene Sandbox aus.');
-  await expect(feedback.locator('pre')).toHaveText(fixtureData.errors.launch_sandbox.removed);
+  await expect(feedback.locator('pre')).toHaveText(fixtureData.errors.launch_sandbox.removed.message);
   await expect(feedback.locator('.retry')).toHaveText('Liste aktualisieren');
   await expect(feedback.locator('.retry')).toBeEnabled();
   if(inDetails){
@@ -236,7 +236,7 @@ export async function assertClipboardFailure(page,{kind='start',inDetails=true,f
   await expect(feedback).toHaveClass(/compact-feedback/);
   await expect(feedback.locator('.retry,.feedback-actions')).toHaveCount(0);
   await expect(feedback.locator('summary')).toHaveText('Details');
-  await expect(feedback.locator('pre')).toHaveText(fixtureData.errors['plugin:clipboard-manager|write_text']);
+  await expect(feedback.locator('pre')).toHaveText(fixtureData.errors['plugin:clipboard-manager|write_text'].message);
   if(inDetails){
     await expect(feedback.locator('.feedback-message')).toHaveText('Kopieren fehlgeschlagen. Bitte manuell kopieren.');
     const position=await feedback.evaluate(element=>({
@@ -272,7 +272,7 @@ export async function assertThemeWriteFailure(page){
   await expect(feedback.locator('.feedback-title')).toHaveText('Darstellung nicht gespeichert');
   await expect(feedback.locator('.feedback-message')).toHaveText('Die gewählte Darstellung ist aktiv, konnte aber nicht für den nächsten Start gespeichert werden. Prüfe den Schreibzugriff auf das Datenverzeichnis und versuche es erneut.');
   await expect(feedback.locator('summary')).toHaveText('Technische Details');
-  await expect(feedback.locator('pre')).toHaveText(fixtureData.errors.save_view_preferences);
+  await expect(feedback.locator('pre')).toHaveText(fixtureData.errors.save_view_preferences.message);
   await expect(feedback.locator('.retry')).toBeEnabled();
   const position=await feedback.evaluate(element=>({bottom:element.getBoundingClientRect().bottom,list:document.querySelector('.list').getBoundingClientRect().top}));
   assert.ok(position.bottom<=position.list,'Theme write feedback must precede the sandbox list');
@@ -293,7 +293,7 @@ export async function assertWindowFrameFailure(page){
   await expect(feedback.locator('.feedback-title')).toHaveText('Fensterrahmen nicht angepasst');
   await expect(feedback.locator('.feedback-message')).toHaveText('Die gewählte Darstellung ist aktiv. Der Fensterrahmen konnte nicht angepasst werden. Versuche es erneut oder starte die App neu.');
   await expect(feedback.locator('summary')).toHaveText('Technische Details');
-  await expect(feedback.locator('pre')).toHaveText(fixtureData.errors['plugin:window|set_theme']);
+  await expect(feedback.locator('pre')).toHaveText(fixtureData.errors['plugin:window|set_theme'].message);
   await expect(feedback.locator('.retry')).toHaveText('Erneut versuchen');
   await expect(feedback.locator('.retry')).toBeEnabled();
   const position=await feedback.evaluate(element=>({bottom:element.getBoundingClientRect().bottom,list:document.querySelector('.list').getBoundingClientRect().top}));
@@ -314,7 +314,7 @@ export async function assertColumnWriteFailure(page){
   await expect(feedback.locator('.feedback-title')).toHaveText('Spaltengrößen nicht gespeichert');
   await expect(feedback.locator('.feedback-message')).toHaveText('Die gewählten Größen gelten für diese Sitzung, konnten aber nicht für den nächsten Start gespeichert werden. Prüfe den Schreibzugriff auf das Datenverzeichnis und versuche es erneut.');
   await expect(feedback.locator('summary')).toHaveText('Technische Details');
-  await expect(feedback.locator('pre')).toHaveText(fixtureData.errors.save_view_preferences);
+  await expect(feedback.locator('pre')).toHaveText(fixtureData.errors.save_view_preferences.message);
   await expect(feedback.locator('.retry')).toBeEnabled();
   const position=await feedback.evaluate(element=>({bottom:element.getBoundingClientRect().bottom,list:document.querySelector('.list').getBoundingClientRect().top}));
   assert.ok(position.bottom<=position.list,'Column write feedback must precede the sandbox list');
@@ -335,8 +335,8 @@ export async function assertCombinedFailures(page,{remaining=['inventory','colum
   await expect.poll(()=>cards.evaluateAll(elements=>elements.map(element=>element.id))).toEqual(remaining.map(id=>`${id}-feedback`));
   const titles={inventory:inventory==='timeout'?'Zeitlimit überschritten':'Docker nicht erreichbar',
     columns:'Spaltengrößen nicht gespeichert',theme:'Darstellung nicht gespeichert',window:'Fensterrahmen nicht angepasst',action:'Terminalstart fehlgeschlagen'};
-  const details={inventory:fixtureData.errors.inventory[inventory],columns:fixtureData.errors.save_view_preferences,
-    theme:fixtureData.errors.save_view_preferences,window:fixtureData.errors['plugin:window|set_theme'],action:fixtureData.errors.launch_sandbox.unavailable};
+  const details={inventory:fixtureData.errors.inventory[inventory].message,columns:fixtureData.errors.save_view_preferences.message,
+    theme:fixtureData.errors.save_view_preferences.message,window:fixtureData.errors['plugin:window|set_theme'].message,action:fixtureData.errors.launch_sandbox.unavailable.message};
   for(const id of remaining){
     const card=page.locator(`#${id}-feedback`);
     await expect(card).toBeVisible();
@@ -378,7 +378,7 @@ export async function assertGroupDeleteFailure(page,{group='Web',path='Web',side
   await expect(feedback).toBeAttached();
   await expect(feedback.locator('.feedback-title')).toHaveText(`Gruppe nicht gelöscht: ${path}`);
   await expect(feedback.locator('.feedback-message')).toHaveText('Die Gruppe konnte nicht gelöscht werden. Prüfe den Schreibzugriff auf das Datenverzeichnis und versuche es erneut.');
-  await expect(feedback.locator('pre')).toHaveText(fixtureData.errors.save_preferences);
+  await expect(feedback.locator('pre')).toHaveText(fixtureData.errors.save_preferences.message);
   await expect(feedback.locator('summary')).toHaveText('Technische Details');
   await expect(page.locator('.main [id^="group-delete-feedback-"]')).toHaveCount(0);
   assert.equal(await feedback.evaluate(element=>Boolean(element.closest('#sidebar'))),true);
@@ -551,7 +551,7 @@ export async function verifyScenario(page,{scenario,features,theme,runtimeErrors
       if([1,2,3,4,5].includes(errorNumber)){
         await expect(page.locator('#inventory-feedback')).toBeVisible();
         const variant=errorNumber===5?'daemon':scenario.options.failures.inventory;
-        await expect(page.locator('#inventory-feedback pre')).toHaveText(fixtureData.errors.inventory[variant]);
+        await expect(page.locator('#inventory-feedback pre')).toHaveText(fixtureData.errors.inventory[variant].message);
         await expect(rows).toHaveCount(errorNumber===5?inventory.length:0);
         if(errorNumber===5){
           if(features.hideUnavailableDocker)await expect(search).toBeHidden();
@@ -561,7 +561,7 @@ export async function verifyScenario(page,{scenario,features,theme,runtimeErrors
       }
       if([6,7].includes(errorNumber)){
         await expect(page.locator('#preferences-feedback')).toBeVisible();
-        const diagnostic=fixtureData.errors.load_preferences[scenario.options.failures.preferences];
+        const diagnostic=fixtureData.errors.load_preferences[scenario.options.failures.preferences].message;
         await expect(page.locator('#preferences-feedback pre')).toHaveText(diagnostic);
         await expect(page.getByRole('button',{name:'Neue Gruppe',exact:true,includeHidden:true})).toBeDisabled();
         await expect(page.locator('.editor')).toHaveCount(0);
@@ -570,7 +570,7 @@ export async function verifyScenario(page,{scenario,features,theme,runtimeErrors
         const notice=page.locator('.main #preferences-feedback');
         await expect(notice.locator('.feedback-title')).toHaveText('Einstellungen beschädigt');
         await expect(notice.locator('.feedback-message')).toHaveText('Die gespeicherten Einstellungen sind ungültig. Korrigiere die Datei anhand der technischen Details oder erstelle eine neue. Versuche es anschließend erneut.');
-        await expect(notice.locator('pre')).toHaveText(fixtureData.errors.load_preferences.invalid);
+        await expect(notice.locator('pre')).toHaveText(fixtureData.errors.load_preferences.invalid.message);
         await expect(notice.getByRole('button',{name:'Erneut prüfen',exact:true})).toBeEnabled();
         await expect(notice.getByRole('button',{name:'Einstellungen neu erstellen',exact:true})).toBeEnabled();
         await expect(page.getByRole('button',{name:'Neue Gruppe',exact:true})).toBeDisabled();

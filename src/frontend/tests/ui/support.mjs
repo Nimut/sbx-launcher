@@ -15,6 +15,8 @@ export async function inspectFeatures(directory){
     groupEditing:app.includes('editingGroups'),resizableColumns:app.includes('useResizableColumns'),
     feedback:app.includes("from '../components/Feedback'"),duplicateGroupError:app.includes('Dieser Gruppenname')||app.includes("failure('group-name')"),
     unifiedPreferences,
+    errorCodes:service.includes("models/errors"),
+    typedInventoryErrors:(await readFile(join(directory,'src/frontend/models/feedback.ts'),'utf8')).includes("errorCode(cause)==='SBX_UNAVAILABLE'"),
     windowTheme:existsSync(themeFile)&&(await readFile(themeFile,'utf8')).includes('setTheme'),
     compactStatuses:app.includes('compact=false'),detailHeader:app.includes('detail-name'),
     initialThemeError:app.includes('initialThemeError'),

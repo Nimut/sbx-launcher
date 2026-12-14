@@ -1,6 +1,6 @@
 import {useEffect,useLayoutEffect,useState} from 'react';
 import {isTauri} from '@tauri-apps/api/core';
-import {getCurrentWindow} from '@tauri-apps/api/window';
+import {setWindowTheme} from '../services/window';
 import type {Theme} from '../models/view';
 import {saveViewPreferences} from '../services/sbxApi';
 import {applyTheme} from '../services/theme';
@@ -16,7 +16,7 @@ export default function useTheme(initialTheme:Theme, persist:boolean, initialSto
   useEffect(()=>{
     let active = true;
     if (isTauri()) {
-      void getCurrentWindow().setTheme(theme).then(()=>{
+      void setWindowTheme(theme).then(()=>{
         if (active) setWindowError(null);
       }).catch(error=>{
         if (active) {

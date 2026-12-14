@@ -24,6 +24,50 @@ const storedGroupIds=(settings,name,parent='')=>settings.groups.filter(id=>{
   return label===name&&parentId===parent;
 });
 
+test('SBX-Fehlercode bestimmt das Sperren geladener Daten unabhängig vom technischen Meldungstext',async({page,baseURL},testInfo)=>{
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features});
+  await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
+  const note=page.getByRole('textbox',{name:'Notizen',exact:true});
+  const draft='Noch nicht gespeicherte Notiz';
+  await note.fill(draft);
+  await setFailures(page,{inventory:'codeOverridesMessage'});
+  await page.getByRole('button',{name:'Aktualisieren',exact:true}).click();
+  await assertInventoryTimeout(page,{hasSnapshot:true,variant:'codeOverridesMessage'});
+  await expect(note).toHaveValue(draft);
+  await setFailures(page,{inventory:null});
+  await page.locator('#inventory-feedback .retry').click();
+  await expect(page.locator('#inventory-feedback')).toHaveCount(0);
+  await expect(page.locator('.list')).toHaveJSProperty('inert',false);
+  await expect(note).toHaveValue(draft);
+  await expect(note).toBeEditable();
+  await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
+  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+});
+
+test('SBX-Fehlercode ohne technische Details blendet geladene Daten bis zur erfolgreichen Prüfung aus',async({page,baseURL},testInfo)=>{
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features});
+  await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
+  const before=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings);
+  await setFailures(page,{inventory:'missingWithoutDetails'});
+  await page.getByRole('button',{name:'Aktualisieren',exact:true}).click();
+  const feedback=page.locator('#inventory-feedback');
+  await expect(feedback).toBeVisible();
+  await expect(feedback.locator('.feedback-message')).toContainText('SBX installiert und über den PATH erreichbar');
+  await expect(feedback.locator('details')).toHaveCount(0);
+  await expect(page.locator('.sandbox:visible,.sidebar-group:visible')).toHaveCount(0);
+  await expect(page.locator('.detail-top')).toBeHidden();
+  await expect(page.locator('.search')).toBeHidden();
+  await expect(page.locator('footer .feedback-error-icon')).toBeVisible();
+  await setFailures(page,{inventory:null});
+  await feedback.locator('.retry').click();
+  await expect(feedback).toHaveCount(0);
+  await expect(page.locator('.sandbox.selected')).toContainText('web-portal');
+  await expect(page.locator('.detail-top')).toBeVisible();
+  expect(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings)).toEqual(before);
+  await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
+  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+});
+
 for(const scenario of cases){
   test(`${scenario.id}: ${scenario.title}`,async({page,baseURL},testInfo)=>{
     if(scenario.requires)expect(features[scenario.requires],`${scenario.requires} must remain implemented`).toBe(true);
@@ -54,34 +98,32 @@ test('Docker-Fehler bleibt nach Abschluss eines bereits angeforderten Terminalst
   await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
 });
 
-for(const variant of ['daemon','daemonConnection']){
-  test(`Docker nicht erreichbar (${variant}): Daten und ungespeicherte Eingaben bleiben bis zur erfolgreichen Prüfung ausgeblendet`,async({page,baseURL},testInfo)=>{
-    const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features});
-    await page.getByRole('button',{name:'Web',exact:true}).click();
-    await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
-    const draft=fixtureData.responses.load_preferences.entries['web-portal'].note+'\nNoch nicht gespeichert.';
-    await page.getByRole('textbox',{name:'Notizen',exact:true}).fill(draft);
-    await setFailures(page,{inventory:variant});
-    await page.getByRole('button',{name:'Aktualisieren',exact:true}).click();
-    await assertDockerUnavailable(page,variant);
-    await expect(page.locator('.editor textarea')).toHaveValue(draft);
-    await page.locator('#inventory-feedback summary').click();
-    await expect(page.locator('#inventory-feedback pre')).toBeVisible();
-    await page.locator('#inventory-feedback .retry').click();
-    await assertDockerUnavailable(page,variant);
-    await setFailures(page,{inventory:null});
-    await page.locator('#inventory-feedback .retry').click();
-    await expect(page.locator('#inventory-feedback')).toHaveCount(0);
-    await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
-    await expect(page.locator('.main h1')).toHaveText('Web');
-    await expect(page.getByRole('button',{name:'Web',exact:true})).toBeVisible();
-    await expect(page.locator('.sandbox.selected')).toContainText('web-portal');
-    await expect(page.getByRole('textbox',{name:'Notizen',exact:true})).toHaveValue(draft);
-    const writes=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.calls.filter(command=>command==='save_preferences'));
-    expect(writes).toEqual([]);
-    await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
-  });
-}
+test('Docker nicht erreichbar: Daten und ungespeicherte Eingaben bleiben bis zur erfolgreichen Prüfung ausgeblendet',async({page,baseURL},testInfo)=>{
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features});
+  await page.getByRole('button',{name:'Web',exact:true}).click();
+  await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
+  const draft=fixtureData.responses.load_preferences.entries['web-portal'].note+'\nNoch nicht gespeichert.';
+  await page.getByRole('textbox',{name:'Notizen',exact:true}).fill(draft);
+  await setFailures(page,{inventory:'daemon'});
+  await page.getByRole('button',{name:'Aktualisieren',exact:true}).click();
+  await assertDockerUnavailable(page);
+  await expect(page.locator('.editor textarea')).toHaveValue(draft);
+  await page.locator('#inventory-feedback summary').click();
+  await expect(page.locator('#inventory-feedback pre')).toBeVisible();
+  await page.locator('#inventory-feedback .retry').click();
+  await assertDockerUnavailable(page);
+  await setFailures(page,{inventory:null});
+  await page.locator('#inventory-feedback .retry').click();
+  await expect(page.locator('#inventory-feedback')).toHaveCount(0);
+  await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
+  await expect(page.locator('.main h1')).toHaveText('Web');
+  await expect(page.getByRole('button',{name:'Web',exact:true})).toBeVisible();
+  await expect(page.locator('.sandbox.selected')).toContainText('web-portal');
+  await expect(page.getByRole('textbox',{name:'Notizen',exact:true})).toHaveValue(draft);
+  const writes=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.calls.filter(command=>command==='save_preferences'));
+  expect(writes).toEqual([]);
+  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+});
 
 test('Terminalfehler bleibt nach erfolgreicher Hintergrundaktualisierung sichtbar und ist wiederholbar',async({page,baseURL},testInfo)=>{
   const scenario=scenarioById('error-11-terminal-start');
@@ -113,7 +155,7 @@ for(const trigger of ['Öffnen','Doppelklick']){
     await expect(page.locator('#action-feedback details')).not.toHaveAttribute('open');
     await page.locator('#action-feedback summary').click();
     await expect(page.locator('#action-feedback pre')).toBeVisible();
-    await expect(page.locator('#action-feedback pre')).toHaveText(fixtureData.errors.launch_sandbox.unavailable);
+    await expect(page.locator('#action-feedback pre')).toHaveText(fixtureData.errors.launch_sandbox.unavailable.message);
     await page.locator('#action-feedback .retry').click();
     await assertTerminalFailure(page);
     await expect(note).toHaveValue(draft);
@@ -201,7 +243,7 @@ for(const retry of ['Erneut versuchen','Linux-Shell']){
     await expect(page.locator('#action-feedback details')).not.toHaveAttribute('open');
     await page.locator('#action-feedback summary').click();
     await expect(page.locator('#action-feedback pre')).toBeVisible();
-    await expect(page.locator('#action-feedback pre')).toHaveText(fixtureData.errors.launch_sandbox.unavailable);
+    await expect(page.locator('#action-feedback pre')).toHaveText(fixtureData.errors.launch_sandbox.unavailable.message);
     await page.getByRole('button',{name:'Aktualisieren',exact:true}).click();
     await assertShellFailure(page);
     await expect(note).toHaveValue(draft);
@@ -946,7 +988,7 @@ test('SBX fehlt nach dem Laden: Daten werden ausgeblendet und nach Wiederholung 
   await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
 });
 
-for(const variant of ['timeout','invalid','invalidFormat','invalidName']){
+for(const variant of ['timeout','invalid']){
   const assertFailure=variant==='timeout'?assertInventoryTimeout:assertInvalidInventoryResponse;
   test(`Abfragefehler (${variant}) vor der ersten erfolgreichen Abfrage blendet Daten bis zur erfolgreichen Prüfung aus`,async({page,baseURL},testInfo)=>{
     const scenario={options:{failures:{inventory:variant}}};
@@ -964,7 +1006,7 @@ for(const variant of ['timeout','invalid','invalidFormat','invalidName']){
   });
 }
 
-for(const variant of ['timeout','timeoutEnglish','invalid','invalidFormat','invalidName']){
+for(const variant of ['timeout','invalid']){
   const assertFailure=variant.startsWith('invalid')?assertInvalidInventoryResponse:assertInventoryTimeout;
   test(`Späterer Abfragefehler (${variant}) sperrt geladene Daten für Maus und Tastatur und erhält Eingaben bis zur erfolgreichen Prüfung`,async({page,baseURL},testInfo)=>{
     const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features});
@@ -1069,7 +1111,7 @@ test('Neuerstellen erhält zuvor geladene Gruppen und Metadaten auch nach Schrei
   await create.click();
   await expect(page.locator('#preferences-create-feedback .feedback-title')).toHaveText('Einstellungen nicht neu erstellt');
   await expect(page.locator('#preferences-create-feedback .feedback-message')).toContainText('Prüfe den Schreibzugriff');
-  await expect(page.locator('#preferences-create-feedback pre')).toHaveText(fixtureData.errors.recreate_preferences);
+  await expect(page.locator('#preferences-create-feedback pre')).toHaveText(fixtureData.errors.recreate_preferences.message);
   await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
   await expect(page.getByRole('textbox',{name:'Anzeigename',exact:true})).toHaveValue('Kundenportal – überarbeitet');
   await expect(page.getByRole('button',{name:'Web',exact:true})).toBeVisible();
@@ -1129,7 +1171,7 @@ test('Neuerstellte Einstellungen beheben einen unabhängigen SBX-Fehler nicht',a
   await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
 });
 
-for(const variant of ['read','readEnglish','readLocked']){
+for(const variant of ['read']){
   test(`Lesefehler (${variant}) beim Start blendet Daten trotz erfolgreicher Sandbox-Abfrage bis zur erfolgreichen Prüfung aus`,async({page,baseURL},testInfo)=>{
     const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario:{options:{failures:{preferences:variant}}}});
     await assertPreferencesUnreadable(page,{variant});
@@ -1655,7 +1697,7 @@ test('Geladene Einstellungen bleiben beim erstmaligen Theme-Speicherfehler verf�
   await expect(page.locator('#preferences-feedback')).toHaveCount(0);
   await expect(page.locator('#theme-feedback')).toBeVisible();
   await expect(page.locator('#theme-feedback .feedback-message')).toContainText('Prüfe den Schreibzugriff auf das Datenverzeichnis und versuche es erneut.');
-  await expect(page.locator('#theme-feedback pre')).toHaveText(fixtureData.errors.save_view_preferences);
+  await expect(page.locator('#theme-feedback pre')).toHaveText(fixtureData.errors.save_view_preferences.message);
   await page.locator('#theme-feedback summary').click();
   await expect(page.locator('#theme-feedback pre')).toBeVisible();
   await expect(footer(page)).toHaveText('Darstellung nicht gespeichert');

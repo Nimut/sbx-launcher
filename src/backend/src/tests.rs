@@ -1,4 +1,4 @@
-use crate::{models::*, preferences::*, sbx::*, terminal::Action};
+use crate::{error::ErrorCode, models::*, preferences::*, sbx::*, terminal::Action};
 #[test] fn current_and_legacy_json() {
     let a = parse_list(r#"[{"name":"codex-test","agent":"codex","status":"running"}]"#).unwrap();
     let b = parse_list(r#"{"sandboxes":[{"name":"codex-test","agent":"codex","status":"running"}]}"#).unwrap();
@@ -13,6 +13,35 @@ use crate::{models::*, preferences::*, sbx::*, terminal::Action};
     assert!(validate_settings(&s).is_err());
 }
 #[test] fn commands() { assert_eq!(Action::Start.text("my.project").unwrap(),"sbx run --name my.project"); assert_eq!(Action::Shell.text("my.project").unwrap(),"sbx exec -it my.project bash"); }
+#[test]
+fn invalid_sandbox_names_have_a_stable_error_code() {
+    assert_eq!(Action::Start.args("invalid;name").unwrap_err().code, ErrorCode::InvalidSandboxName);
+    assert_eq!(Action::Shell.args("invalid;name").unwrap_err().code, ErrorCode::InvalidSandboxName);
+}
+
+#[test]
+fn corrupt_settings_keep_their_code_during_load_and_updates() {
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("settings.json");
+    let original = b"not JSON";
+    std::fs::write(&file, original).unwrap();
+    assert_eq!(load_preferences(dir.path()).unwrap_err().code, ErrorCode::PreferencesInvalid);
+    assert_eq!(save_settings(dir.path(), Settings::default()).unwrap_err().code, ErrorCode::PreferencesInvalid);
+    assert_eq!(save_view(dir.path(), ViewSettings::default()).unwrap_err().code, ErrorCode::PreferencesInvalid);
+    assert_eq!(std::fs::read(file).unwrap(), original);
+}
+
+#[test]
+fn invalid_save_input_is_distinct_from_corrupt_saved_preferences() {
+    let dir = tempfile::tempdir().unwrap();
+    save_settings(dir.path(), Settings::default()).unwrap();
+    let file = dir.path().join("settings.json");
+    let original = std::fs::read(&file).unwrap();
+    let mut invalid = Settings::default();
+    invalid.entries.insert("invalid;name".into(), Entry::default());
+    assert_eq!(save_settings(dir.path(), invalid).unwrap_err().code, ErrorCode::ValidationFailed);
+    assert_eq!(std::fs::read(file).unwrap(), original);
+}
 #[test] fn settings_roundtrip() {
     let tmp = tempfile::tempdir().unwrap(); let mut settings = Settings::default();
     settings.groups.insert("Work".into());
@@ -94,7 +123,7 @@ fn recreation_validates_snapshot_before_replacing_file() {
     let file = dir.path().join("settings.json");
     let original = b"not valid JSON";
     std::fs::write(&file, original).unwrap();
-    assert!(load_preferences(dir.path()).unwrap_err().contains(&file.display().to_string()));
+    assert_eq!(load_preferences(dir.path()).unwrap_err().code, ErrorCode::PreferencesInvalid);
     let mut invalid = Settings::default();
     invalid.entries.insert("invalid;name".into(), Entry::default());
     assert!(recreate_preferences(dir.path(), invalid, ViewSettings::default()).is_err());
@@ -112,7 +141,7 @@ fn recreation_propagates_write_errors_and_can_be_retried() {
     std::fs::create_dir(&file).unwrap();
     let view = ViewSettings { theme: Some(Theme::Light), columns: None };
     let error = recreate_preferences(dir.path(), Settings::default(), view.clone()).unwrap_err();
-    assert!(error.starts_with(&format!("{} konnte nicht gespeichert werden:", file.display())));
+    assert_eq!(error.code, ErrorCode::PreferencesWrite);
     assert!(file.is_dir());
     std::fs::remove_dir(&file).unwrap();
     recreate_preferences(dir.path(), Settings::default(), view.clone()).unwrap();
@@ -124,10 +153,9 @@ fn settings_read_errors_include_path_and_prevent_overwriting_until_readable() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("settings.json");
     std::fs::create_dir(&file).unwrap();
-    let expected = format!("{} konnte nicht gelesen werden:", file.display());
-    assert!(load_preferences(dir.path()).unwrap_err().starts_with(&expected));
-    assert!(save_settings(dir.path(), Settings::default()).unwrap_err().starts_with(&expected));
-    assert!(save_view(dir.path(), ViewSettings::default()).unwrap_err().starts_with(&expected));
+    assert_eq!(load_preferences(dir.path()).unwrap_err().code, ErrorCode::PreferencesRead);
+    assert_eq!(save_settings(dir.path(), Settings::default()).unwrap_err().code, ErrorCode::PreferencesRead);
+    assert_eq!(save_view(dir.path(), ViewSettings::default()).unwrap_err().code, ErrorCode::PreferencesRead);
     assert!(file.is_dir());
     std::fs::remove_dir(&file).unwrap();
     std::fs::write(&file, br#"{"groups":["Work"]}"#).unwrap();

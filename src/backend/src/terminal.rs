@@ -1,4 +1,4 @@
-use crate::models::{Result, valid_name};
+use crate::{models::{Result, valid_name}, error::{AppError, ErrorCode}};
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 use crate::preferences::data_dir;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
@@ -8,7 +8,7 @@ use std::process::Command;
 pub enum Action { Start, Shell }
 impl Action {
     pub fn args(self, name: &str) -> Result<Vec<String>> {
-        if !valid_name(name) { return Err("Ungültiger Sandbox-Name".into()); }
+        if !valid_name(name) { return Err(AppError::new(ErrorCode::InvalidSandboxName, "Ungültiger Sandbox-Name")); }
         Ok(match self {
             Self::Start => vec!["run".into(), "--name".into(), name.into()],
             Self::Shell => vec!["exec".into(), "-it".into(), name.into(), "bash".into()],
@@ -26,7 +26,7 @@ impl Action {
             if wt.spawn().is_ok() { return Ok(()); }
             let mut fallback = Command::new("sbx.exe");
             fallback.args(&args).current_dir(dir).creation_flags(0x00000010);
-            fallback.spawn().map(|_| ()).map_err(|e| format!("Terminalstart fehlgeschlagen: {e}"))
+            fallback.spawn().map(|_| ()).map_err(|e| AppError::new(ErrorCode::TerminalStartFailed, format!("Terminalstart fehlgeschlagen: {e}")))
         }
         #[cfg(target_os = "linux")]
         {
@@ -43,10 +43,10 @@ impl Action {
                 match Command::new(terminal).arg(flag).arg(&sbx).args(&args).current_dir(&dir).spawn() {
                     Ok(_) => return Ok(()),
                     Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-                    Err(error) => return Err(format!("Terminalstart mit {terminal} fehlgeschlagen: {error}")),
+                    Err(error) => return Err(AppError::new(ErrorCode::TerminalStartFailed, format!("Terminalstart mit {terminal} fehlgeschlagen: {error}"))),
                 }
             }
-            Err("Kein unterstütztes Terminal gefunden (GNOME Terminal, GNOME Console, Konsole, Xfce Terminal oder xterm).".into())
+            Err(AppError::new(ErrorCode::TerminalUnavailable, "Kein unterstütztes Terminal gefunden (GNOME Terminal, GNOME Console, Konsole, Xfce Terminal oder xterm)."))
         }
         #[cfg(target_os = "macos")]
         {
@@ -68,16 +68,16 @@ end run
                 .arg(crate::sbx::sbx_executable()?)
                 .args(args)
                 .output()
-                .map_err(|error| format!("Terminalstart fehlgeschlagen: {error}"))?;
+                .map_err(|error| AppError::new(ErrorCode::TerminalStartFailed, format!("Terminalstart fehlgeschlagen: {error}")))?;
             if !output.status.success() {
-                return Err(format!("Terminalstart fehlgeschlagen: {}", String::from_utf8_lossy(&output.stderr).trim()));
+                return Err(AppError::new(ErrorCode::TerminalStartFailed, format!("Terminalstart fehlgeschlagen: {}", String::from_utf8_lossy(&output.stderr).trim())));
             }
             Ok(())
         }
         #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
         {
             let _ = args;
-            Err("Terminalstart ist auf diesem System nicht verfügbar.".into())
+            Err(AppError::new(ErrorCode::UnsupportedPlatform, "Terminalstart ist auf diesem System nicht verfügbar."))
         }
     }
 }

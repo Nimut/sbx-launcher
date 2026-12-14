@@ -10,7 +10,8 @@ import SandboxEditor from '../components/SandboxEditor';
 import useResizableColumns from '../components/useResizableColumns';
 import useTheme from '../components/useTheme';
 import Feedback,{type FeedbackAction} from '../components/Feedback';
-import {errorDetails,failure,keepFailureOrder,nextFailureSequence,isSbxUnavailable,isDockerUnavailable,isInventoryTimeout,isInvalidInventoryResponse,isInvalidPreferences,isPreferencesReadError,type FailureKind,type FeedbackError} from '../models/feedback';
+import {failure,keepFailureOrder,nextFailureSequence,isSbxUnavailable,isDockerUnavailable,isInventoryTimeout,isInvalidInventoryResponse,isInvalidPreferences,isPreferencesReadError,type FailureKind,type FeedbackError} from '../models/feedback';
+import {appError,errorCode,type AppError} from '../models/errors';
 import type {Theme,ViewSettings} from '../models/view';
 
 const sandboxDragType='application/x-sbx-sandbox';
@@ -20,13 +21,13 @@ const statusFor=(status:string)=>{const s=status.toLowerCase();return s==='runni
 
 const buildNumber=import.meta.env.VITE_BUILD_NUMBER;
 
-type AppProps = {settings:Settings|null;initialView:ViewSettings;initialTheme:Theme;preferencesError?:string;initialThemeError?:FeedbackError};
+type AppProps = {settings:Settings|null;initialView:ViewSettings;initialTheme:Theme;preferencesError?:AppError;initialThemeError?:FeedbackError};
 type ActionFailure = {error:FeedbackError;retry?:()=>void;sandbox?:string;commandKind?:'start'|'shell'};
 type OrganizationDraft = {entry:Entry;group:string};
 
 export default function App({settings:initialSettings,initialView,initialTheme,preferencesError:initialPreferencesError,initialThemeError}:AppProps){
   const [preferencesLoaded,setPreferencesLoaded]=useState(initialSettings!==null);
-  const [preferencesError,setPreferencesErrorValue]=useState(initialPreferencesError??'');
+  const [preferencesError,setPreferencesErrorValue]=useState<AppError|null>(initialPreferencesError??null);
   const [preferencesErrorSequence,setPreferencesErrorSequence]=useState(()=>initialPreferencesError?nextFailureSequence():0);
   const [recreateError,setRecreateError]=useState<FeedbackError|null>(null);
   const ready = preferencesLoaded&&!preferencesError;
@@ -34,7 +35,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   const {theme,toggleTheme,errors:themeErrors}=themeState;
   const [items,setItems]=useState<Sandbox[]>([]),[settings,setSettings]=useState(initialSettings ?? emptySettings);
   const [filter,setFilter]=useState<Filter>({kind:'all'}),[search,setSearch]=useState(''),[selected,setSelected]=useState('');
-  const [collapsed,setCollapsed]=useState<Record<string,boolean>>({}),[error,setErrorValue]=useState(''),[message,setMessage]=useState('');
+  const [collapsed,setCollapsed]=useState<Record<string,boolean>>({}),[error,setErrorValue]=useState<unknown>(''),[message,setMessage]=useState('');
   const [inventoryErrorSequence,setInventoryErrorSequence]=useState(0);
   const [actionError,setActionError]=useState<ActionFailure|null>(null);
   const [missingSandboxErrors,setMissingSandboxErrors]=useState(()=>new Map<string,FeedbackError>());
@@ -57,15 +58,15 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   const [draggedSandbox,setDraggedSandbox]=useState<Row|null>(null);
   const [dropTarget,setDropTarget]=useState<string|null>(null);
   const [updatedAt,setUpdatedAt]=useState<number|null>(null),[sidebar,setSidebar]=useState(true);
-  function setPreferencesError(value:string){
+  function setPreferencesError(value:AppError|null){
     const sequence=value?nextFailureSequence():0;
     setPreferencesErrorValue(value);setPreferencesErrorSequence(previous=>value?previous||sequence:0);
   }
-  function setError(value:string){
+  function setError(value:unknown){
     const sequence=value?nextFailureSequence():0;
     setErrorValue(value);setInventoryErrorSequence(previous=>value?previous||sequence:0);
   }
-  const inventoryUnusable=isInventoryTimeout(error)||isInvalidInventoryResponse(error);
+  const inventoryUnusable=isInventoryTimeout(error)||isInvalidInventoryResponse(error)||errorCode(error)==='COMMAND_FAILED'||errorCode(error)==='INTERNAL'||errorCode(error)==='DATA_DIRECTORY_UNAVAILABLE';
   const preferencesUnreadable=isPreferencesReadError(preferencesError);
   const sbxUnavailable=isSbxUnavailable(error)||isDockerUnavailable(error)||(inventoryUnusable&&updatedAt===null)||(preferencesUnreadable&&!preferencesLoaded);
   const inventorySuspended=((inventoryUnusable&&updatedAt!==null)||(preferencesUnreadable&&preferencesLoaded))&&!sbxUnavailable;
@@ -86,9 +87,9 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   const reportedReadErrors=useRef(new WeakSet<FeedbackError>());
   useEffect(()=>{
     for(const entry of [columns.error,...themeErrors]){
-      if(!entry||!isPreferencesReadError(entry.details)||reportedReadErrors.current.has(entry))continue;
+      if(!entry||(!isPreferencesReadError(entry)&&!isInvalidPreferences(entry))||reportedReadErrors.current.has(entry))continue;
       reportedReadErrors.current.add(entry);
-      setPreferencesError(entry.details!);
+      setPreferencesError({code:entry.code,message:entry.details});
     }
   },[columns.error,themeErrors]);
   useEffect(()=>{
@@ -108,7 +109,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
             setSelectFirstAfterRefresh(true);
           }
         }
-      }catch(e){if(active)setError(errorDetails(e)||'Unbekannter Fehler bei der Sandbox-Abfrage.');}
+      }catch(e){if(active)setError(e||'Unbekannter Fehler bei der Sandbox-Abfrage.');}
       finally{inFlight=false;if(active){setLoading(false);setRefreshing(false);}}
     }
     void refresh();const timer=window.setInterval(refresh,30000);const listener=()=>void refresh();window.addEventListener('sbx-refresh',listener);
@@ -150,7 +151,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     setBusy(true);setMessage('');setActionError(null);
     try{await task();}
     catch(e){
-      if(kind==='save'&&(isInvalidPreferences(e)||isPreferencesReadError(e)))setPreferencesError(errorDetails(e));
+      if(kind==='save'&&(isInvalidPreferences(e)||isPreferencesReadError(e)))setPreferencesError(appError(e));
       else{
         const issue=keepFailureOrder(failure(kind,e),previous);
         if(issue.id==='sandbox-missing'&&sandbox){
@@ -181,7 +182,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
         const next=new Map(current);next.delete(name);return next;
       });
     }catch(e){
-      if(isInvalidPreferences(e)||isPreferencesReadError(e))setPreferencesError(errorDetails(e));
+      if(isInvalidPreferences(e)||isPreferencesReadError(e))setPreferencesError(appError(e));
       else{
         const issue=failure('organization',e);
         setOrganizationErrors(current=>new Map(current).set(name,keepFailureOrder(issue,current.get(name))));
@@ -194,8 +195,8 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     setBusy(true);setRecreateError(null);
     try{
       const {view:_,...loaded}=await api.loadPreferences();
-      setSettings(loaded);setPreferencesLoaded(true);setPreferencesError('');setMessage('Einstellungen geladen.');
-    }catch(e){setPreferencesError(errorDetails(e)||'Unbekannter Fehler beim Laden der Einstellungen.');}
+      setSettings(loaded);setPreferencesLoaded(true);setPreferencesError(null);setMessage('Einstellungen geladen.');
+    }catch(e){setPreferencesError(appError(e,'PREFERENCES_READ'));}
     finally{setBusy(false);}
   }
   async function recreatePreferences(){
@@ -205,7 +206,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     const snapshot=settingsFromSnapshot(items,settings);
     try{
       await api.recreatePreferences(snapshot,{theme,columns:columns.sizes});
-      setSettings(snapshot);setPreferencesLoaded(true);setPreferencesError('');setMessage('Einstellungen neu erstellt.');
+      setSettings(snapshot);setPreferencesLoaded(true);setPreferencesError(null);setMessage('Einstellungen neu erstellt.');
     }catch(e){setRecreateError(keepFailureOrder(failure('recreate',e),previous));}
     finally{setBusy(false);}
   }
@@ -240,7 +241,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
       await persist(createGroup(settings,name,parentGroup));
       cancelGroupForm();
     }catch(e){
-      if(isInvalidPreferences(e)||isPreferencesReadError(e))setPreferencesError(errorDetails(e));
+      if(isInvalidPreferences(e)||isPreferencesReadError(e))setPreferencesError(appError(e));
       else{
         const issue=failure('group-create',e);
         setGroupCreateError(previous=>keepFailureOrder(issue,previous));
@@ -271,7 +272,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
       setCollapsed(keepRemaining);
       setSearchCollapsed(keepRemaining);
     }catch(e){
-      if(isInvalidPreferences(e)||isPreferencesReadError(e))setPreferencesError(errorDetails(e));
+      if(isInvalidPreferences(e)||isPreferencesReadError(e))setPreferencesError(appError(e));
       else{
         const issue=failure('group-delete',e);
         groupDeleteFocus.current=name;
@@ -370,8 +371,8 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     }:undefined});
   if(recreateError)notices.push({id:'preferences-create-feedback',error:recreateError});
   if(error)notices.push({id:'inventory-feedback',error:failure('inventory',error,{hasData:updatedAt!==null,sequence:inventoryErrorSequence}),onRetry:()=>window.dispatchEvent(new Event('sbx-refresh')),retryLabel:inventoryBlocked?'Erneut prüfen':undefined});
-  if(columns.error&&!(preferencesUnreadable&&isPreferencesReadError(columns.error.details)))notices.push({id:'columns-feedback',error:columns.error,onRetry:columns.retry});
-  for(const entry of themeErrors)if(!(preferencesUnreadable&&isPreferencesReadError(entry.details)))notices.push({id:`${entry.id}-feedback`,error:entry,onRetry:entry.id==='theme'?themeState.retryStorage:themeState.retryWindow});
+  if(columns.error&&!(preferencesError&&errorCode(columns.error)===preferencesError.code))notices.push({id:'columns-feedback',error:columns.error,onRetry:columns.retry});
+  for(const entry of themeErrors)if(!(preferencesError&&entry.code===preferencesError.code))notices.push({id:`${entry.id}-feedback`,error:entry,onRetry:entry.id==='theme'?themeState.retryStorage:themeState.retryWindow});
   const actionInDetails=Boolean(!sbxUnavailable&&actionError?.sandbox&&actionError.sandbox===row?.name);
   const terminalFeedbackAboveButtons=actionInDetails&&(actionError?.error.id==='terminal'||actionError?.error.id==='shell');
   const compactClipboardFeedback=actionError?.error.id==='clipboard';

@@ -3,6 +3,7 @@ import App from './App';
 import {loadPreferences,saveViewPreferences} from '../services/sbxApi';
 import {applyTheme,systemTheme} from '../services/theme';
 import {failure,type FeedbackError} from '../models/feedback';
+import {appError} from '../models/errors';
 import '../styles/app.css';
 
 async function start() {
@@ -14,7 +15,7 @@ async function start() {
     preferences = await loadPreferences();
   } catch (error) {
     root.render(<App settings={null} initialView={{}} initialTheme={fallbackTheme}
-      preferencesError={error instanceof Error ? error.message : String(error)}/>);
+      preferencesError={appError(error,'PREFERENCES_READ')}/>);
     return;
   }
   const {view,...settings} = preferences;

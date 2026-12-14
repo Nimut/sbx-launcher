@@ -46,6 +46,9 @@ Sie starten und beenden ihren Vite-Server auf Port 1430 selbst. Sie prüfen insb
   Nach erfolgreicher Aktualisierung wird die erste Sandbox der sichtbaren Listenansicht ausgewählt. Filter und Suche
   bleiben erhalten. Bei einer leeren Liste wird keine Sandbox ausgewählt. Gespeicherte Einstellungen bleiben erhalten.
 - Ausbleibende Schreibaufrufe, wenn Einstellungen nicht geladen werden konnten.
+- Die Fehlerzuordnung anhand strukturierter Fehlercodes für Sandbox-Abfragen, Einstellungen, Speicheraktionen,
+  Terminal, Shell, Zwischenablage und Fensterrahmen. Technische Details bleiben optional; der Code bestimmt auch bei
+  fehlenden oder abweichenden Diagnosemeldungen, ob geladene Daten ausgeblendet oder gesperrt werden.
 - Fehler beim Löschen einer Gruppe erscheinen mit dem Gruppenpfad oberhalb des Gruppenbaums. Die Meldung bleibt beim
   Aus- und Einblenden der Seitenleiste erhalten. Eine Wiederholung verwendet den aktuellen Einstellungsstand und erhält
   zwischenzeitlich gespeicherte Gruppen, Zuordnungen, Favoriten, Anzeigenamen und Notizen.
@@ -121,7 +124,7 @@ Chromium und lädt HTML-Bericht, Fehlerbilder und Traces als Artefakt hoch.
 
 ## Zentrale Fixtures und API-Antworten
 
-**Alle Beispieldaten, erfolgreichen API-Antworten und technischen Fehlermeldungen stehen in
+**Alle Beispieldaten, erfolgreichen API-Antworten und strukturierten Fehlerantworten stehen in
 `src/frontend/tests/ui/fixtures.json`.**
 
 | JSON-Bereich | Inhalt |
@@ -130,7 +133,7 @@ Chromium und lädt HTML-Bericht, Fehlerbilder und Traces als Artefakt hoch.
 | `responses.load_preferences` | Gruppen, Untergruppen, Anzeigenamen, Favoriten, Notizen und Ansichtseinstellungen. |
 | `responses.inventory` | Sandbox-Liste mit laufenden, gestoppten und unbekannten Zuständen. |
 | `responses.<command>` | Erfolgreiche Antwort der jeweiligen Tauri-/Plugin-Aktion. |
-| `errors.<command>` | Technische Fehlerantworten, etwa `missing`, `timeout`, `invalid` oder `daemon`. |
+| `errors.<command>` | Fehlercode und optionale technische Diagnose der jeweiligen Aktion. |
 | `variants.longNames` | Zusätzliche Beispieldaten für lange Anzeigenamen. |
 
 `fixtures.mjs` liest diese JSON-Datei und installiert die simulierte API im isolierten Browserkontext. Jede Ansicht und
@@ -151,6 +154,29 @@ Gemeinsame Erwartungen stehen in `assertions.mjs`; `support.mjs` stellt Browsers
 Quellstand-Erkennung bereit. Weitere Zustandswechsel und Fehlerprioritäten werden in `app.spec.mjs` geprüft.
 Für jedes neue Szenario muss festgelegt werden, welches Verhalten der Test prüfen soll.
 Neue Szenarien werden in beiden Themes ausgeführt.
+
+## Fehlercodes
+
+Rust-Befehle liefern Fehler als `{code, message}`. Der Code bleibt beim Weiterreichen und beim Erstellen einer
+Fehlerbox erhalten. `message` enthält ausschließlich optionale technische Details. Die Oberfläche verwendet für
+Fehlerzuordnung, Sperren und Wiederherstellung den Code. Native Plugin-Fehler erhalten im Service der jeweiligen
+Aktion einen festen Code, etwa `CLIPBOARD_WRITE_FAILED` oder `WINDOW_THEME_FAILED`.
+
+| Code | Bedeutung |
+| --- | --- |
+| `SBX_UNAVAILABLE`, `DOCKER_UNAVAILABLE` | SBX oder Docker ist nicht verfügbar. |
+| `COMMAND_TIMEOUT`, `COMMAND_FAILED`, `INVALID_RESPONSE` | Abfrage abgebrochen, fehlgeschlagen oder Antwort ungültig. |
+| `PREFERENCES_READ`, `PREFERENCES_INVALID`, `PREFERENCES_WRITE` | Einstellungsdatei lesen, prüfen oder speichern. |
+| `DATA_DIRECTORY_UNAVAILABLE` | Das lokale Datenverzeichnis ist nicht verfügbar. |
+| `SANDBOX_MISSING` | Die gewählte Sandbox ist nicht mehr in der erfolgreich abgefragten Liste enthalten. |
+| `TERMINAL_UNAVAILABLE`, `TERMINAL_START_FAILED` | Terminal fehlt oder konnte nicht gestartet werden. |
+| `VALIDATION_FAILED`, `INVALID_SANDBOX_NAME`, `INVALID_ACTION`, `GROUP_NAME_CONFLICT` | Eingaben sind ungültig. |
+| `CLIPBOARD_WRITE_FAILED`, `WINDOW_THEME_FAILED` | Zwischenablage oder Fensterrahmen konnte nicht angepasst werden. |
+| `UNSUPPORTED_PLATFORM`, `INTERNAL` | Aktion auf dieser Plattform nicht verfügbar oder interner Fehler. |
+
+Die CLI-Anbindung verwendet Prozessstatus, Zeitlimits, JSON-Auswertung und gegebenenfalls strukturierte Fehlercodes.
+Ein nicht erfolgreicher CLI-Aufruf ohne unterstützten strukturierten Code erhält `COMMAND_FAILED`; sein Meldungstext
+wird als Diagnose angezeigt. Eine Docker-Ursache wird ausschließlich mit `DOCKER_UNAVAILABLE` ausgewiesen.
 
 ## Aussagekraft
 

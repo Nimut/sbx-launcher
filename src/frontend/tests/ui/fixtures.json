@@ -98,31 +98,83 @@
   },
   "errors": {
     "inventory": {
-      "missing": "JSON-Abfrage: sbx konnte nicht gestartet werden (Installation/PATH prüfen): Das System kann die angegebene Datei nicht finden. (os error 2)\nNamensabfrage: sbx konnte nicht gestartet werden (Installation/PATH prüfen): Das System kann die angegebene Datei nicht finden. (os error 2)",
-      "timeout": "JSON-Abfrage: Zeitlimit für sbx ls erreicht\nNamensabfrage: Zeitlimit für sbx ls erreicht",
-      "timeoutEnglish": "JSON-Abfrage: sbx ls --json timed out\nNamensabfrage: sbx ls -q timed out",
-      "invalid": "JSON-Abfrage: Ungültiges sbx-JSON: expected value at line 1 column 1\nNamensabfrage: Unerwartete Ausgabe von sbx ls -q: \"service unavailable\"",
-      "invalidFormat": "JSON-Abfrage: Unbekanntes sbx-Listenformat\nNamensabfrage: Unerwartete Ausgabe von sbx ls -q: \"service unavailable\"",
-      "invalidName": "JSON-Abfrage: Nicht unterstützter Sandbox-Name: \"invalid;name\"\nNamensabfrage: Unerwartete Ausgabe von sbx ls -q: \"invalid;name\"",
-      "daemon": "JSON-Abfrage: sbx meldet exit status 1: Docker ist nicht erreichbar.\nNamensabfrage: sbx meldet exit status 1: Docker ist nicht erreichbar.",
-      "daemonConnection": "JSON-Abfrage: sbx meldet exit status 1: Cannot connect to the Docker daemon. Is the docker daemon running?\nNamensabfrage: sbx meldet exit status 1: Cannot connect to the Docker daemon. Is the docker daemon running?",
-      "daemonStopped": "JSON-Abfrage: sbx meldet exit status 1: Docker daemon is not running.\nNamensabfrage: sbx meldet exit status 1: Docker daemon is not running."
+      "missing": {
+        "code": "SBX_UNAVAILABLE",
+        "message": "JSON-Abfrage: sbx konnte nicht gestartet werden (Installation/PATH prüfen): Das System kann die angegebene Datei nicht finden. (os error 2)\nNamensabfrage: sbx konnte nicht gestartet werden (Installation/PATH prüfen): Das System kann die angegebene Datei nicht finden. (os error 2)"
+      },
+      "timeout": {
+        "code": "COMMAND_TIMEOUT",
+        "message": "JSON-Abfrage: Zeitlimit für sbx ls erreicht\nNamensabfrage: Zeitlimit für sbx ls erreicht"
+      },
+      "invalid": {
+        "code": "INVALID_RESPONSE",
+        "message": "JSON-Abfrage: Ungültiges sbx-JSON: expected value at line 1 column 1\nNamensabfrage: Unerwartete Ausgabe von sbx ls -q: \"service unavailable\""
+      },
+      "daemon": {
+        "code": "DOCKER_UNAVAILABLE",
+        "message": "JSON-Abfrage: sbx meldet exit status 1: Docker ist nicht erreichbar.\nNamensabfrage: sbx meldet exit status 1: Docker ist nicht erreichbar."
+      },
+      "codeOverridesMessage": {
+        "code": "COMMAND_TIMEOUT",
+        "message": "sbx wurde nicht gefunden"
+      },
+      "missingWithoutDetails": {
+        "code": "SBX_UNAVAILABLE",
+        "message": ""
+      }
     },
     "load_preferences": {
-      "invalid": "/user-data/SBX-Launcher/settings.json ist ungültig: expected value at line 1 column 1",
-      "read": "/user-data/SBX-Launcher/settings.json konnte nicht gelesen werden: Zugriff verweigert. (os error 5)",
-      "readEnglish": "/user-data/SBX-Launcher/settings.json konnte nicht gelesen werden: Permission denied (os error 13)",
-      "readLocked": "/user-data/SBX-Launcher/settings.json konnte nicht gelesen werden: Die Datei wird von einem anderen Prozess verwendet. (os error 32)"
+      "invalid": {
+        "code": "PREFERENCES_INVALID",
+        "message": "/user-data/SBX-Launcher/settings.json ist ungültig: expected value at line 1 column 1"
+      },
+      "read": {
+        "code": "PREFERENCES_READ",
+        "message": "/user-data/SBX-Launcher/settings.json konnte nicht gelesen werden: Zugriff verweigert. (os error 5)"
+      },
+      "codeOverridesMessage": {
+        "code": "PREFERENCES_READ",
+        "message": "settings.json ist ungültig: misleading diagnostic"
+      },
+      "readWithoutDetails": {
+        "code": "PREFERENCES_READ",
+        "message": ""
+      }
     },
-    "save_view_preferences": "settings.json: Zugriff beim Speichern der Darstellung verweigert. (os error 5)",
-    "save_preferences": "/user-data/SBX-Launcher/settings.json konnte nicht gespeichert werden: Zugriff verweigert. (os error 5)",
-    "recreate_preferences": "/user-data/SBX-Launcher/settings.json: Die neue Datei konnte nicht gespeichert werden. Zugriff verweigert. (os error 5)",
+    "save_view_preferences": {
+      "code": "PREFERENCES_WRITE",
+      "message": "settings.json: Zugriff beim Speichern der Darstellung verweigert. (os error 5)"
+    },
+    "save_preferences": {
+      "code": "PREFERENCES_WRITE",
+      "message": "/user-data/SBX-Launcher/settings.json konnte nicht gespeichert werden: Zugriff verweigert. (os error 5)"
+    },
+    "recreate_preferences": {
+      "code": "PREFERENCES_WRITE",
+      "message": "/user-data/SBX-Launcher/settings.json: Die neue Datei konnte nicht gespeichert werden. Zugriff verweigert. (os error 5)"
+    },
     "launch_sandbox": {
-      "removed": "Sandbox existiert nicht mehr. Bitte aktualisieren.",
-      "unavailable": "Terminalstart fehlgeschlagen: Das System kann die angegebene Datei nicht finden. (os error 2)"
+      "removed": {
+        "code": "SANDBOX_MISSING",
+        "message": "Sandbox existiert nicht mehr. Bitte aktualisieren."
+      },
+      "unavailable": {
+        "code": "TERMINAL_START_FAILED",
+        "message": "Terminalstart fehlgeschlagen: Das System kann die angegebene Datei nicht finden. (os error 2)"
+      },
+      "removedWithoutDetails": {
+        "code": "SANDBOX_MISSING",
+        "message": ""
+      }
     },
-    "plugin:clipboard-manager|write_text": "Zwischenablage konnte nicht geöffnet werden: Zugriff verweigert.",
-    "plugin:window|set_theme": "Fensterdarstellung konnte vom Betriebssystem nicht gesetzt werden."
+    "plugin:clipboard-manager|write_text": {
+      "code": "CLIPBOARD_WRITE_FAILED",
+      "message": "Zwischenablage konnte nicht geöffnet werden: Zugriff verweigert."
+    },
+    "plugin:window|set_theme": {
+      "code": "WINDOW_THEME_FAILED",
+      "message": "Fensterdarstellung konnte vom Betriebssystem nicht gesetzt werden."
+    }
   },
   "variants": {
     "sharedGroup": {
@@ -150,6 +202,11 @@
     "longNames": {
       "label": "Kundenportal für Entwicklung, Integration und Qualitätssicherung",
       "note": "Ein längerer Anzeigename zur Prüfung von Umbruch und Spaltenbreiten."
-    }
+    },
+    "errorDiagnostics": [
+      "",
+      "A different diagnostic",
+      "settings.json ist ungültig: Sandbox existiert nicht mehr. sbx wurde nicht gefunden"
+    ]
   }
 }

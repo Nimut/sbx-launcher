@@ -24,6 +24,7 @@ export function installFixtures({theme,features,fixtures,options={}}) {
   if(options.noSavedTheme)delete view.theme;
   const state={settings,inventory,view,failures:{...options.failures},loading:options.loading??false,busy:false,calls:[],requests:[],unexpected:[]};
   window.__SBX_SCREENSHOTS__=state;
+  const reject=error=>{throw features.errorCodes?structuredClone(error):Error(error.message);};
   const NativeDate=Date;
   const fixedTime=NativeDate.parse(fixtures.clock);
   window.Date=class extends NativeDate {
@@ -35,46 +36,49 @@ export function installFixtures({theme,features,fixtures,options={}}) {
     state.calls.push(command);state.requests.push({command,args:structuredClone(args)});
     if(command==='load_preferences'){
       if(state.preferencesLoading)await new Promise(resolve=>{state.finishPreferencesLoading=()=>{state.preferencesLoading=false;resolve();};});
-      if(state.failures.preferences)throw Error(fixtures.errors.load_preferences[state.failures.preferences]);
+      if(state.failures.preferences)reject(fixtures.errors.load_preferences[state.failures.preferences]);
       return {...state.settings,view:state.view};
     }
     if(command==='inventory'){
       if(state.loading)return new Promise(resolve=>{state.finishLoading=()=>{state.loading=false;resolve(state.inventory);};});
-      if(state.failures.inventory)throw Error(fixtures.errors.inventory[state.failures.inventory]);
+      if(state.failures.inventory){
+        const error=fixtures.errors.inventory[state.failures.inventory];
+        throw features.typedInventoryErrors?structuredClone(error):Error(error.message);
+      }
       return state.inventory;
     }
     if(command==='save_view_preferences'){
       if(state.viewSaving)await new Promise(resolve=>{state.finishViewSaving=()=>{state.viewSaving=false;resolve();};});
-      if(state.failures.preferences)throw Error(fixtures.errors.load_preferences[state.failures.preferences]);
-      if(state.failures.viewSave)throw Error(fixtures.errors.save_view_preferences);
+      if(state.failures.preferences)reject(fixtures.errors.load_preferences[state.failures.preferences]);
+      if(state.failures.viewSave)reject(fixtures.errors.save_view_preferences);
       state.view={...state.view,...args.view};return fixtures.responses[command];
     }
     if(command==='save_preferences'){
       if(state.saving)await new Promise(resolve=>{state.finishSaving=()=>{state.saving=false;resolve();};});
-      if(state.failures.preferences)throw Error(fixtures.errors.load_preferences[state.failures.preferences]);
-      if(state.failures.save)throw Error(fixtures.errors.save_preferences);
+      if(state.failures.preferences)reject(fixtures.errors.load_preferences[state.failures.preferences]);
+      if(state.failures.save)reject(fixtures.errors.save_preferences);
       state.settings=args.settings;return fixtures.responses.save_preferences;
     }
     if(command==='recreate_preferences'){
       if(state.recreating)await new Promise(resolve=>{state.finishRecreating=()=>{state.recreating=false;resolve();};});
-      if(state.failures.recreate)throw Error(fixtures.errors.recreate_preferences);
+      if(state.failures.recreate)reject(fixtures.errors.recreate_preferences);
       state.settings=structuredClone(args.settings);state.view=structuredClone(args.view);
       state.failures.preferences=null;
       return fixtures.responses.recreate_preferences;
     }
     if(command==='launch_sandbox'){
       if(state.busy)return new Promise(resolve=>{state.finishAction=()=>{state.busy=false;resolve(fixtures.responses[command]);};});
-      if(state.failures.launch)throw Error(fixtures.errors.launch_sandbox[state.failures.launch==='removed'?'removed':'unavailable']);
+      if(state.failures.launch)reject(fixtures.errors.launch_sandbox[state.failures.launch===true?'unavailable':state.failures.launch]);
       return fixtures.responses[command];
     }
     if(command==='plugin:clipboard-manager|write_text'){
       if(state.copying)await new Promise(resolve=>{state.finishCopying=()=>{state.copying=false;resolve();};});
-      if(state.failures.clipboard)throw Error(fixtures.errors[command]);
+      if(state.failures.clipboard)reject(fixtures.errors[command]);
       return fixtures.responses[command];
     }
     if(command==='plugin:window|set_theme'){
       if(state.windowApplying)await new Promise(resolve=>{state.finishWindowApplying=()=>{state.windowApplying=false;resolve();};});
-      if(state.failures.windowTheme)throw Error(fixtures.errors[command]);
+      if(state.failures.windowTheme)reject(fixtures.errors[command]);
       return fixtures.responses[command];
     }
     state.unexpected.push(command);

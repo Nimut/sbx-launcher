@@ -13,13 +13,14 @@ const root=fileURLToPath(new URL('../../../',import.meta.url));
 function fixtureApi(failures={}){
   const context=createContext({structuredClone,fixtures:fixtureData,options:{failures}});
   runInContext('window=globalThis',context);
-  runInContext(`(${installFixtures.toString()})({theme:'dark',features:{nestedGroups:true},fixtures,options});`,context);
+  runInContext(`(${installFixtures.toString()})({theme:'dark',features:{nestedGroups:true,typedInventoryErrors:true,errorCodes:true},fixtures,options});`,context);
   return context.__TAURI_INTERNALS__.invoke;
 }
 
 test('UI fixtures support the current settings.json interface',async()=>{
   const features=await inspectFeatures(root);
   assert.equal(features.unifiedPreferences,true);
+  assert.equal(features.typedInventoryErrors,true);
   const expected=structuredClone(fixtureData.responses.load_preferences);
   expected.view.theme='dark';
   assert.deepEqual(structuredClone(await fixtureApi()('load_preferences')),expected);
@@ -52,7 +53,16 @@ test('settings failures use the diagnostics defined for settings.json',async()=>
     [{viewSave:true},'save_view_preferences',fixtureData.errors.save_view_preferences],
     [{save:true},'save_preferences',fixtureData.errors.save_preferences],
   ]){
-    assert.match(diagnostic,/settings\.json/);
-    await assert.rejects(fixtureApi(failures)(command),error=>error.message===diagnostic);
+    assert.match(diagnostic.message,/settings\.json/);
+    await assert.rejects(fixtureApi(failures)(command),error=>{assert.deepEqual(structuredClone(error),diagnostic);return true;});
+  }
+});
+
+test('inventory fixtures reject with the structured IPC errors',async()=>{
+  for(const [variant,expected] of Object.entries(fixtureData.errors.inventory)){
+    await assert.rejects(fixtureApi({inventory:variant})('inventory'),error=>{
+      assert.deepEqual(structuredClone(error),expected);
+      return true;
+    });
   }
 });
