@@ -1,1 +1,1 @@
-{"$schema":"../gen/schemas/desktop-schema.json","identifier":"main-local","description":"Local launcher window; theme control and clipboard write","windows":["main"],"permissions":["core:default","core:window:allow-set-theme","clipboard-manager:allow-write-text"]}
+{"$schema":"../gen/schemas/desktop-schema.json","identifier":"main-local","description":"Local launcher window; startup visibility, theme control and clipboard write","windows":["main"],"permissions":["core:default","core:window:allow-set-theme","core:window:allow-show","clipboard-manager:allow-write-text"]}

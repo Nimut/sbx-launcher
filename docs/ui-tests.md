@@ -28,6 +28,8 @@ Die UI-Tests prüfen den aktuellen Arbeitsstand jeweils im Dark und Light Mode.
 Sie starten und beenden ihren Vite-Server auf Port 1430 selbst. Sie prüfen insbesondere:
 
 - Filter, Suche und leere Zustände anhand der tatsächlich angezeigten Ergebnisse.
+- Das erstmalige Anzeigen des Fensters nach geladenen Einstellungen, angewendetem Farbschema und der ersten
+  Sandbox-Abfrage oder einer Fehlermeldung. Spätere Aktualisierungen öffnen das Fenster kein zweites Mal.
 - Auswahl und Status einer Sandbox, Tooltips und Screenreader-Beschriftung der Statuspunkte.
 - Gruppeneingabe, Bearbeitung, Löschbestätigung und gespeicherte/ungespeicherte Formulare.
 - Kopfbereich der Detailansicht mit festgelegten Schriftgrößen, Symbolgröße und Abständen.

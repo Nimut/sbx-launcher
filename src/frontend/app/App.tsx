@@ -9,6 +9,7 @@ import {command,createGroup,deleteGroup,emptySettings,filterRows,groupHierarchy,
 import SandboxEditor from '../components/SandboxEditor';
 import useResizableColumns from '../components/useResizableColumns';
 import useTheme from '../components/useTheme';
+import useStartupWindow from '../components/useStartupWindow';
 import Feedback,{type FeedbackAction} from '../components/Feedback';
 import {failure,keepFailureOrder,nextFailureSequence,isSbxUnavailable,isDockerUnavailable,isInventoryTimeout,isInvalidInventoryResponse,isInvalidPreferences,isPreferencesReadError,type FailureKind,type FeedbackError} from '../models/feedback';
 import {appError,errorCode,type AppError} from '../models/errors';
@@ -396,6 +397,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
       }});
   }
   notices.sort((a,b)=>b.error.sequence-a.error.sequence);
+  useStartupWindow(themeState.windowReady&&(!loading||notices.length>0));
   const feedbackError=notices.length>0;
   const feedbackSuccess=!feedbackError&&!refreshing&&!busy&&(Boolean(message)||updatedAt!==null);
   const feedbackMessage=feedbackError ? notices.map(notice=>notice.error.title).join(' · ')

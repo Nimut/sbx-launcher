@@ -22,6 +22,8 @@ beim Öffnen eine Sicherheitsmeldung anzeigen.
 
 Beim Schließen merkt sich der Launcher Fenstergröße, Position und Maximierungszustand und stellt sie beim nächsten
 Start wieder her. Wenn du das Fenster maximiert schließt, startet es wieder maximiert.
+Das Fenster wird erst sichtbar, wenn seine Größe wiederhergestellt und die ersten Daten geladen sind oder eine
+Fehlermeldung angezeigt werden kann.
 
 Beim ersten Start übernimmt der Launcher die helle oder dunkle Darstellung des Betriebssystems. Über den
 Sonne/Mond-Schalter in der Kopfleiste wechselst du jederzeit zwischen beiden Ansichten. Der aktuelle Modus wird

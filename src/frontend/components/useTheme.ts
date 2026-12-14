@@ -11,6 +11,7 @@ export default function useTheme(initialTheme:Theme, persist:boolean, initialSto
   const [storageError,setStorageError] = useState<FeedbackError|null>(initialStorageError);
   const [windowError,setWindowError] = useState<FeedbackError|null>(null);
   const [retryAttempt,setRetryAttempt] = useState(0);
+  const [windowReady,setWindowReady] = useState(!isTauri());
 
   useLayoutEffect(()=>applyTheme(theme),[theme]);
   useEffect(()=>{
@@ -23,7 +24,7 @@ export default function useTheme(initialTheme:Theme, persist:boolean, initialSto
           const issue=failure('window',error);
           setWindowError(previous=>keepFailureOrder(issue,previous));
         }
-      });
+      }).finally(()=>{if(active)setWindowReady(true);});
     }
     return ()=>{active=false;};
   },[theme,retryAttempt]);
@@ -52,5 +53,5 @@ export default function useTheme(initialTheme:Theme, persist:boolean, initialSto
     if (windowError) setRetryAttempt(attempt=>attempt+1);
   }
 
-  return {theme,toggleTheme,retryStorage,retryWindow,errors:[storageError,windowError].filter((error):error is FeedbackError=>error!==null)};
+  return {theme,toggleTheme,retryStorage,retryWindow,windowReady,errors:[storageError,windowError].filter((error):error is FeedbackError=>error!==null)};
 }

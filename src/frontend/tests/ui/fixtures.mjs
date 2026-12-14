@@ -22,7 +22,9 @@ export function installFixtures({theme,features,fixtures,options={}}) {
   if(options.longNames)Object.assign(settings.entries['web-portal'],fixtures.variants.longNames);
   if(!features.nestedGroups)delete settings.groupParents;
   if(options.noSavedTheme)delete view.theme;
-  const state={settings,inventory,view,failures:{...options.failures},loading:options.loading??false,busy:false,calls:[],requests:[],unexpected:[]};
+  const state={settings,inventory,view,failures:{...options.failures},loading:options.loading??false,
+    preferencesLoading:options.preferencesLoading??false,windowApplying:options.windowApplying??false,
+    windowVisible:!features.deferredWindow,windowShows:[],busy:false,calls:[],requests:[],unexpected:[]};
   window.__SBX_SCREENSHOTS__=state;
   const reject=error=>{throw features.errorCodes?structuredClone(error):Error(error.message);};
   const NativeDate=Date;
@@ -40,7 +42,7 @@ export function installFixtures({theme,features,fixtures,options={}}) {
       return {...state.settings,view:state.view};
     }
     if(command==='inventory'){
-      if(state.loading)return new Promise(resolve=>{state.finishLoading=()=>{state.loading=false;resolve(state.inventory);};});
+      if(state.loading)await new Promise(resolve=>{state.finishLoading=()=>{state.loading=false;resolve();};});
       if(state.failures.inventory){
         const error=fixtures.errors.inventory[state.failures.inventory];
         throw features.typedInventoryErrors?structuredClone(error):Error(error.message);
@@ -79,6 +81,21 @@ export function installFixtures({theme,features,fixtures,options={}}) {
     if(command==='plugin:window|set_theme'){
       if(state.windowApplying)await new Promise(resolve=>{state.finishWindowApplying=()=>{state.windowApplying=false;resolve();};});
       if(state.failures.windowTheme)reject(fixtures.errors[command]);
+      return fixtures.responses[command];
+    }
+    if(command==='plugin:window|show'){
+      const app=document.querySelector('.app');
+      state.windowShows.push({
+        theme:document.documentElement.dataset.theme,
+        rows:[...document.querySelectorAll('.sandbox')].map(element=>element.dataset.sandboxName),
+        selected:document.querySelector('.sandbox.selected')?.dataset.sandboxName??null,
+        detailsVisible:Boolean(document.querySelector('.detail-top')?.getClientRects().length),
+        errors:[...document.querySelectorAll('.feedback-title')].map(element=>element.textContent),
+        loading:[...document.querySelectorAll('p.empty')].some(element=>element.textContent.includes('werden geladen')),
+        layout:app?.className,fonts:document.fonts.status,
+        sidebarWidth:app?getComputedStyle(app).getPropertyValue('--sidebar-width').trim():null,
+      });
+      state.windowVisible=true;
       return fixtures.responses[command];
     }
     state.unexpected.push(command);
