@@ -95,7 +95,8 @@
     "launch_sandbox": null,
     "plugin:clipboard-manager|write_text": null,
     "plugin:window|set_theme": null,
-    "plugin:window|show": null
+    "plugin:window|show": null,
+    "show_main_window": null
   },
   "errors": {
     "inventory": {
@@ -207,6 +208,10 @@
     "plugin:window|set_theme": {
       "code": "WINDOW_THEME_FAILED",
       "message": "Fensterdarstellung konnte vom Betriebssystem nicht gesetzt werden."
+    },
+    "show_main_window": {
+      "code": "WINDOW_SHOW_FAILED",
+      "message": "Das Hauptfenster konnte nicht angezeigt werden: Beispiel einer nativen Fehlermeldung."
     }
   },
   "variants": {

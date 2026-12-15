@@ -31,6 +31,10 @@ Beim Schließen merkt sich der Launcher Fenstergröße, Position und Maximierung
 Start wieder her. Wenn du das Fenster maximiert schließt, startet es wieder maximiert.
 Das Fenster wird erst sichtbar, wenn seine Größe wiederhergestellt und die ersten Daten geladen sind oder eine
 Fehlermeldung angezeigt werden kann.
+Nach zehn Sekunden ohne bestätigte Anzeige erscheint ein nativer Systemdialog mit `STARTUP_TIMEOUT`.
+Kann das fertige Hauptfenster nicht angezeigt werden, erscheint der Dialog sofort mit `WINDOW_SHOW_FAILED`.
+Er enthält technische Details sowie die Optionen „Neu starten“ und „Beenden“. Ein Neustart öffnet eine neue
+App-Instanz und lädt alle Daten erneut. Auch das Schließen des Dialogs beendet die App.
 
 Beim ersten Start übernimmt der Launcher die helle oder dunkle Darstellung des Betriebssystems. Über den
 Sonne/Mond-Schalter in der Kopfleiste wechselst du jederzeit zwischen beiden Ansichten. Der aktuelle Modus wird
@@ -124,6 +128,7 @@ Interne Vorgaben für Rust und Frontend stehen gemeinsam in `src/app-config.json
 
 | Einstellung | Bedeutung |
 | --- | --- |
+| `startup.showTimeoutMs` | Zeitlimit für das verborgene Startfenster in Millisekunden. |
 | `sbx.minimumVersion` | Benötigte SBX-Version. |
 | `sbx.queryTimeoutMs` | Zeitlimit einer CLI-Abfrage in Millisekunden. |
 | `sbx.refreshIntervalMs` | Intervall der automatischen Listenaktualisierung in Millisekunden. |

@@ -30,6 +30,7 @@ Sie starten und beenden ihren Vite-Server auf Port 1430 selbst. Sie prüfen insb
 - Filter, Suche und leere Zustände anhand der tatsächlich angezeigten Ergebnisse.
 - Das erstmalige Anzeigen des Fensters nach geladenen Einstellungen, angewendetem Farbschema und der ersten
   Sandbox-Abfrage oder einer Fehlermeldung. Spätere Aktualisierungen öffnen das Fenster kein zweites Mal.
+  Das Anzeigen gilt erst nach Bestätigung als erfolgreich. Anzeigefehler werden vom nativen Startcontroller behandelt.
 - Die Mindestversion SBX 0.35.0 und eine nicht ermittelbare CLI-Version: Das Fenster zeigt einen verständlichen
   Fehler mit Aktualisierungs- bzw. Prüfhinweis. SBX-Daten werden bis zur erfolgreichen Wiederholung ausgeblendet.
   Geladene Gruppen und ungespeicherte Eingaben bleiben erhalten. Versionsfehler beim Terminal- oder Shellstart
@@ -171,6 +172,27 @@ Quellstand-Erkennung bereit. Weitere Zustandswechsel und Fehlerprioritäten werd
 Für jedes neue Szenario muss festgelegt werden, welches Verhalten der Test prüfen soll.
 Neue Szenarien werden in beiden Themes ausgeführt.
 
+## Native Startabsicherung
+
+Ein nativer Wächter startet beim Erstellen des Hauptfensters. `startup.showTimeoutMs` in `src/app-config.json` legt
+das Zeitlimit fest, standardmäßig zehn Sekunden. Bei erfolgreichem Anzeigen wird der Wächter beendet.
+Im regulären Start erscheint das Hauptfenster mit geladenen Daten oder einer darstellbaren Fehlermeldung und fertigem
+Layout. Nach zehn Sekunden ohne Bestätigung öffnet der Wächter einen nativen Systemdialog mit `STARTUP_TIMEOUT`.
+Ein fehlgeschlagener Anzeigeversuch löst den Dialog sofort mit `WINDOW_SHOW_FAILED` aus.
+Titel und Meldung richten sich nach dem Fehlercode. Der Meldungstext enthält technische Details.
+
+„Neu starten“ startet den gesamten Prozess neu; Einstellungen, SBX-Pfad und Version werden erneut geladen bzw. geprüft.
+„Beenden“, Escape und das Schließen des Dialogs beenden die App. Der Systemdialog benötigt keine React-Initialisierung.
+Das Hauptfenster bleibt im Fehlerfall verborgen. Verspätete Startmeldungen werden abgewiesen, sobald der Dialog
+ausgelöst wurde. Dateizugriffe für Einstellungen laufen außerhalb des UI-Threads.
+
+Die Rust-Tests prüfen normalen Start, Zeitlimit, Anzeigefehler, konkurrierende und verspätete Meldungen sowie die
+Auswahl zwischen Neustart und Beenden. Die UI-Tests prüfen den regulären Start, ausstehende Bestätigungen und den
+Umgang des Frontends mit einem fehlgeschlagenen Anzeigeaufruf in beiden Themes.
+Verzögertes erstmaliges Speichern der Darstellung und ausstehende Schriftinitialisierung halten das Fenster ebenfalls
+bis zur fertigen Ansicht verborgen. Die Rust-Tests synchronisieren konkurrierende Aufrufe und prüfen, dass ein bereits
+wartender Wächter bei Erfolg oder Anzeigefehler vor seinem Zeitlimit benachrichtigt wird.
+
 ## Fehlercodes
 
 Rust-Befehle liefern Fehler als `{code, message}` und ergänzen bei bekanntem SBX-Pfad das optionale Feld `sbxPath`.
@@ -191,6 +213,8 @@ Aktion einen festen Code, etwa `CLIPBOARD_WRITE_FAILED` oder `WINDOW_THEME_FAILE
 | `TERMINAL_UNAVAILABLE`, `TERMINAL_START_FAILED` | Terminal fehlt oder konnte nicht gestartet werden. |
 | `VALIDATION_FAILED`, `INVALID_SANDBOX_NAME`, `INVALID_ACTION`, `GROUP_NAME_CONFLICT` | Eingaben sind ungültig. |
 | `CLIPBOARD_WRITE_FAILED`, `WINDOW_THEME_FAILED` | Zwischenablage oder Fensterrahmen konnte nicht angepasst werden. |
+| `WINDOW_SHOW_FAILED` | Das Hauptfenster konnte nicht angezeigt werden. |
+| `STARTUP_TIMEOUT` | Die Initialisierung wurde nicht innerhalb des Startzeitlimits abgeschlossen. |
 | `UNSUPPORTED_PLATFORM`, `INTERNAL` | Aktion auf dieser Plattform nicht verfügbar oder interner Fehler. |
 
 Die CLI-Anbindung verwendet Prozessstatus, Zeitlimits, JSON-Auswertung und gegebenenfalls strukturierte Fehlercodes.

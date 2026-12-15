@@ -23,6 +23,8 @@ pub enum ErrorCode {
     UnsupportedPlatform,
     ClipboardWriteFailed,
     WindowThemeFailed,
+    WindowShowFailed,
+    StartupTimeout,
     GroupNameConflict,
     Internal,
 }

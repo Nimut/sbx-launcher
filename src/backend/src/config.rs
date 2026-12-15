@@ -5,8 +5,15 @@ use crate::error::{AppError, Result};
 
 #[derive(Deserialize)]
 pub(crate) struct AppConfig {
+    pub startup: StartupConfig,
     pub sbx: SbxConfig,
     pub layout: LayoutConfig,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct StartupConfig {
+    pub show_timeout_ms: u64,
 }
 
 #[derive(Deserialize)]

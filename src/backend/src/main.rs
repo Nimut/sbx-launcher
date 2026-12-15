@@ -5,6 +5,7 @@ mod error;
 mod models;
 mod preferences;
 mod sbx;
+mod startup;
 mod terminal;
 mod version;
 #[cfg(test)]
@@ -13,6 +14,7 @@ mod tests;
 fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_dialog::init())
         .plugin(
             tauri_plugin_window_state::Builder::default()
                 .with_state_flags(
@@ -22,7 +24,8 @@ fn main() {
                 )
                 .build(),
         )
-        .invoke_handler(tauri::generate_handler![commands::inventory, commands::load_preferences, commands::save_preferences, commands::save_view_preferences, commands::recreate_preferences, commands::launch_sandbox])
+        .setup(|app| { startup::install(app)?; Ok(()) })
+        .invoke_handler(tauri::generate_handler![commands::show_main_window, commands::inventory, commands::load_preferences, commands::save_preferences, commands::save_view_preferences, commands::recreate_preferences, commands::launch_sandbox])
         .run(tauri::generate_context!())
         .expect("SBX Launcher konnte nicht gestartet werden");
 }

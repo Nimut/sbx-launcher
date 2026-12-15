@@ -55,6 +55,43 @@ test('Startfenster bleibt während Einstellungen und Sandbox-Abfrage verborgen u
   await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
 });
 
+test('Startfenster wartet auch auf das erstmalige Speichern der Darstellung und anschließend auf die Sandbox-Daten',async({page,baseURL},testInfo)=>{
+  const runtimeErrors=[];
+  page.on('pageerror',error=>runtimeErrors.push(String(error)));
+  await page.addInitScript(installFixtures,{theme:testInfo.project.name,features,fixtures:fixtureData,
+    options:{noSavedTheme:true,viewSaving:true,loading:true}});
+  await page.goto(baseURL,{waitUntil:'networkidle'});
+  await page.waitForFunction(()=>typeof window.__SBX_SCREENSHOTS__.finishViewSaving==='function');
+  await expect(page.locator('.app')).toHaveCount(0);
+  await assertHidden(page);
+  expect(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.calls.filter(command=>command==='inventory'))).toEqual([]);
+  await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishViewSaving());
+  await page.waitForFunction(()=>typeof window.__SBX_SCREENSHOTS__.finishLoading==='function');
+  await expect(page.locator('.app')).toBeVisible();
+  await assertHidden(page);
+  await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishLoading());
+  const shown=await firstShow(page);
+  expect(shown.rows).toHaveLength(fixtureData.responses.inventory.length);
+  expect(shown.errors).toEqual([]);
+  expect(shown.loading).toBe(false);
+  expect(shown.theme).toBe(testInfo.project.name);
+  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+});
+
+test('Startfenster bleibt bei ausstehender Schriftinitialisierung verborgen und zeigt danach die fertige Ansicht einmal',async({page,baseURL},testInfo)=>{
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,
+    scenario:{options:{fontsLoading:true}}});
+  await expect(page.locator('.sandbox')).toHaveCount(fixtureData.responses.inventory.length);
+  await assertHidden(page);
+  expect(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.calls.filter(command=>command==='show_main_window'))).toEqual([]);
+  await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishFontsLoading());
+  const shown=await firstShow(page);
+  expect(shown.rows).toHaveLength(fixtureData.responses.inventory.length);
+  expect(shown.detailsVisible).toBe(true);
+  expect(shown.loading).toBe(false);
+  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+});
+
 for(const variant of ['missing','timeout']){
   test(`Startfenster erscheint nach fehlgeschlagener Sandbox-Abfrage mit dem Fehler ${variant}`,async({page,baseURL},testInfo)=>{
     const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,
@@ -129,5 +166,32 @@ test('Startfenster enthält beim Anzeigen bereits das angepasste Layout mit Deta
   expect(shown.detailsVisible).toBe(true);
   expect(shown.rows).toHaveLength(fixtureData.responses.inventory.length);
   expect(shown.fonts).toBe('loaded');
+  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+});
+
+test('Startfenster wird erst nach Bestätigung als angezeigt behandelt und erhält keine doppelten Aufrufe',async({page,baseURL},testInfo)=>{
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,
+    scenario:{options:{windowShowing:true}}});
+  await page.waitForFunction(()=>typeof window.__SBX_SCREENSHOTS__.finishWindowShowing==='function');
+  await assertHidden(page);
+  await page.getByRole('button',{name:'Aktualisieren',exact:true}).click();
+  await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
+  expect(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.calls.filter(command=>command==='show_main_window').length)).toBe(1);
+  await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishWindowShowing());
+  const shown=await firstShow(page);
+  expect(shown.rows).toHaveLength(fixtureData.responses.inventory.length);
+  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+});
+
+test('Fehlgeschlagener Anzeigeaufruf bleibt dem nativen Startcontroller überlassen und wird nicht automatisch wiederholt',async({page,baseURL},testInfo)=>{
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,
+    scenario:{options:{failures:{showWindow:true}}}});
+  await expect.poll(()=>page.evaluate(()=>window.__SBX_SCREENSHOTS__.calls.filter(command=>command==='show_main_window').length)).toBe(1);
+  await assertHidden(page);
+  await expect(page.locator('#startup-feedback')).toHaveCount(0);
+  await page.getByRole('button',{name:'Aktualisieren',exact:true}).click();
+  await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
+  await assertHidden(page);
+  expect(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.calls.filter(command=>command==='show_main_window').length)).toBe(1);
   await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
 });

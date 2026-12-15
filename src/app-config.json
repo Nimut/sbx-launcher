@@ -1,4 +1,7 @@
 {
+  "startup": {
+    "showTimeoutMs": 10000
+  },
   "sbx": {
     "minimumVersion": "0.35.0",
     "queryTimeoutMs": 5000,

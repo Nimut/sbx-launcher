@@ -33,8 +33,14 @@ export function installFixtures({theme,features,fixtures,options={}}) {
   if(options.noSavedTheme)delete view.theme;
   const state={settings,inventory,view,failures:{...options.failures},loading:options.loading??false,
     preferencesLoading:options.preferencesLoading??false,windowApplying:options.windowApplying??false,
-    windowVisible:!features.deferredWindow,windowShows:[],busy:false,calls:[],requests:[],unexpected:[]};
+    windowVisible:!features.deferredWindow,windowShowing:options.windowShowing??false,
+    viewSaving:options.viewSaving??false,fontsLoading:options.fontsLoading??false,
+    windowShows:[],busy:false,calls:[],requests:[],unexpected:[]};
   window.__SBX_SCREENSHOTS__=state;
+  if(state.fontsLoading){
+    const ready=new Promise(resolve=>{state.finishFontsLoading=()=>{state.fontsLoading=false;resolve(document.fonts);};});
+    Object.defineProperty(document.fonts,'ready',{get:()=>ready});
+  }
   const reject=error=>{throw features.errorCodes?structuredClone(error):Error(error.message);};
   const NativeDate=Date;
   const fixedTime=NativeDate.parse(fixtures.clock);
@@ -92,7 +98,9 @@ export function installFixtures({theme,features,fixtures,options={}}) {
       if(state.failures.windowTheme)reject(fixtures.errors[command]);
       return fixtures.responses[command];
     }
-    if(command==='plugin:window|show'){
+    if(command==='show_main_window'||command==='plugin:window|show'){
+      if(state.windowShowing)await new Promise(resolve=>{state.finishWindowShowing=()=>{state.windowShowing=false;resolve();};});
+      if(state.failures.showWindow)reject(fixtures.errors.show_main_window);
       const app=document.querySelector('.app');
       state.windowShows.push({
         theme:document.documentElement.dataset.theme,

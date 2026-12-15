@@ -1,6 +1,12 @@
 use crate::{error::{AppError, ErrorCode, Result}, models::{Sandbox, Settings}, preferences::{self, Preferences, ViewSettings}, sbx, terminal::Action};
 
 #[tauri::command]
+pub async fn show_main_window(app: tauri::AppHandle) -> Result<()> {
+    tauri::async_runtime::spawn_blocking(move || crate::startup::show(&app))
+        .await.map_err(|error| AppError::new(ErrorCode::WindowShowFailed, error.to_string()))?
+}
+
+#[tauri::command]
 pub async fn inventory() -> Result<Vec<Sandbox>> {
     tauri::async_runtime::spawn_blocking(sbx::list_sandboxes).await.map_err(|e| AppError::internal(e.to_string()))?
 }
