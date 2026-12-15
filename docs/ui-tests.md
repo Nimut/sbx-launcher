@@ -132,6 +132,8 @@ Alle UI-Testausgaben liegen im gitignorierten Verzeichnis `test-artifacts/ui/`:
 
 `.github/workflows/test-ui.yml` führt die Tests bei Branch-Pushes und Pull Requests aus. Der Workflow installiert
 Chromium und lädt HTML-Bericht, Fehlerbilder und Traces als Artefakt hoch.
+Der CI-Job hat einschließlich Installation ein Zeitbudget von 15 Minuten. Einzelne Tests behalten ihr Zeitlimit
+von 30 Sekunden. Jeder Test wird pro Durchlauf genau einmal ausgeführt.
 
 ## Zentrale Fixtures und API-Antworten
 
