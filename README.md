@@ -27,6 +27,10 @@ Gruppen, Sandboxes und Detailinformationen werden bis zur erfolgreichen Prüfung
 Für die Builds sind keine Entwicklerzertifikate oder Apple-Notarisierung eingerichtet. Windows und macOS können
 beim Öffnen eine Sicherheitsmeldung anzeigen.
 
+Wenn du den Launcher erneut startest, kommt das bereits geöffnete Fenster in den Vordergrund. Ein minimiertes
+Fenster wird dabei wiederhergestellt. Während der Launcher noch lädt oder der Startdialog geöffnet ist, bleibt
+das Hauptfenster verborgen. Unter Linux erkennt der Launcher weitere Starts über den D-Bus der Desktop-Sitzung.
+
 Beim Schließen merkt sich der Launcher Fenstergröße, Position und Maximierungszustand und stellt sie beim nächsten
 Start wieder her. Wenn du das Fenster maximiert schließt, startet es wieder maximiert.
 Das Fenster wird erst sichtbar, wenn seine Größe wiederhergestellt und die ersten Daten geladen sind oder eine

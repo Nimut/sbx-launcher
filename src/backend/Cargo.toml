@@ -15,3 +15,4 @@ serde_json = "1"
 tempfile = "3"
 semver = { version = "1", features = ["serde"] }
 tauri-plugin-dialog = "2"
+tauri-plugin-single-instance = "2"

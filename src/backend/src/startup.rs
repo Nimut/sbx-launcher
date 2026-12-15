@@ -19,6 +19,11 @@ enum StartupPhase {
 }
 
 impl StartupWindow {
+    fn can_focus(&self) -> bool {
+        // The UI thread may be handling a second launch while reveal waits for it.
+        self.phase.try_lock().is_ok_and(|phase| matches!(*phase, StartupPhase::Shown))
+    }
+
     fn reveal(&self, visible: impl FnOnce() -> bool, show: impl FnOnce() -> Result<()>) -> Result<()> {
         let mut phase = self.phase.lock().map_err(|error| show_error(error.to_string()))?;
         match &*phase {
@@ -60,6 +65,19 @@ impl StartupWindow {
 
 fn show_error(message: impl Into<String>) -> AppError {
     AppError::new(ErrorCode::WindowShowFailed, message)
+}
+
+pub(crate) fn focus_existing(app: &AppHandle) {
+    // The single-instance plugin can receive a launch even before setup has run.
+    if !app.try_state::<StartupWindow>().is_some_and(|state| state.can_focus()) {
+        return;
+    }
+    if let Some(window) = app.get_webview_window("main") {
+        if window.is_minimized().unwrap_or(false) {
+            let _ = window.unminimize();
+        }
+        let _ = window.set_focus();
+    }
 }
 
 pub(crate) fn show(app: &AppHandle) -> Result<()> {
@@ -128,6 +146,28 @@ mod tests {
         // The worker still owns the mutex until it atomically starts waiting.
         // A subsequent reveal therefore cannot race ahead of the condvar wait.
         outcome
+    }
+
+    #[test]
+    fn a_second_launch_can_focus_only_a_confirmed_window() {
+        let state = StartupWindow::default();
+        assert!(!state.can_focus());
+        state.reveal(|| false, || {
+            assert!(!state.can_focus());
+            Ok(())
+        }).unwrap();
+        assert!(state.can_focus());
+    }
+
+    #[test]
+    fn a_second_launch_cannot_bypass_the_startup_dialog() {
+        let timeout = StartupWindow::default();
+        timeout.wait(Duration::ZERO).unwrap();
+        assert!(!timeout.can_focus());
+
+        let failed = StartupWindow::default();
+        failed.reveal(|| false, || Err(show_error("diagnostic"))).unwrap_err();
+        assert!(!failed.can_focus());
     }
 
     #[test]

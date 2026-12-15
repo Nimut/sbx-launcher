@@ -195,6 +195,18 @@ Verzögertes erstmaliges Speichern der Darstellung und ausstehende Schriftinitia
 bis zur fertigen Ansicht verborgen. Die Rust-Tests synchronisieren konkurrierende Aufrufe und prüfen, dass ein bereits
 wartender Wächter bei Erfolg oder Anzeigefehler vor seinem Zeitlimit benachrichtigt wird.
 
+### Erneuter Start der Desktop-App
+
+Die Rust-Tests prüfen, dass ein weiterer Start das Hauptfenster erst nach bestätigter Anzeige fokussieren darf.
+Der folgende manuelle Test prüft das Zusammenspiel mit der Fensterverwaltung des Betriebssystems.
+
+1. Starte die App mehrmals kurz hintereinander. Nach dem Laden darf nur ein Hauptfenster geöffnet sein.
+2. Gib eine Notiz ein, ohne sie zu speichern. Wechsle zu einer anderen App und starte den Launcher erneut.
+   Das vorhandene Fenster muss mit dem unveränderten Entwurf in den Vordergrund kommen.
+3. Minimiere das Fenster und starte den Launcher erneut. Das Fenster muss mit demselben Entwurf zurückkehren.
+4. Starte den Launcher bei geöffnetem Startfehlerdialog erneut. Das Hauptfenster muss verborgen bleiben.
+   Wähle im Dialog „Neu starten“ und prüfe, ob ein neuer Prozess den bisherigen ersetzt.
+
 ## Fehlercodes
 
 Rust-Befehle liefern Fehler als `{code, message}` und ergänzen bei bekanntem SBX-Pfad das optionale Feld `sbxPath`.

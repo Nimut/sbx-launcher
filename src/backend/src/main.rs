@@ -13,6 +13,7 @@ mod tests;
 
 fn main() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| startup::focus_existing(app)))
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(
@@ -26,6 +27,12 @@ fn main() {
         )
         .setup(|app| { startup::install(app)?; Ok(()) })
         .invoke_handler(tauri::generate_handler![commands::show_main_window, commands::inventory, commands::load_preferences, commands::save_preferences, commands::save_view_preferences, commands::recreate_preferences, commands::launch_sandbox])
-        .run(tauri::generate_context!())
-        .expect("SBX Launcher konnte nicht gestartet werden");
+        .build(tauri::generate_context!())
+        .expect("SBX Launcher konnte nicht gestartet werden")
+        .run(|_app, _event| {
+            #[cfg(target_os = "macos")]
+            if matches!(_event, tauri::RunEvent::Reopen { .. }) {
+                startup::focus_existing(_app);
+            }
+        });
 }
