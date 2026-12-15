@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {appError,errorCode,errorCodes} from '../models/errors.ts';
 import {failure,isInvalidPreferences,isPreferencesReadError,isSbxUnavailable,isDockerUnavailable,isInventoryTimeout,isInvalidInventoryResponse} from '../models/feedback.ts';
-import {fixtureData} from './ui/fixtures.mjs';
+import {fixtureData,fixtureDataForPlatform} from './ui/fixtures.mjs';
 
 test('error classification depends exclusively on the code, including empty and misleading diagnostics',()=>{
   const checks={SBX_UNAVAILABLE:isSbxUnavailable,DOCKER_UNAVAILABLE:isDockerUnavailable,
@@ -44,4 +44,30 @@ test('feedback keeps storage error codes after converting diagnostics into optio
     assert.equal(feedback.id,'sandbox-missing');
     assert.equal(feedback.details,undefined);
   }
+});
+
+test('SBX paths survive error normalization and feedback independently of diagnostics',()=>{
+  for(const [platform,path] of Object.entries(fixtureData.variants.sbxPaths)){
+    const fixtures=fixtureDataForPlatform(platform);
+    for(const [kind,cause] of [['inventory',fixtures.errors.inventory.timeout],
+      ['inventory',fixtures.errors.inventory.versionUnsupported],['terminal',fixtures.errors.launch_sandbox.unavailable]]){
+      for(const message of fixtures.variants.errorDiagnostics){
+        const normalized=appError({...cause,message});
+        assert.equal(normalized.code,cause.code);
+        assert.equal(normalized.sbxPath,path);
+        const feedback=failure(kind,normalized);
+        assert.equal(feedback.code,cause.code);
+        assert.equal(feedback.sbxPath,path);
+      }
+    }
+  }
+});
+
+test('missing or malformed SBX path metadata produces no path row',()=>{
+  for(const sbxPath of [undefined,null,42,{},'', '   ']){
+    const error=appError({code:'COMMAND_TIMEOUT',sbxPath});
+    assert.equal(error.sbxPath,undefined);
+    assert.equal(failure('inventory',error).sbxPath,undefined);
+  }
+  assert.equal(failure('theme',fixtureData.errors.save_view_preferences).sbxPath,undefined);
 });

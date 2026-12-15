@@ -7,7 +7,7 @@ export const errorCodes = [
 ] as const;
 
 export type ErrorCode = typeof errorCodes[number];
-export type AppError = {code:ErrorCode;message?:string};
+export type AppError = {code:ErrorCode;message?:string;sbxPath?:string};
 const knownCodes=new Set<string>(errorCodes);
 
 export function errorCode(cause:unknown):ErrorCode|undefined {
@@ -26,5 +26,7 @@ export function errorDetails(cause:unknown):string {
 
 export function appError(cause:unknown,fallback:ErrorCode='INTERNAL'):AppError {
   const message=errorDetails(cause);
-  return {code:errorCode(cause)??fallback,...(message?{message}:{})};
+  const sbxPath=typeof cause==='object'&&cause!==null&&'sbxPath' in cause
+    &&typeof cause.sbxPath==='string'&&cause.sbxPath.trim()?cause.sbxPath:undefined;
+  return {code:errorCode(cause)??fallback,...(message?{message}:{}),...(sbxPath?{sbxPath}:{})};
 }

@@ -105,19 +105,23 @@
       },
       "timeout": {
         "code": "COMMAND_TIMEOUT",
-        "message": "Zeitlimit für sbx ls --json erreicht"
+        "message": "Zeitlimit für sbx ls --json erreicht",
+        "sbxPath": "$sbxPath"
       },
       "invalid": {
         "code": "INVALID_RESPONSE",
-        "message": "Ungültiges sbx-JSON: expected value at line 1 column 1"
+        "message": "Ungültiges sbx-JSON: expected value at line 1 column 1",
+        "sbxPath": "$sbxPath"
       },
       "daemon": {
         "code": "DOCKER_UNAVAILABLE",
-        "message": "sbx meldet exit status 1: Docker ist nicht erreichbar."
+        "message": "sbx meldet exit status 1: Docker ist nicht erreichbar.",
+        "sbxPath": "$sbxPath"
       },
       "codeOverridesMessage": {
         "code": "COMMAND_TIMEOUT",
-        "message": "sbx wurde nicht gefunden"
+        "message": "sbx wurde nicht gefunden",
+        "sbxPath": "$sbxPath"
       },
       "missingWithoutDetails": {
         "code": "SBX_UNAVAILABLE",
@@ -125,11 +129,18 @@
       },
       "versionUnsupported": {
         "code": "SBX_VERSION_UNSUPPORTED",
-        "message": "Installierte SBX-CLI-Version: 0.34.0\nErforderliche Mindestversion: 0.35.0"
+        "message": "Installierte SBX-CLI-Version: 0.34.0\nErforderliche Mindestversion: 0.35.0",
+        "sbxPath": "$sbxPath"
       },
       "versionUnknown": {
         "code": "SBX_VERSION_UNKNOWN",
-        "message": "Die CLI-Version konnte nicht aus der SBX-Versionsausgabe ermittelt werden."
+        "message": "Die CLI-Version konnte nicht aus der SBX-Versionsausgabe ermittelt werden.",
+        "sbxPath": "$sbxPath"
+      },
+      "timeoutWithoutDetails": {
+        "code": "COMMAND_TIMEOUT",
+        "message": "",
+        "sbxPath": "$sbxPath"
       }
     },
     "load_preferences": {
@@ -165,23 +176,28 @@
     "launch_sandbox": {
       "removed": {
         "code": "SANDBOX_MISSING",
-        "message": "Sandbox existiert nicht mehr. Bitte aktualisieren."
+        "message": "Sandbox existiert nicht mehr. Bitte aktualisieren.",
+        "sbxPath": "$sbxPath"
       },
       "unavailable": {
         "code": "TERMINAL_START_FAILED",
-        "message": "Terminalstart fehlgeschlagen: Das System kann die angegebene Datei nicht finden. (os error 2)"
+        "message": "Terminalstart fehlgeschlagen: Das System kann die angegebene Datei nicht finden. (os error 2)",
+        "sbxPath": "$sbxPath"
       },
       "removedWithoutDetails": {
         "code": "SANDBOX_MISSING",
-        "message": ""
+        "message": "",
+        "sbxPath": "$sbxPath"
       },
       "versionUnsupported": {
         "code": "SBX_VERSION_UNSUPPORTED",
-        "message": "Installierte SBX-CLI-Version: 0.34.0\nErforderliche Mindestversion: 0.35.0"
+        "message": "Installierte SBX-CLI-Version: 0.34.0\nErforderliche Mindestversion: 0.35.0",
+        "sbxPath": "$sbxPath"
       },
       "versionUnknown": {
         "code": "SBX_VERSION_UNKNOWN",
-        "message": "Die CLI-Version konnte nicht aus der SBX-Versionsausgabe ermittelt werden."
+        "message": "Die CLI-Version konnte nicht aus der SBX-Versionsausgabe ermittelt werden.",
+        "sbxPath": "$sbxPath"
       }
     },
     "plugin:clipboard-manager|write_text": {
@@ -224,7 +240,12 @@
       "",
       "A different diagnostic",
       "settings.json ist ungültig: Sandbox existiert nicht mehr. sbx wurde nicht gefunden"
-    ]
+    ],
+    "sbxPaths": {
+      "windows": "C:\\Users\\Jörg Müller\\AppData\\Local\\Programs\\Docker Sandboxes mit langem Installationsverzeichnis\\sbx.exe",
+      "macos": "/Users/Jörg Müller/Applications/Docker Sandboxes mit langem Installationsverzeichnis/bin/sbx",
+      "linux": "/home/jörg/.local/share/Docker Sandboxes mit Leerzeichen und langem Installationsverzeichnis/bin/sbx"
+    }
   },
   "cli": {
     "versions": [

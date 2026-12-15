@@ -34,6 +34,8 @@ Sie starten und beenden ihren Vite-Server auf Port 1430 selbst. Sie prüfen insb
   Fehler mit Aktualisierungs- bzw. Prüfhinweis. SBX-Daten werden bis zur erfolgreichen Wiederholung ausgeblendet.
   Geladene Gruppen und ungespeicherte Eingaben bleiben erhalten. Versionsfehler beim Terminal- oder Shellstart
   erscheinen ebenfalls zentral über der Liste.
+- Bei SBX-Fehlern steht der ermittelte CLI-Pfad als eigene Zeile über den technischen Details. Lange Pfade brechen um.
+  Die Zeile bleibt auch ohne weitere Diagnose sichtbar. Angezeigte Kopierbefehle behalten ihre kurze Form.
 - Auswahl und Status einer Sandbox, Tooltips und Screenreader-Beschriftung der Statuspunkte.
 - Gruppeneingabe, Bearbeitung, Löschbestätigung und gespeicherte/ungespeicherte Formulare.
 - Kopfbereich der Detailansicht mit festgelegten Schriftgrößen, Symbolgröße und Abständen.
@@ -144,11 +146,16 @@ Chromium und lädt HTML-Bericht, Fehlerbilder und Traces als Artefakt hoch.
 | `errors.<command>` | Fehlercode und optionale technische Diagnose der jeweiligen Aktion. |
 | `cli.versions` | Versionsausgaben für die Rust-Tests zur Versionserkennung und Mindestversion. |
 | `variants.longNames` | Zusätzliche Beispieldaten für lange Anzeigenamen. |
+| `variants.sbxPaths` | Lange SBX-Pfade für Windows, macOS und Linux mit Leerzeichen und Umlauten. |
 
 `fixtures.mjs` liest diese JSON-Datei und installiert die simulierte API im isolierten Browserkontext. Jede Ansicht und
 jeder Test erhält eine eigene Kopie. Erfolgreiches Speichern verändert nur diese Kopie; die Testdaten selbst und echte
 Benutzereinstellungen werden nicht verändert. Aufrufe einschließlich Argumenten stehen für Prüfungen unter
 `window.__SBX_SCREENSHOTS__.requests` zur Verfügung.
+
+`fixtureDataForPlatform()` ersetzt den Platzhalter `$sbxPath` in Fehlerantworten durch den gewählten Beispielpfad.
+Standardmäßig wird das Windows-Beispiel verwendet. Die gezielten Pfadtests wählen über `fixturePlatform` zusätzlich
+macOS und Linux aus und prüfen Übertragung, Darstellung und Zeilenumbruch in beiden Themes.
 
 Szenarien in `src/frontend/tests/ui/scenarios.mjs` wählen die benötigten Antworten aus. Beispiel für einen Timeout:
 
@@ -166,8 +173,9 @@ Neue Szenarien werden in beiden Themes ausgeführt.
 
 ## Fehlercodes
 
-Rust-Befehle liefern Fehler als `{code, message}`. Der Code bleibt beim Weiterreichen und beim Erstellen einer
-Fehlerbox erhalten. `message` enthält ausschließlich optionale technische Details. Die Oberfläche verwendet für
+Rust-Befehle liefern Fehler als `{code, message}` und ergänzen bei bekanntem SBX-Pfad das optionale Feld `sbxPath`.
+Code und Pfad bleiben beim Weiterreichen und beim Erstellen einer Fehlerbox erhalten.
+`message` enthält ausschließlich optionale technische Details. Die Oberfläche verwendet für
 Fehlerzuordnung, Sperren und Wiederherstellung den Code. Native Plugin-Fehler erhalten im Service der jeweiligen
 Aktion einen festen Code, etwa `CLIPBOARD_WRITE_FAILED` oder `WINDOW_THEME_FAILED`.
 
@@ -199,9 +207,9 @@ Die Prüfung vergleicht Versionsnummern semantisch. SBX 0.35.0 und neuere Versio
 Vorabversionen von 0.35.0 liegen unter dieser Grenze. Eine nicht lesbare Versionsangabe wird als eigener Fehler
 behandelt. Auch ein fehlgeschlagener Versionsaufruf führt zu einem Hinweis zur Prüfung der SBX-Installation.
 
-Eine erfolgreiche Prüfung gilt für die gesamte App-Laufzeit. Weitere Sandbox-Abfragen und Startaktionen verwenden
-dieses Ergebnis. Nach einer fehlgeschlagenen Prüfung fragt „Erneut prüfen“ die Version erneut ab. Eine während der
-Laufzeit ausgetauschte CLI wird beim nächsten App-Start geprüft.
+Nach erfolgreicher Versionsprüfung wird der vollständige Pfad zur geprüften CLI für die gesamte App-Laufzeit
+gespeichert. Alle weiteren Sandbox-Abfragen und Startaktionen verwenden diese Datei. Nach einer fehlgeschlagenen
+Versionsprüfung ermittelt „Erneut prüfen“ Pfad und Version erneut. Beim nächsten App-Start werden beide neu geprüft.
 
 Jede SBX-Abfrage hat ein Zeitlimit von fünf Sekunden und wird genau einmal ausgeführt. Fehler werden direkt mit
 ihrem Fehlercode an die Oberfläche übergeben. Nach einem Listenfehler pausiert die automatische Aktualisierung.

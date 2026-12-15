@@ -25,7 +25,11 @@ pub async fn launch_sandbox(name: String, kind: String) -> Result<()> {
     tauri::async_runtime::spawn_blocking(move || {
         let action = match kind.as_str() { "start" => Action::Start, "shell" => Action::Shell, _ => return Err(AppError::new(ErrorCode::InvalidAction, "Unbekannte Aktion")) };
         action.args(&name)?;
-        if !sbx::list_sandboxes()?.iter().any(|x| x.name == name) { return Err(AppError::new(ErrorCode::SandboxMissing, "Sandbox existiert nicht mehr. Bitte aktualisieren.")); }
-        action.launch(&name)
+        let executable = sbx::sbx_executable()?;
+        if !sbx::list_sandboxes_using(&executable)?.iter().any(|x| x.name == name) {
+            return Err(AppError::new(ErrorCode::SandboxMissing, "Sandbox existiert nicht mehr. Bitte aktualisieren.")
+                .with_sbx_path(&executable));
+        }
+        action.launch(&executable, &name).map_err(|error| error.with_sbx_path(&executable))
     }).await.map_err(|e| AppError::internal(e.to_string()))?
 }

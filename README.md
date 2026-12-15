@@ -49,7 +49,10 @@ mit den Pfeiltasten verschieben; ein Doppelklick setzt die jeweilige Größe auf
 
 Ein Doppelklick auf eine Sandbox oder ein Klick auf **Öffnen** startet `sbx run --name NAME`. Über **Linux-Shell**
 öffnest du mit `sbx exec -it NAME bash` eine Shell in der Sandbox. Beide Befehle kannst du auch aus der Detailansicht
-kopieren. Unter Windows verwendet der Launcher Windows Terminal oder eine eigene Konsole. Unter macOS öffnet er
+kopieren. Die Bestandsprüfung und der anschließende Start verwenden dieselbe SBX-Datei mit vollständigem Pfad.
+Nach erfolgreicher Versionsprüfung wird dieser Pfad für alle Abfragen und Starts bis zum Beenden der App verwendet.
+Bei SBX-Fehlern steht der ermittelte Pfad als eigene Zeile über den technischen Details in der Fehlerbox.
+Unter Windows verwendet der Launcher Windows Terminal oder eine eigene Konsole. Unter macOS öffnet er
 Terminal.app. Beim ersten Start kann macOS um die Erlaubnis bitten, Terminal zu steuern. Unter Linux wird ein Terminal
 wie GNOME Terminal, GNOME Console, Konsole, Xfce Terminal oder xterm benötigt.
 

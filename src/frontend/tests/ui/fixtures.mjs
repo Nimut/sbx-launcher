@@ -1,6 +1,15 @@
 import {readFileSync} from 'node:fs';
 
-export const fixtureData=JSON.parse(readFileSync(new URL('./fixtures.json',import.meta.url),'utf8'));
+const source=readFileSync(new URL('./fixtures.json',import.meta.url),'utf8');
+const paths=JSON.parse(source).variants.sbxPaths;
+
+export function fixtureDataForPlatform(platform='windows'){
+  const path=paths[platform];
+  if(typeof path!=='string')throw Error('Unbekannte Fixture-Plattform: '+platform);
+  return JSON.parse(source,(key,value)=>key==='sbxPath'&&value==='$sbxPath'?path:value);
+}
+
+export const fixtureData=fixtureDataForPlatform();
 export const fixtureTime=fixtureData.clock;
 
 // Serialized into an isolated browser context. Data and API responses come

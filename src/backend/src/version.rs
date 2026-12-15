@@ -1,4 +1,4 @@
-use std::sync::Mutex;
+use std::{path::{Path, PathBuf}, sync::Mutex};
 use semver::Version;
 use crate::error::{AppError, ErrorCode, Result};
 
@@ -35,28 +35,30 @@ fn validate(version: Version) -> Result<()> {
 
 #[derive(Default)]
 struct VersionCheck {
-    verified: bool,
+    executable: Option<PathBuf>,
 }
 
-static VERSION_CHECK: Mutex<VersionCheck> = Mutex::new(VersionCheck { verified: false });
+static VERSION_CHECK: Mutex<VersionCheck> = Mutex::new(VersionCheck { executable: None });
 
 impl VersionCheck {
-    fn check(&mut self, mut query: impl FnMut(&[&str]) -> Result<String>) -> Result<()> {
-        if self.verified { return Ok(()); }
-        let version = match query(&["version"]) {
-            Ok(output) => parse_version_output(&output)?,
+    fn executable(&mut self, resolve: impl FnOnce() -> Result<PathBuf>,
+        mut query: impl FnMut(&Path, &[&str]) -> Result<String>) -> Result<PathBuf> {
+        if let Some(executable) = &self.executable { return Ok(executable.clone()); }
+        let executable = resolve()?;
+        match query(&executable, &["version"]) {
+            Ok(output) => parse_version_output(&output),
             Err(error) if matches!(error.code, ErrorCode::CommandFailed | ErrorCode::InvalidResponse) =>
-                return Err(AppError::new(ErrorCode::SbxVersionUnknown, error.message)),
-            Err(error) => return Err(error),
-        };
-        validate(version)?;
-        self.verified = true;
-        Ok(())
+                Err(AppError::new(ErrorCode::SbxVersionUnknown, error.message)),
+            Err(error) => Err(error),
+        }.and_then(validate).map_err(|error| error.with_sbx_path(&executable))?;
+        self.executable = Some(executable.clone());
+        Ok(executable)
     }
 }
 
-pub(crate) fn ensure_supported(query: impl FnMut(&[&str]) -> Result<String>) -> Result<()> {
-    VERSION_CHECK.lock().map_err(|error| AppError::internal(error.to_string()))?.check(query)
+pub(crate) fn verified_executable(resolve: impl FnOnce() -> Result<PathBuf>,
+    query: impl FnMut(&Path, &[&str]) -> Result<String>) -> Result<PathBuf> {
+    VERSION_CHECK.lock().map_err(|error| AppError::internal(error.to_string()))?.executable(resolve, query)
 }
 
 #[cfg(test)]
@@ -103,37 +105,63 @@ mod tests {
     }
 
     #[test]
-    fn successful_check_is_shared_by_all_later_accesses_during_the_app_session() {
+    fn successful_check_pins_the_executable_without_resolving_or_querying_again() {
         let mut check = VersionCheck::default();
+        let first = std::env::temp_dir().join("first SBX").join("sbx.exe");
+        let second = std::env::temp_dir().join("second SBX").join("sbx.exe");
+        let mut resolutions = 0;
         let mut calls = 0;
-        check.check(|args| {
+        let mut resolve = || {
+            resolutions += 1;
+            Ok(if resolutions == 1 { first.clone() } else { second.clone() })
+        };
+        let mut query = |executable: &Path, args: &[&str]| {
             calls += 1;
+            assert_eq!(executable, first);
             assert_eq!(args, ["version"]);
             Ok(response("v0.35.0"))
-        }).unwrap();
-        for _ in 0..3 {
-            check.check(|_| panic!("Later accesses must use the successful startup check")).unwrap();
+        };
+        for _ in 0..4 {
+            assert_eq!(check.executable(&mut resolve, &mut query).unwrap(), first);
         }
+        assert_eq!(resolutions, 1);
         assert_eq!(calls, 1);
     }
 
     #[test]
     fn failed_checks_are_retried_until_a_supported_version_is_available() {
         let mut check = VersionCheck::default();
-        let error = check.check(|_| Ok(response("v0.34.0"))).unwrap_err();
+        let old = std::env::temp_dir().join("old SBX").join("sbx.exe");
+        let updated = std::env::temp_dir().join("updated SBX").join("sbx.exe");
+        let error = check.executable(|| Ok(old.clone()), |_, _| Ok(response("v0.34.0"))).unwrap_err();
         assert_eq!(error.code, ErrorCode::SbxVersionUnsupported);
-        let error = check.check(|_| Ok("{}".into())).unwrap_err();
+        assert_eq!(error.sbx_path.as_deref(), Some(old.to_string_lossy().as_ref()));
+        let error = check.executable(|| Ok(old.clone()), |_, _| Ok("{}".into())).unwrap_err();
         assert_eq!(error.code, ErrorCode::SbxVersionUnknown);
-        check.check(|_| Ok(response("v0.56.0"))).unwrap();
-        check.check(|_| panic!("Successful check should be reused")).unwrap();
+        assert_eq!(error.sbx_path.as_deref(), Some(old.to_string_lossy().as_ref()));
+        assert_eq!(check.executable(|| Ok(updated.clone()), |_, _| Ok(response("v0.56.0"))).unwrap(), updated);
+        assert_eq!(check.executable(|| panic!("Path must remain pinned"), |_, _| panic!("Version must remain verified")).unwrap(), updated);
+    }
+
+    #[test]
+    fn failed_path_resolution_can_be_retried_after_installation() {
+        let mut check = VersionCheck::default();
+        let error = check.executable(|| Err(AppError::new(ErrorCode::SbxUnavailable, "Diagnostic")),
+            |_, _| panic!("A missing executable must not be queried")).unwrap_err();
+        assert_eq!(error.code, ErrorCode::SbxUnavailable);
+        assert!(error.sbx_path.is_none());
+        let installed = std::env::temp_dir().join("installed SBX").join("sbx.exe");
+        assert_eq!(check.executable(|| Ok(installed.clone()), |_, _| Ok(response("v0.35.0"))).unwrap(), installed);
     }
 
     #[test]
     fn a_new_app_session_requires_a_new_version_check() {
         let mut previous_session = VersionCheck::default();
-        previous_session.check(|_| Ok(response("v0.35.0"))).unwrap();
+        let previous = std::env::temp_dir().join("previous SBX").join("sbx.exe");
+        previous_session.executable(|| Ok(previous), |_, _| Ok(response("v0.35.0"))).unwrap();
         let mut new_session = VersionCheck::default();
-        let error = new_session.check(|_| Ok(response("v0.34.0"))).unwrap_err();
+        let executable = std::env::temp_dir().join("new SBX").join("sbx.exe");
+        let error = new_session.executable(|| Ok(executable), |_, _| Ok(response("v0.34.0"))).unwrap_err();
         assert_eq!(error.code, ErrorCode::SbxVersionUnsupported);
     }
 
@@ -142,7 +170,9 @@ mod tests {
         for code in [ErrorCode::SbxUnavailable, ErrorCode::CommandTimeout, ErrorCode::Internal] {
             let mut check = VersionCheck::default();
             let mut calls = 0;
-            let error = check.check(|_| { calls += 1; Err(AppError::new(code, "Any diagnostic")) }).unwrap_err();
+            let error = check.executable(|| Ok(std::env::temp_dir().join("sbx.exe")), |_, _| {
+                calls += 1; Err(AppError::new(code, "Any diagnostic"))
+            }).unwrap_err();
             assert_eq!(calls, 1);
             assert_eq!(error.code, code);
         }
@@ -153,7 +183,7 @@ mod tests {
         for code in [ErrorCode::CommandFailed, ErrorCode::InvalidResponse] {
             let mut check = VersionCheck::default();
             let mut calls = 0;
-            let error = check.check(|args| {
+            let error = check.executable(|| Ok(std::env::temp_dir().join("sbx.exe")), |_, args| {
                 calls += 1;
                 assert_eq!(args, ["version"]);
                 Err(AppError::new(code, "Diagnostic"))

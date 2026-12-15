@@ -5,7 +5,9 @@ use crate::{models::{Result, Sandbox, valid_name}, preferences::data_dir, error:
 // Only machine-readable codes influence classification. Plain CLI diagnostics
 // remain available as details of COMMAND_FAILED regardless of their wording.
 fn cli_error_code(stderr: &str) -> ErrorCode {
-    match serde_json::from_str::<AppError>(stderr).map(|error| error.code) {
+    #[derive(serde::Deserialize)]
+    struct CodedFailure { code: ErrorCode }
+    match serde_json::from_str::<CodedFailure>(stderr).map(|error| error.code) {
         Ok(code @ (ErrorCode::SbxUnavailable | ErrorCode::DockerUnavailable | ErrorCode::CommandTimeout
             | ErrorCode::InvalidResponse | ErrorCode::CommandFailed | ErrorCode::Internal)) => code,
         _ => ErrorCode::CommandFailed,
@@ -31,8 +33,12 @@ pub fn parse_list(text: &str) -> Result<Vec<Sandbox>> {
     Ok(result.into_values().collect())
 }
 
-#[cfg(windows)]
 pub fn sbx_executable() -> Result<std::path::PathBuf> {
+    crate::version::verified_executable(resolve_executable, query)
+}
+
+#[cfg(windows)]
+fn resolve_executable() -> Result<std::path::PathBuf> {
     let path = std::env::var_os("PATH").unwrap_or_default();
     std::env::split_paths(&path).filter(|dir| !dir.as_os_str().is_empty())
         .filter_map(|dir| std::path::absolute(dir.join("sbx.exe")).ok())
@@ -41,7 +47,7 @@ pub fn sbx_executable() -> Result<std::path::PathBuf> {
 }
 
 #[cfg(not(windows))]
-pub fn sbx_executable() -> Result<std::path::PathBuf> {
+fn resolve_executable() -> Result<std::path::PathBuf> {
     use std::{env, os::unix::fs::PermissionsExt};
 
     let path = env::var_os("PATH").unwrap_or_default();
@@ -107,17 +113,22 @@ fn query_in_directory(executable: &std::path::Path, args: &[&str], directory: &s
 
 pub fn list_sandboxes() -> Result<Vec<Sandbox>> {
     let executable = sbx_executable()?;
-    crate::version::ensure_supported(|args| query(&executable, args))?;
-    list_with_query(|args| query(&executable, args))
+    list_sandboxes_using(&executable)
 }
 
-fn list_with_query(mut query: impl FnMut(&[&str]) -> Result<String>) -> Result<Vec<Sandbox>> {
+pub fn list_sandboxes_using(executable: &std::path::Path) -> Result<Vec<Sandbox>> {
+    list_with_query(executable, |args| query(executable, args))
+}
+
+fn list_with_query(executable: &std::path::Path, mut query: impl FnMut(&[&str]) -> Result<String>) -> Result<Vec<Sandbox>> {
     query(&["ls", "--json"]).and_then(|s| parse_list(&s))
+        .map_err(|error| error.with_sbx_path(executable))
 }
 
 #[cfg(test)]
 mod inventory_error_tests {
     use super::*;
+    const EXECUTABLE: &str = "/Docker Sandboxes/sbx";
 
     #[test]
     fn serializes_stable_inventory_error_codes() {
@@ -138,6 +149,7 @@ mod inventory_error_tests {
         }
         assert_eq!(cli_error_code(r#"{"code":"DOCKER_UNAVAILABLE","message":"arbitrary"}"#), ErrorCode::DockerUnavailable);
         assert_eq!(cli_error_code(r#"{"code":"COMMAND_TIMEOUT"}"#), ErrorCode::CommandTimeout);
+        assert_eq!(cli_error_code(r#"{"code":"COMMAND_TIMEOUT","message":null,"sbxPath":42}"#), ErrorCode::CommandTimeout);
         assert_eq!(cli_error_code(r#"{"code":"UNKNOWN","message":"Docker ist nicht erreichbar"}"#), ErrorCode::CommandFailed);
     }
 
@@ -145,7 +157,7 @@ mod inventory_error_tests {
     fn successful_and_empty_inventories_use_a_single_json_query() {
         for (output, expected) in [(r#"[{"name":"my-project","status":"running"}]"#, 1), ("[]", 0)] {
             let mut calls = 0;
-            let items = list_with_query(|args| {
+            let items = list_with_query(std::path::Path::new(EXECUTABLE), |args| {
                 calls += 1;
                 assert_eq!(args, ["ls", "--json"]);
                 Ok(output.into())
@@ -161,12 +173,13 @@ mod inventory_error_tests {
         for code in [SbxUnavailable, DockerUnavailable, DataDirectoryUnavailable, CommandTimeout,
             InvalidResponse, Internal, CommandFailed] {
             let mut calls = 0;
-            let error = list_with_query(|_| {
+            let error = list_with_query(std::path::Path::new(EXECUTABLE), |_| {
                 calls += 1;
                 Err(AppError::new(code, "Diagnostic"))
             }).unwrap_err();
             assert_eq!(calls, 1);
             assert_eq!(error.code, code);
+            assert_eq!(error.sbx_path.as_deref(), Some(EXECUTABLE));
         }
     }
 
@@ -174,9 +187,10 @@ mod inventory_error_tests {
     fn malformed_inventory_responses_fail_without_a_second_query() {
         for output in ["not JSON", "{}", r#"[{"name":"invalid;name"}]"#] {
             let mut calls = 0;
-            let error = list_with_query(|_| { calls += 1; Ok(output.into()) }).unwrap_err();
+            let error = list_with_query(std::path::Path::new(EXECUTABLE), |_| { calls += 1; Ok(output.into()) }).unwrap_err();
             assert_eq!(calls, 1);
             assert_eq!(error.code, ErrorCode::InvalidResponse);
+            assert_eq!(error.sbx_path.as_deref(), Some(EXECUTABLE));
         }
     }
 

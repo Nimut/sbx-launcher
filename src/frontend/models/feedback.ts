@@ -4,7 +4,7 @@ const {minimumVersion}=appConfig.sbx;
 export {errorDetails} from './errors.ts';
 
 export type FailureKind = 'inventory' | 'preferences' | 'recreate' | 'organization' | 'group-create' | 'group-delete' | 'save' | 'terminal' | 'shell' | 'sandbox-missing' | 'clipboard' | 'theme' | 'window' | 'columns' | 'group-name';
-export type FeedbackError = {id:FailureKind;code:ErrorCode;title:string;message:string;details?:string;sequence:number};
+export type FeedbackError = {id:FailureKind;code:ErrorCode;title:string;message:string;details?:string;sbxPath?:string;sequence:number};
 
 let failureSequence=0;
 export function nextFailureSequence():number {return ++failureSequence;}
@@ -79,5 +79,5 @@ export function failure(kind:FailureKind,cause?:unknown,options:{hasData?:boolea
   }
   if (kind==='inventory' && options.hasData && !isSbxUnavailable(issue) && !isSbxVersionUnsupported(issue) && !isSbxVersionUnknown(issue) && !isDockerUnavailable(issue) && !isInventoryTimeout(issue) && !isInvalidInventoryResponse(issue)) message+=' Die zuletzt geladenen Daten bleiben sichtbar.';
   if(['VALIDATION_FAILED','INVALID_SANDBOX_NAME','INVALID_ACTION'].includes(issue.code)) message='Die Eingaben sind ungültig. Prüfe sie anhand der technischen Details und versuche es erneut.';
-  return {id,code:issue.code,title,message,...(details ? {details} : {}),sequence:options.sequence??nextFailureSequence()};
+  return {id,code:issue.code,title,message,...(details ? {details} : {}),...(issue.sbxPath?{sbxPath:issue.sbxPath}:{}),sequence:options.sequence??nextFailureSequence()};
 }

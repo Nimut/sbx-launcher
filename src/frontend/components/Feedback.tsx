@@ -9,6 +9,7 @@ export default function Feedback({id,error,onRetry,action,disabled=false,retryLa
     <div className="feedback-content">
       {compact?<p className="feedback-message"><strong className="feedback-title">{error.title}.</strong> {error.message}</p>
         :<><div className="feedback-title">{error.title}</div><p className="feedback-message">{error.message}</p></>}
+      {error.sbxPath&&<p className="feedback-sbx-path">SBX: <code>{error.sbxPath}</code></p>}
       {error.details&&<details><summary>{compact?'Details':'Technische Details'}</summary><pre>{error.details}</pre></details>}
       {action&&<p className="feedback-action-note">{action.description}</p>}
       {(onRetry||action)&&<div className="feedback-actions">

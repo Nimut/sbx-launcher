@@ -5,13 +5,13 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createContext,runInContext} from 'node:vm';
-import {fixtureData,installFixtures} from './ui/fixtures.mjs';
+import {fixtureData,fixtureDataForPlatform,installFixtures} from './ui/fixtures.mjs';
 import {inspectFeatures} from './ui/support.mjs';
 
 const root=fileURLToPath(new URL('../../../',import.meta.url));
 
-function fixtureApi(failures={}){
-  const context=createContext({structuredClone,fixtures:fixtureData,options:{failures}});
+function fixtureApi(failures={},fixtures=fixtureData){
+  const context=createContext({structuredClone,fixtures,options:{failures}});
   runInContext('window=globalThis',context);
   runInContext(`(${installFixtures.toString()})({theme:'dark',features:{nestedGroups:true,typedInventoryErrors:true,errorCodes:true},fixtures,options});`,context);
   return context.__TAURI_INTERNALS__.invoke;
@@ -58,11 +58,15 @@ test('settings failures use the diagnostics defined for settings.json',async()=>
   }
 });
 
-test('inventory fixtures reject with the structured IPC errors',async()=>{
-  for(const [variant,expected] of Object.entries(fixtureData.errors.inventory)){
-    await assert.rejects(fixtureApi({inventory:variant})('inventory'),error=>{
-      assert.deepEqual(structuredClone(error),expected);
-      return true;
-    });
+test('inventory fixtures reject with the structured IPC errors for each supported path format',async()=>{
+  for(const [platform,path] of Object.entries(fixtureData.variants.sbxPaths)){
+    const fixtures=fixtureDataForPlatform(platform);
+    for(const [variant,expected] of Object.entries(fixtures.errors.inventory)){
+      await assert.rejects(fixtureApi({inventory:variant},fixtures)('inventory'),error=>{
+        assert.deepEqual(structuredClone(error),expected);
+        if(expected.sbxPath)assert.equal(error.sbxPath,path);
+        return true;
+      });
+    }
   }
 });

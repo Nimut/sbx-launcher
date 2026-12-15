@@ -211,6 +211,8 @@ html, body {
 .feedback-content { min-width: 0; flex: 1; }
 .feedback-title { font-size: 12px; font-weight: 650; line-height: 1.45; }
 .feedback-message { font-size: 12px; line-height: 1.5; margin: 3px 0 0; }
+.feedback-sbx-path { font-size: 11px; line-height: 1.5; margin: 7px 0 0; color: var(--muted); }
+.feedback-sbx-path code { font: 11px/1.5 Consolas,monospace; }
 .feedback details { margin-top: 7px; font-size: 11px; color: var(--muted); }
 .feedback summary { cursor: pointer; width: fit-content; }
 .feedback pre { font: 11px/1.5 Consolas,monospace; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 140px; overflow: auto; margin: 8px 0 0; }
