@@ -117,6 +117,21 @@ sie mit den Modelltests. Der HTML-Bericht lässt sich über `npm run test:ui:rep
 Beispieldaten und API-Antworten stehen in `src/frontend/tests/ui/fixtures.json`. Einrichtung, Prüfungen und
 CI-Berichte sind in der [UI-Test-Dokumentation](docs/ui-tests.md) beschrieben.
 
+Interne Vorgaben für Rust und Frontend stehen gemeinsam in `src/app-config.json`:
+
+| Einstellung | Bedeutung |
+| --- | --- |
+| `sbx.minimumVersion` | Benötigte SBX-Version. |
+| `sbx.queryTimeoutMs` | Zeitlimit einer CLI-Abfrage in Millisekunden. |
+| `sbx.refreshIntervalMs` | Intervall der automatischen Listenaktualisierung in Millisekunden. |
+| `layout.defaultSizes` | Standardbreiten von Seitenleiste und Details sowie Höhe der Detailansicht in Pixeln. |
+| `layout.minimumSizes` | Mindestgrößen der veränderbaren Bereiche in Pixeln. |
+| `layout.maximumSize` | Obergrenze für gespeicherte Bereichsgrößen in Pixeln. |
+| `layout.minimumListHeight` | Mindesthöhe der Liste bei darunter angeordneten Details in Pixeln. |
+
+Rust und Frontend lesen die benötigten Werte aus dieser Datei. Die Konfiguration wird beim Build eingebunden;
+Änderungen werden mit einem neuen Build wirksam.
+
 Mit `npm run tauri build -- --bundles nsis -- --locked` erstellst du die Windows-Anwendung und den Installer. Die EXE
 liegt unter `target/release/sbx-launcher.exe`, der Installer unter `target/release/bundle/nsis/`.
 

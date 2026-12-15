@@ -77,8 +77,11 @@ pub fn load_preferences(dir: &Path) -> Result<Preferences> {
 
 fn validate_view(view: &ViewSettings) -> Result<()> {
     if let Some(sizes) = view.columns {
-        for (value, minimum) in [(sizes.sidebar, 180), (sizes.details, 240), (sizes.details_height, 160)] {
-            if !(minimum..=10_000).contains(&value) {
+        let layout = &crate::config::get()?.layout;
+        let minimum = &layout.minimum_sizes;
+        for (value, minimum) in [(sizes.sidebar, minimum.sidebar), (sizes.details, minimum.details),
+            (sizes.details_height, minimum.details_height)] {
+            if !(minimum..=layout.maximum_size).contains(&value) {
                 return Err(AppError::validation("Ungültige Spaltengrößen"));
             }
         }

@@ -1,6 +1,6 @@
 import {appError,errorCode,errorDetails,type ErrorCode} from './errors.ts';
-import compatibility from '../../sbx-compatibility.json' with {type:'json'};
-const {minimumVersion}=compatibility;
+import appConfig from '../../app-config.json' with {type:'json'};
+const {minimumVersion}=appConfig.sbx;
 export {errorDetails} from './errors.ts';
 
 export type FailureKind = 'inventory' | 'preferences' | 'recreate' | 'organization' | 'group-create' | 'group-delete' | 'save' | 'terminal' | 'shell' | 'sandbox-missing' | 'clipboard' | 'theme' | 'window' | 'columns' | 'group-name';

@@ -64,7 +64,8 @@ pub fn sbx_executable() -> Result<std::path::PathBuf> {
 
 // A bounded background process. Drain stdout/stderr concurrently to avoid pipe deadlocks.
 fn query(executable: &std::path::Path, args: &[&str]) -> Result<String> {
-    query_in_directory(executable, args, &data_dir()?, Duration::from_secs(5))
+    let timeout = Duration::from_millis(crate::config::get()?.sbx.query_timeout_ms);
+    query_in_directory(executable, args, &data_dir()?, timeout)
 }
 
 fn query_in_directory(executable: &std::path::Path, args: &[&str], directory: &std::path::Path, timeout: Duration) -> Result<String> {

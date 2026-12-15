@@ -2,6 +2,7 @@
 import {Fragment,useEffect,useMemo,useRef,useState,type DragEvent,type FormEvent} from 'react';
 import {Box,Layers,Star,Folder,FolderPlus,Search,RefreshCw,Terminal,Copy,ChevronDown,ChevronRight,ArrowUpRight,Check,PanelLeft,Pencil,Trash2,Sun,Moon,AlertCircle,CheckCircle2} from 'lucide-react';
 import {version} from '../../backend/tauri.conf.json';
+import appConfig from '../../app-config.json' with {type:'json'};
 import logo from '../assets/sbx-launcher-logo.svg';
 import * as api from '../services/sbxApi';
 import {command,createGroup,deleteGroup,emptySettings,filterRows,groupHierarchy,groupNameExists,groupSections,moveSandbox,rowsFrom,settingsFromSnapshot,type Entry,type Filter,type GroupSection,type Row,type Sandbox,type Settings} from '../models/sandbox';
@@ -113,7 +114,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
       }catch(e){if(active){failed=true;setError(e||'Unbekannter Fehler bei der Sandbox-Abfrage.');}}
       finally{inFlight=false;if(active){setLoading(false);setRefreshing(false);}}
     }
-    void refresh();const timer=window.setInterval(()=>{if(!failed)void refresh();},30000);const listener=()=>void refresh();window.addEventListener('sbx-refresh',listener);
+    void refresh();const timer=window.setInterval(()=>{if(!failed)void refresh();},appConfig.sbx.refreshIntervalMs);const listener=()=>void refresh();window.addEventListener('sbx-refresh',listener);
     return ()=>{active=false;window.clearInterval(timer);window.removeEventListener('sbx-refresh',listener);};
   },[]);
   const rows=useMemo(()=>rowsFrom(items,settings),[items,settings]);

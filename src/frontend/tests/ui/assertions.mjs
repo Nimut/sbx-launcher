@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {expect} from '@playwright/test';
 import {fixtureData} from './fixtures.mjs';
-import compatibility from '../../../sbx-compatibility.json' with {type:'json'};
+import appConfig from '../../../app-config.json' with {type:'json'};
 
 const inventory=fixtureData.responses.inventory;
 const original=fixtureData.responses.load_preferences;
@@ -49,7 +49,7 @@ export async function assertSbxVersionFailure(page,variant){
   await assertDataUnavailable(page);
   const feedback=page.locator('#inventory-feedback');
   await expect(feedback.locator('.feedback-title')).toHaveText(variant==='versionUnsupported'?'SBX-Version nicht unterstützt':'SBX-Version nicht ermittelt');
-  await expect(feedback.locator('.feedback-message')).toContainText(`SBX ${compatibility.minimumVersion} oder neuer`);
+  await expect(feedback.locator('.feedback-message')).toContainText(`SBX ${appConfig.sbx.minimumVersion} oder neuer`);
   await expect(feedback.locator('pre')).toHaveText(fixtureData.errors.inventory[variant].message);
 }
 

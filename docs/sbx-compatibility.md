@@ -1,7 +1,7 @@
 # SBX-Kompatibilität
 
 Der Launcher benötigt **SBX 0.35.0 oder neuer**.
-Die gemeinsame Vorgabe für Backend und Oberfläche steht in `src/sbx-compatibility.json`.
+Die gemeinsame Mindestversion für Backend und Oberfläche steht unter `sbx.minimumVersion` in `src/app-config.json`.
 
 ## Benötigte Befehle und Entscheidung
 

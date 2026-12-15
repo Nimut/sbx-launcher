@@ -1,0 +1,21 @@
+{
+  "sbx": {
+    "minimumVersion": "0.35.0",
+    "queryTimeoutMs": 5000,
+    "refreshIntervalMs": 30000
+  },
+  "layout": {
+    "defaultSizes": {
+      "sidebar": 220,
+      "details": 320,
+      "detailsHeight": 280
+    },
+    "minimumSizes": {
+      "sidebar": 180,
+      "details": 240,
+      "detailsHeight": 160
+    },
+    "maximumSize": 10000,
+    "minimumListHeight": 160
+  }
+}

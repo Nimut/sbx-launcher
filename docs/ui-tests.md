@@ -191,8 +191,9 @@ wird als Diagnose angezeigt. Eine Docker-Ursache wird ausschließlich mit `DOCKE
 
 ## SBX-Mindestversion
 
-Die gemeinsame Vorgabe für Backend und Oberfläche steht in `src/sbx-compatibility.json`. Beim App-Start wird die
-CLI-Version vor der ersten Sandbox-Abfrage mit `sbx version` geprüft. Die Ausgabe enthält die lokale CLI-Version.
+Die gemeinsame Vorgabe für Backend und Oberfläche steht unter `sbx.minimumVersion` in `src/app-config.json`.
+Beim App-Start wird die CLI-Version vor der ersten Sandbox-Abfrage mit `sbx version` geprüft.
+Die Ausgabe enthält die lokale CLI-Version.
 
 Die Prüfung vergleicht Versionsnummern semantisch. SBX 0.35.0 und neuere Versionen werden zugelassen;
 Vorabversionen von 0.35.0 liegen unter dieser Grenze. Eine nicht lesbare Versionsangabe wird als eigener Fehler

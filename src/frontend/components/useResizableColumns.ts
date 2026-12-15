@@ -2,11 +2,12 @@ import {useEffect,useLayoutEffect,useRef,useState,type CSSProperties,type HTMLAt
 import {defaultSizes as defaults,minimumSizes as minimum,maximumSize,type ColumnSizes} from '../models/view';
 import {saveViewPreferences} from '../services/sbxApi';
 import {failure,keepFailureOrder,type FeedbackError} from '../models/feedback';
+import appConfig from '../../app-config.json' with {type:'json'};
 
 type Side = 'sidebar' | 'details';
 type Widths = Record<Side,number>;
 const handleWidth = 6;
-const minimumListHeight = 160;
+const {minimumListHeight} = appConfig.layout;
 
 function fitWidths(preferred:Widths, available:number, sidebar:boolean, below:boolean):Widths {
   if (below) return {...preferred,sidebar:Math.max(minimum.sidebar,Math.min(preferred.sidebar,available+handleWidth))};

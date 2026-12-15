@@ -1,19 +1,6 @@
 use std::sync::Mutex;
 use semver::Version;
-use serde::Deserialize;
 use crate::error::{AppError, ErrorCode, Result};
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Compatibility {
-    minimum_version: Version,
-}
-
-fn minimum_version() -> Result<Version> {
-    serde_json::from_str::<Compatibility>(include_str!("../../sbx-compatibility.json"))
-        .map(|config| config.minimum_version)
-        .map_err(|error| AppError::internal(error.to_string()))
-}
 
 fn unknown_version(output: &str) -> AppError {
     AppError::new(ErrorCode::SbxVersionUnknown,
@@ -38,8 +25,8 @@ fn parse_version_output(output: &str) -> Result<Version> {
 }
 
 fn validate(version: Version) -> Result<()> {
-    let minimum = minimum_version()?;
-    if version < minimum {
+    let minimum = &crate::config::get()?.sbx.minimum_version;
+    if &version < minimum {
         return Err(AppError::new(ErrorCode::SbxVersionUnsupported,
             format!("Installierte SBX-CLI-Version: {version}\nErforderliche Mindestversion: {minimum}")));
     }
