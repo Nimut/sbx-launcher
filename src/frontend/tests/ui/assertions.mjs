@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {expect} from '@playwright/test';
 import {fixtureData} from './fixtures.mjs';
+import compatibility from '../../../sbx-compatibility.json' with {type:'json'};
 
 const inventory=fixtureData.responses.inventory;
 const original=fixtureData.responses.load_preferences;
@@ -42,6 +43,14 @@ export async function assertSbxUnavailable(page){
   await assertDataUnavailable(page);
   await expect(page.locator('#inventory-feedback .feedback-message')).toContainText('SBX installiert');
   await expect(page.locator('#inventory-feedback pre')).toHaveText(fixtureData.errors.inventory.missing.message);
+}
+
+export async function assertSbxVersionFailure(page,variant){
+  await assertDataUnavailable(page);
+  const feedback=page.locator('#inventory-feedback');
+  await expect(feedback.locator('.feedback-title')).toHaveText(variant==='versionUnsupported'?'SBX-Version nicht unterstützt':'SBX-Version nicht ermittelt');
+  await expect(feedback.locator('.feedback-message')).toContainText(`SBX ${compatibility.minimumVersion} oder neuer`);
+  await expect(feedback.locator('pre')).toHaveText(fixtureData.errors.inventory[variant].message);
 }
 
 export async function assertDockerUnavailable(page,variant='daemon'){
@@ -538,7 +547,9 @@ export async function verifyScenario(page,{scenario,features,theme,runtimeErrors
       await expect(page.locator('footer .feedback-error-icon')).toBeVisible();
       await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
       await expect(status).not.toContainText('Bereit');
-      const expectedTitle=features.groupDeleteFeedback&&[21,30].includes(errorNumber)?'Gruppe nicht gelöscht'
+      const expectedTitle=features.minimumSbxVersion&&errorNumber===31?'SBX-Version nicht unterstützt'
+        :features.minimumSbxVersion&&errorNumber===32?'SBX-Version nicht ermittelt'
+        :features.groupDeleteFeedback&&[21,30].includes(errorNumber)?'Gruppe nicht gelöscht'
         :features.windowFrameFeedback&&errorNumber===16?'Fensterrahmen nicht angepasst'
         :features.missingSandboxFeedback&&errorNumber===13?'Sandbox nicht mehr verfügbar'
         :features.groupCreateFeedback&&errorNumber===9?'Gruppe nicht gespeichert'
@@ -548,6 +559,7 @@ export async function verifyScenario(page,{scenario,features,theme,runtimeErrors
         :features.suspendInventoryOnInvalidResponse&&[3,24].includes(errorNumber)?'SBX-Antwort nicht lesbar'
         :features.hideUnavailableDocker&&[4,5].includes(errorNumber)?'Docker nicht erreichbar':expectedTitles[errorNumber];
       if(expectedTitle)await expect(status).toContainText(expectedTitle);
+      if(features.minimumSbxVersion&&[31,32].includes(errorNumber))await assertSbxVersionFailure(page,errorNumber===31?'versionUnsupported':'versionUnknown');
       if([1,2,3,4,5].includes(errorNumber)){
         await expect(page.locator('#inventory-feedback')).toBeVisible();
         const variant=errorNumber===5?'daemon':scenario.options.failures.inventory;

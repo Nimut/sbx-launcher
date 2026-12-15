@@ -30,6 +30,10 @@ Sie starten und beenden ihren Vite-Server auf Port 1430 selbst. Sie prüfen insb
 - Filter, Suche und leere Zustände anhand der tatsächlich angezeigten Ergebnisse.
 - Das erstmalige Anzeigen des Fensters nach geladenen Einstellungen, angewendetem Farbschema und der ersten
   Sandbox-Abfrage oder einer Fehlermeldung. Spätere Aktualisierungen öffnen das Fenster kein zweites Mal.
+- Die Mindestversion SBX 0.35.0 und eine nicht ermittelbare CLI-Version: Das Fenster zeigt einen verständlichen
+  Fehler mit Aktualisierungs- bzw. Prüfhinweis. SBX-Daten werden bis zur erfolgreichen Wiederholung ausgeblendet.
+  Geladene Gruppen und ungespeicherte Eingaben bleiben erhalten. Versionsfehler beim Terminal- oder Shellstart
+  erscheinen ebenfalls zentral über der Liste.
 - Auswahl und Status einer Sandbox, Tooltips und Screenreader-Beschriftung der Statuspunkte.
 - Gruppeneingabe, Bearbeitung, Löschbestätigung und gespeicherte/ungespeicherte Formulare.
 - Kopfbereich der Detailansicht mit festgelegten Schriftgrößen, Symbolgröße und Abständen.
@@ -82,6 +86,8 @@ Sie starten und beenden ihren Vite-Server auf Port 1430 selbst. Sie prüfen insb
 - Eine ungültige SBX-Antwort blendet die Daten vor der ersten erfolgreichen Abfrage aus. Bereits geladene Daten werden
   ausgegraut und für Maus und Tastatur gesperrt. Eine erfolgreiche erneute Abfrage gibt sie wieder frei.
 - Auswahl und ungespeicherte Eingaben bleiben nach einer erfolgreichen erneuten Abfrage erhalten.
+- Nach einem Listenfehler bleibt die automatische Aktualisierung bis zur erfolgreichen manuellen Wiederholung
+  pausiert. Die Tests prüfen dies beim Start und nach geladenen Daten mit vorgespulter Browserzeit.
 - Beschädigte Einstellungen zeigen Fehlerursache und Dateipfad sowie die Schaltflächen „Erneut prüfen“
   und „Einstellungen neu erstellen“.
   Beim Neuerstellen werden geladene Gruppen, Zuordnungen, Favoriten, Anzeigenamen und Hinweise
@@ -136,6 +142,7 @@ Chromium und lädt HTML-Bericht, Fehlerbilder und Traces als Artefakt hoch.
 | `responses.inventory` | Sandbox-Liste mit laufenden, gestoppten und unbekannten Zuständen. |
 | `responses.<command>` | Erfolgreiche Antwort der jeweiligen Tauri-/Plugin-Aktion. |
 | `errors.<command>` | Fehlercode und optionale technische Diagnose der jeweiligen Aktion. |
+| `cli.versions` | Versionsausgaben für die Rust-Tests zur Versionserkennung und Mindestversion. |
 | `variants.longNames` | Zusätzliche Beispieldaten für lange Anzeigenamen. |
 
 `fixtures.mjs` liest diese JSON-Datei und installiert die simulierte API im isolierten Browserkontext. Jede Ansicht und
@@ -167,6 +174,8 @@ Aktion einen festen Code, etwa `CLIPBOARD_WRITE_FAILED` oder `WINDOW_THEME_FAILE
 | Code | Bedeutung |
 | --- | --- |
 | `SBX_UNAVAILABLE`, `DOCKER_UNAVAILABLE` | SBX oder Docker ist nicht verfügbar. |
+| `SBX_VERSION_UNSUPPORTED` | Die installierte CLI-Version liegt unter der Mindestversion. |
+| `SBX_VERSION_UNKNOWN` | Die CLI-Version konnte nicht ermittelt werden. |
 | `COMMAND_TIMEOUT`, `COMMAND_FAILED`, `INVALID_RESPONSE` | Abfrage abgebrochen, fehlgeschlagen oder Antwort ungültig. |
 | `PREFERENCES_READ`, `PREFERENCES_INVALID`, `PREFERENCES_WRITE` | Einstellungsdatei lesen, prüfen oder speichern. |
 | `DATA_DIRECTORY_UNAVAILABLE` | Das lokale Datenverzeichnis ist nicht verfügbar. |
@@ -179,6 +188,27 @@ Aktion einen festen Code, etwa `CLIPBOARD_WRITE_FAILED` oder `WINDOW_THEME_FAILE
 Die CLI-Anbindung verwendet Prozessstatus, Zeitlimits, JSON-Auswertung und gegebenenfalls strukturierte Fehlercodes.
 Ein nicht erfolgreicher CLI-Aufruf ohne unterstützten strukturierten Code erhält `COMMAND_FAILED`; sein Meldungstext
 wird als Diagnose angezeigt. Eine Docker-Ursache wird ausschließlich mit `DOCKER_UNAVAILABLE` ausgewiesen.
+
+## SBX-Mindestversion
+
+Die gemeinsame Vorgabe für Backend und Oberfläche steht in `src/sbx-compatibility.json`. Beim App-Start wird die
+CLI-Version vor der ersten Sandbox-Abfrage mit `sbx version` geprüft. Die Ausgabe enthält die lokale CLI-Version.
+
+Die Prüfung vergleicht Versionsnummern semantisch. SBX 0.35.0 und neuere Versionen werden zugelassen;
+Vorabversionen von 0.35.0 liegen unter dieser Grenze. Eine nicht lesbare Versionsangabe wird als eigener Fehler
+behandelt. Auch ein fehlgeschlagener Versionsaufruf führt zu einem Hinweis zur Prüfung der SBX-Installation.
+
+Eine erfolgreiche Prüfung gilt für die gesamte App-Laufzeit. Weitere Sandbox-Abfragen und Startaktionen verwenden
+dieses Ergebnis. Nach einer fehlgeschlagenen Prüfung fragt „Erneut prüfen“ die Version erneut ab. Eine während der
+Laufzeit ausgetauschte CLI wird beim nächsten App-Start geprüft.
+
+Jede SBX-Abfrage hat ein Zeitlimit von fünf Sekunden und wird genau einmal ausgeführt. Fehler werden direkt mit
+ihrem Fehlercode an die Oberfläche übergeben. Nach einem Listenfehler pausiert die automatische Aktualisierung.
+„Erneut prüfen“ oder „Aktualisieren“ startet eine neue Abfrage. Nach erfolgreicher Abfrage wird wieder alle
+30 Sekunden aktualisiert.
+
+Die Herleitung der Mindestversion steht in [SBX-Kompatibilität](sbx-compatibility.md).
+Die Rust-Tests prüfen die Versionserkennung mit den zentral hinterlegten Versionsausgaben.
 
 ## Aussagekraft
 

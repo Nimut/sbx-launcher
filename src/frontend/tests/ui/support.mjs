@@ -21,6 +21,7 @@ export async function inspectFeatures(directory){
     compactStatuses:app.includes('compact=false'),detailHeader:app.includes('detail-name'),
     initialThemeError:app.includes('initialThemeError'),
     deferredWindow:app.includes('useStartupWindow'),
+    minimumSbxVersion:app.includes('isSbxVersionUnsupported'),
     hideUnavailableSbx:app.includes('isSbxUnavailable'),
     hideUnavailableDocker:app.includes('isDockerUnavailable'),
     suspendInventoryOnTimeout:app.includes('isInventoryTimeout'),

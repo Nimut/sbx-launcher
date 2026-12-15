@@ -101,19 +101,19 @@
     "inventory": {
       "missing": {
         "code": "SBX_UNAVAILABLE",
-        "message": "JSON-Abfrage: sbx konnte nicht gestartet werden (Installation/PATH prüfen): Das System kann die angegebene Datei nicht finden. (os error 2)\nNamensabfrage: sbx konnte nicht gestartet werden (Installation/PATH prüfen): Das System kann die angegebene Datei nicht finden. (os error 2)"
+        "message": "sbx konnte nicht gestartet werden (Installation/PATH prüfen): Das System kann die angegebene Datei nicht finden. (os error 2)"
       },
       "timeout": {
         "code": "COMMAND_TIMEOUT",
-        "message": "JSON-Abfrage: Zeitlimit für sbx ls erreicht\nNamensabfrage: Zeitlimit für sbx ls erreicht"
+        "message": "Zeitlimit für sbx ls --json erreicht"
       },
       "invalid": {
         "code": "INVALID_RESPONSE",
-        "message": "JSON-Abfrage: Ungültiges sbx-JSON: expected value at line 1 column 1\nNamensabfrage: Unerwartete Ausgabe von sbx ls -q: \"service unavailable\""
+        "message": "Ungültiges sbx-JSON: expected value at line 1 column 1"
       },
       "daemon": {
         "code": "DOCKER_UNAVAILABLE",
-        "message": "JSON-Abfrage: sbx meldet exit status 1: Docker ist nicht erreichbar.\nNamensabfrage: sbx meldet exit status 1: Docker ist nicht erreichbar."
+        "message": "sbx meldet exit status 1: Docker ist nicht erreichbar."
       },
       "codeOverridesMessage": {
         "code": "COMMAND_TIMEOUT",
@@ -122,6 +122,14 @@
       "missingWithoutDetails": {
         "code": "SBX_UNAVAILABLE",
         "message": ""
+      },
+      "versionUnsupported": {
+        "code": "SBX_VERSION_UNSUPPORTED",
+        "message": "Installierte SBX-CLI-Version: 0.34.0\nErforderliche Mindestversion: 0.35.0"
+      },
+      "versionUnknown": {
+        "code": "SBX_VERSION_UNKNOWN",
+        "message": "Die CLI-Version konnte nicht aus der SBX-Versionsausgabe ermittelt werden."
       }
     },
     "load_preferences": {
@@ -166,6 +174,14 @@
       "removedWithoutDetails": {
         "code": "SANDBOX_MISSING",
         "message": ""
+      },
+      "versionUnsupported": {
+        "code": "SBX_VERSION_UNSUPPORTED",
+        "message": "Installierte SBX-CLI-Version: 0.34.0\nErforderliche Mindestversion: 0.35.0"
+      },
+      "versionUnknown": {
+        "code": "SBX_VERSION_UNKNOWN",
+        "message": "Die CLI-Version konnte nicht aus der SBX-Versionsausgabe ermittelt werden."
       }
     },
     "plugin:clipboard-manager|write_text": {
@@ -208,6 +224,30 @@
       "",
       "A different diagnostic",
       "settings.json ist ungültig: Sandbox existiert nicht mehr. sbx wurde nicht gefunden"
+    ]
+  },
+  "cli": {
+    "versions": [
+      {
+        "version": "0.34.0",
+        "versionOutput": "sbx version: v0.34.0 2eae0c4fc3894475da3318615f69783b0e7be747\n",
+        "supported": false
+      },
+      {
+        "version": "0.35.0",
+        "versionOutput": "sbx version: v0.35.0 01e01520456e4126a9653471e7072e4d9b280321\n",
+        "supported": true
+      },
+      {
+        "version": "0.48.0",
+        "versionOutput": "sbx version v0.48.0 5caf923e0587d376848f6f388eca3e0f5ca00e2d\n",
+        "supported": true
+      },
+      {
+        "version": "0.56.0",
+        "versionOutput": "sbx version v0.56.0 2b95432640d336c41dba1c8fe465a6d10d05468d (build 48147773567.1)\n",
+        "supported": true
+      }
     ]
   }
 }

@@ -5,6 +5,7 @@ mod models;
 mod preferences;
 mod sbx;
 mod terminal;
+mod version;
 #[cfg(test)]
 mod tests;
 

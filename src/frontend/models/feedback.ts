@@ -1,4 +1,6 @@
 import {appError,errorCode,errorDetails,type ErrorCode} from './errors.ts';
+import compatibility from '../../sbx-compatibility.json' with {type:'json'};
+const {minimumVersion}=compatibility;
 export {errorDetails} from './errors.ts';
 
 export type FailureKind = 'inventory' | 'preferences' | 'recreate' | 'organization' | 'group-create' | 'group-delete' | 'save' | 'terminal' | 'shell' | 'sandbox-missing' | 'clipboard' | 'theme' | 'window' | 'columns' | 'group-name';
@@ -12,6 +14,8 @@ export function keepFailureOrder(error:FeedbackError,previous:FeedbackError|null
 }
 
 export const isSbxUnavailable=(cause:unknown)=>errorCode(cause)==='SBX_UNAVAILABLE';
+export const isSbxVersionUnsupported=(cause:unknown)=>errorCode(cause)==='SBX_VERSION_UNSUPPORTED';
+export const isSbxVersionUnknown=(cause:unknown)=>errorCode(cause)==='SBX_VERSION_UNKNOWN';
 export const isDockerUnavailable=(cause:unknown)=>errorCode(cause)==='DOCKER_UNAVAILABLE';
 export const isInventoryTimeout=(cause:unknown)=>errorCode(cause)==='COMMAND_TIMEOUT';
 export const isInvalidInventoryResponse=(cause:unknown)=>errorCode(cause)==='INVALID_RESPONSE';
@@ -55,7 +59,13 @@ export function failure(kind:FailureKind,cause?:unknown,options:{hasData?:boolea
     title='Einstellungen nicht lesbar';
     message='Die gespeicherten Einstellungen konnten nicht gelesen werden. Prüfe die Zugriffsrechte auf die Datei und das Datenverzeichnis. Versuche es anschließend erneut.';
   }
-  if (kind==='inventory' && isSbxUnavailable(issue)) {
+  if(kind==='inventory' && isSbxVersionUnsupported(issue)) {
+    title='SBX-Version nicht unterstützt';
+    message=`Diese App benötigt SBX ${minimumVersion} oder neuer. Aktualisiere SBX und versuche es erneut.`;
+  } else if(kind==='inventory' && isSbxVersionUnknown(issue)) {
+    title='SBX-Version nicht ermittelt';
+    message=`Die SBX-Version konnte nicht ermittelt werden. Diese App benötigt SBX ${minimumVersion} oder neuer. Prüfe die SBX-Installation und versuche es erneut.`;
+  } else if (kind==='inventory' && isSbxUnavailable(issue)) {
     message='SBX konnte nicht gestartet werden. Prüfe, ob SBX installiert und über den PATH erreichbar ist, und versuche es erneut.';
   } else if (kind==='inventory' && isDockerUnavailable(issue)) {
     title='Docker nicht erreichbar';
@@ -67,7 +77,7 @@ export function failure(kind:FailureKind,cause?:unknown,options:{hasData?:boolea
     title='SBX-Antwort nicht lesbar';
     message='Die Sandbox-Liste konnte nicht verarbeitet werden. Versuche es erneut. Wenn der Fehler bestehen bleibt, prüfe, ob eine neuere Version von SBX oder SBX Launcher verfügbar ist.';
   }
-  if (kind==='inventory' && options.hasData && !isSbxUnavailable(issue) && !isDockerUnavailable(issue) && !isInventoryTimeout(issue) && !isInvalidInventoryResponse(issue)) message+=' Die zuletzt geladenen Daten bleiben sichtbar.';
+  if (kind==='inventory' && options.hasData && !isSbxUnavailable(issue) && !isSbxVersionUnsupported(issue) && !isSbxVersionUnknown(issue) && !isDockerUnavailable(issue) && !isInventoryTimeout(issue) && !isInvalidInventoryResponse(issue)) message+=' Die zuletzt geladenen Daten bleiben sichtbar.';
   if(['VALIDATION_FAILED','INVALID_SANDBOX_NAME','INVALID_ACTION'].includes(issue.code)) message='Die Eingaben sind ungültig. Prüfe sie anhand der technischen Details und versuche es erneut.';
   return {id,code:issue.code,title,message,...(details ? {details} : {}),sequence:options.sequence??nextFailureSequence()};
 }

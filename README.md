@@ -5,8 +5,11 @@ Du kannst sie nach Projekten gruppieren, als Favoriten markieren und mit lokalen
 
 ## Starten
 
-Du brauchst eine funktionierende `sbx`-Installation. Mit `sbx ls --json` kannst du prüfen, ob sie deine Sandboxes
-auflistet. Die [Docker-Dokumentation](https://docs.docker.com/ai/sandboxes/install) nennt die Systemvoraussetzungen.
+Du brauchst eine funktionierende `sbx`-Installation ab **0.35.0**. Mit `sbx ls --json` kannst du prüfen,
+ob sie deine Sandboxes auflistet. Die [Docker-Dokumentation](https://docs.docker.com/ai/sandboxes/install) nennt
+die Systemvoraussetzungen.
+
+Die [Kompatibilitätsprüfung](docs/sbx-compatibility.md) dokumentiert die benötigten Befehle und die Mindestversion.
 
 | Plattform | Starten |
 | --- | --- |
@@ -16,6 +19,10 @@ auflistet. Die [Docker-Dokumentation](https://docs.docker.com/ai/sandboxes/insta
 
 Windows benötigt WebView2 und `sbx.exe` im Benutzer-PATH. Die macOS-App ist universal. Die Unterstützung durch `sbx`
 richtet sich nach den Voraussetzungen von Docker. AppImages können auf Linux FUSE 2 benötigen.
+
+Der Launcher prüft die CLI-Version vor dem ersten SBX-Zugriff. Eine ältere oder nicht ermittelbare Version zeigt
+einen Hinweis mit „Erneut prüfen“. Aktualisiere SBX bei einer zu alten Version und wiederhole die Prüfung.
+Gruppen, Sandboxes und Detailinformationen werden bis zur erfolgreichen Prüfung ausgeblendet.
 
 Für die Builds sind keine Entwicklerzertifikate oder Apple-Notarisierung eingerichtet. Windows und macOS können
 beim Öffnen eine Sicherheitsmeldung anzeigen.
@@ -46,9 +53,10 @@ kopieren. Unter Windows verwendet der Launcher Windows Terminal oder eine eigene
 Terminal.app. Beim ersten Start kann macOS um die Erlaubnis bitten, Terminal zu steuern. Unter Linux wird ein Terminal
 wie GNOME Terminal, GNOME Console, Konsole, Xfce Terminal oder xterm benötigt.
 
-Der Status wird alle 30 Sekunden aktualisiert. Über **Aktualisieren** kannst du die Liste jederzeit neu laden. Falls
-`sbx ls --json` fehlschlägt, liest der Launcher die Namen über `sbx ls -q`. In diesem Fall stehen Status und Agent
-nicht zur Verfügung.
+Der Status wird alle 30 Sekunden aktualisiert. Über **Aktualisieren** kannst du die Liste jederzeit neu laden.
+SBX-Abfragen haben ein Zeitlimit von fünf Sekunden. Bei einem Fehler erscheint eine Meldung; die automatische
+Aktualisierung pausiert. Prüfe die Ursache und starte die Abfrage über **Erneut prüfen** oder **Aktualisieren** erneut.
+Nach einer erfolgreichen Abfrage läuft die automatische Aktualisierung weiter.
 
 Die Suche berücksichtigt unter anderem Anzeigenamen, Gruppenpfade und Notizen. Anzeigenamen, Favoriten und Notizen
 bearbeitest du in der Detailansicht unter **Organisation**. Mit **Speichern** übernimmst du die Änderungen.

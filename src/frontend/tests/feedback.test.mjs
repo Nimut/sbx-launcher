@@ -46,7 +46,7 @@ test('inventory timeouts are identified before and after a successful query',()=
   }
 });
 
-test('invalid inventory responses explain recovery and preserve both query diagnostics',()=>{
+test('invalid inventory responses explain recovery and preserve query diagnostics',()=>{
   const cause=fixtureData.errors.inventory.invalid;
   assert.equal(isInvalidInventoryResponse(cause),true);
   for(const hasData of [false,true]){

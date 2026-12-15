@@ -1,5 +1,5 @@
 use serde_json::Value;
-use std::{collections::{BTreeMap, BTreeSet}, process::{Command, Stdio}, time::{Duration, Instant}};
+use std::{collections::BTreeMap, process::{Command, Stdio}, time::{Duration, Instant}};
 use crate::{models::{Result, Sandbox, valid_name}, preferences::data_dir, error::{AppError, ErrorCode}};
 
 // Only machine-readable codes influence classification. Plain CLI diagnostics
@@ -10,15 +10,6 @@ fn cli_error_code(stderr: &str) -> ErrorCode {
             | ErrorCode::InvalidResponse | ErrorCode::CommandFailed | ErrorCode::Internal)) => code,
         _ => ErrorCode::CommandFailed,
     }
-}
-
-fn combine_inventory_errors(first: AppError, second: AppError) -> AppError {
-    use ErrorCode::*;
-    // Missing dependencies must hide cached data even when the other query only
-    // timed out or returned malformed output. Keep both diagnostics for details.
-    let code = [SbxUnavailable, DockerUnavailable, DataDirectoryUnavailable, CommandTimeout, InvalidResponse, Internal, CommandFailed]
-        .into_iter().find(|code| *code == first.code || *code == second.code).unwrap_or(Internal);
-    AppError::new(code, format!("JSON-Abfrage: {}\nNamensabfrage: {}", first.message, second.message))
 }
 
 fn field(v: &Value, keys: &[&str]) -> String {
@@ -40,17 +31,14 @@ pub fn parse_list(text: &str) -> Result<Vec<Sandbox>> {
     Ok(result.into_values().collect())
 }
 
-pub fn parse_quiet(text: &str) -> Result<Vec<Sandbox>> {
-    let mut names = BTreeSet::new();
-    for name in text.lines().map(str::trim).filter(|s| !s.is_empty()) {
-        if !valid_name(name) { return Err(AppError::invalid_response(format!("Unerwartete Ausgabe von sbx ls -q: {name:?}"))); }
-        names.insert(name.to_string());
-    }
-    Ok(names.into_iter().map(|name| Sandbox { name, ..Default::default() }).collect())
-}
-
 #[cfg(windows)]
-fn sbx_executable() -> Result<&'static str> { Ok("sbx.exe") }
+pub fn sbx_executable() -> Result<std::path::PathBuf> {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    std::env::split_paths(&path).filter(|dir| !dir.as_os_str().is_empty())
+        .filter_map(|dir| std::path::absolute(dir.join("sbx.exe")).ok())
+        .find(|path| path.metadata().is_ok_and(|info| info.is_file()))
+        .ok_or_else(|| AppError::new(ErrorCode::SbxUnavailable, "sbx wurde nicht gefunden (Installation/PATH prüfen)."))
+}
 
 #[cfg(not(windows))]
 pub fn sbx_executable() -> Result<std::path::PathBuf> {
@@ -75,10 +63,14 @@ pub fn sbx_executable() -> Result<std::path::PathBuf> {
 }
 
 // A bounded background process. Drain stdout/stderr concurrently to avoid pipe deadlocks.
-fn query(args: &[&str]) -> Result<String> {
+fn query(executable: &std::path::Path, args: &[&str]) -> Result<String> {
+    query_in_directory(executable, args, &data_dir()?, Duration::from_secs(5))
+}
+
+fn query_in_directory(executable: &std::path::Path, args: &[&str], directory: &std::path::Path, timeout: Duration) -> Result<String> {
     use std::io::Read;
-    let mut cmd = Command::new(sbx_executable()?);
-    cmd.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).current_dir(data_dir()?);
+    let mut cmd = Command::new(executable);
+    cmd.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).current_dir(directory);
     #[cfg(windows)] { use std::os::windows::process::CommandExt; cmd.creation_flags(0x08000000); }
     let mut child = cmd.spawn().map_err(|e| AppError::new(ErrorCode::SbxUnavailable, format!("sbx konnte nicht gestartet werden (Installation/PATH prüfen): {e}")))?;
     let out = child.stdout.take().ok_or_else(|| AppError::internal("stdout fehlt"))?;
@@ -93,12 +85,12 @@ fn query(args: &[&str]) -> Result<String> {
         })
     }
     let stdout = drain(out); let stderr = drain(err);
-    let deadline = Instant::now() + Duration::from_secs(15);
+    let deadline = Instant::now() + timeout;
     let status = loop {
         match child.try_wait() {
             Ok(Some(s)) => break s,
             Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(50)),
-            Ok(None) => { let _ = child.kill(); let _ = child.wait(); return Err(AppError::new(ErrorCode::CommandTimeout, "Zeitlimit für sbx ls erreicht")); }
+            Ok(None) => { let _ = child.kill(); let _ = child.wait(); return Err(AppError::new(ErrorCode::CommandTimeout, format!("Zeitlimit für sbx {} erreicht", args.join(" ")))); }
             Err(e) => { let _ = child.kill(); let _ = child.wait(); return Err(AppError::internal(e.to_string())); }
         }
     };
@@ -113,15 +105,13 @@ fn query(args: &[&str]) -> Result<String> {
 }
 
 pub fn list_sandboxes() -> Result<Vec<Sandbox>> {
-    list_with_query(query)
+    let executable = sbx_executable()?;
+    crate::version::ensure_supported(|args| query(&executable, args))?;
+    list_with_query(|args| query(&executable, args))
 }
 
 fn list_with_query(mut query: impl FnMut(&[&str]) -> Result<String>) -> Result<Vec<Sandbox>> {
-    match query(&["--no-input", "ls", "--json"]).and_then(|s| parse_list(&s)) {
-        Ok(items) => Ok(items),
-        Err(first) => query(&["ls", "-q"]).and_then(|s| parse_quiet(&s))
-            .map_err(|second| combine_inventory_errors(first, second)),
-    }
+    query(&["ls", "--json"]).and_then(|s| parse_list(&s))
 }
 
 #[cfg(test)]
@@ -151,47 +141,52 @@ mod inventory_error_tests {
     }
 
     #[test]
-    fn valid_json_does_not_run_the_fallback() {
-        let items = list_with_query(|args| {
-            assert_eq!(args, ["--no-input", "ls", "--json"]);
-            Ok(r#"[{"name":"my-project","status":"running"}]"#.into())
-        }).unwrap();
-        assert_eq!(items[0].status, "running");
-    }
-
-    #[test]
-    fn valid_quiet_fallback_recovers_from_a_failed_json_query() {
-        let items = list_with_query(|args| match args {
-            ["--no-input", "ls", "--json"] => Err(AppError::new(ErrorCode::CommandFailed, "Unknown option")),
-            ["ls", "-q"] => Ok("my-project\nmy-project\n".into()),
-            _ => panic!("Unexpected arguments: {args:?}"),
-        }).unwrap();
-        assert_eq!(items.len(), 1);
-        assert_eq!(items[0].name, "my-project");
-    }
-
-    #[test]
-    fn fallback_errors_preserve_blockers_and_both_diagnostics() {
-        use ErrorCode::*;
-        for (first, second, expected) in [(InvalidResponse, DockerUnavailable, DockerUnavailable),
-            (CommandTimeout, SbxUnavailable, SbxUnavailable), (DockerUnavailable, InvalidResponse, DockerUnavailable),
-            (CommandFailed, CommandTimeout, CommandTimeout)] {
-            let error = list_with_query(|args| match args {
-                ["--no-input", "ls", "--json"] => Err(AppError::new(first, "First diagnostic")),
-                ["ls", "-q"] => Err(AppError::new(second, "Second diagnostic")),
-                _ => panic!("Unexpected arguments: {args:?}"),
-            }).unwrap_err();
-            assert_eq!(error.code, expected);
-            assert_eq!(error.message, "JSON-Abfrage: First diagnostic\nNamensabfrage: Second diagnostic");
+    fn successful_and_empty_inventories_use_a_single_json_query() {
+        for (output, expected) in [(r#"[{"name":"my-project","status":"running"}]"#, 1), ("[]", 0)] {
+            let mut calls = 0;
+            let items = list_with_query(|args| {
+                calls += 1;
+                assert_eq!(args, ["ls", "--json"]);
+                Ok(output.into())
+            }).unwrap();
+            assert_eq!(items.len(), expected);
+            assert_eq!(calls, 1);
         }
     }
 
     #[test]
-    fn malformed_responses_are_typed_and_keep_both_parse_errors() {
-        let error = list_with_query(|args| Ok(if args.ends_with(&["--json"]) { "{}" } else { "invalid;name" }.into())).unwrap_err();
-        assert_eq!(error.code, ErrorCode::InvalidResponse);
-        assert!(error.message.contains("JSON-Abfrage: Unbekanntes sbx-Listenformat"));
-        assert!(error.message.contains("Namensabfrage: Unerwartete Ausgabe von sbx ls -q"));
+    fn failed_inventory_queries_return_the_original_code_without_retrying() {
+        use ErrorCode::*;
+        for code in [SbxUnavailable, DockerUnavailable, DataDirectoryUnavailable, CommandTimeout,
+            InvalidResponse, Internal, CommandFailed] {
+            let mut calls = 0;
+            let error = list_with_query(|_| {
+                calls += 1;
+                Err(AppError::new(code, "Diagnostic"))
+            }).unwrap_err();
+            assert_eq!(calls, 1);
+            assert_eq!(error.code, code);
+        }
+    }
+
+    #[test]
+    fn malformed_inventory_responses_fail_without_a_second_query() {
+        for output in ["not JSON", "{}", r#"[{"name":"invalid;name"}]"#] {
+            let mut calls = 0;
+            let error = list_with_query(|_| { calls += 1; Ok(output.into()) }).unwrap_err();
+            assert_eq!(calls, 1);
+            assert_eq!(error.code, ErrorCode::InvalidResponse);
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_stalled_process_is_terminated_when_the_query_deadline_expires() {
+        let dir = tempfile::tempdir().unwrap();
+        let started = Instant::now();
+        let error = query_in_directory(std::path::Path::new("/bin/sh"), &["-c", "exec sleep 30"],
+            dir.path(), Duration::from_millis(100)).unwrap_err();
+        assert_eq!(error.code, ErrorCode::CommandTimeout);
+        assert!(started.elapsed() < Duration::from_secs(2));
     }
 }
-

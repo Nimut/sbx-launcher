@@ -4,9 +4,8 @@ use crate::{error::ErrorCode, models::*, preferences::*, sbx::*, terminal::Actio
     let b = parse_list(r#"{"sandboxes":[{"name":"codex-test","agent":"codex","status":"running"}]}"#).unwrap();
     assert_eq!(a,b); assert_eq!(a[0].status,"running");
 }
-#[test] fn quiet_deduplicates_and_sorts() { let v = parse_quiet("z-test\r\na-test\r\nz-test\n").unwrap(); assert_eq!(v.len(),2); assert_eq!(v[0].name,"a-test"); }
 #[test] fn rejects_injection() { for n in ["--help", "a;b", "a & b", "a\"b", "../a", "a..b", "-foo", "a ", "default"] { assert!(!valid_name(n)); assert!(Action::Start.args(n).is_err()); } }
-#[test] fn rejects_invalid_shape() { assert!(parse_list("{}").is_err()); assert!(parse_list("[{\"name\":\"a;b\"}]").is_err()); assert!(parse_quiet("warning: unavailable").is_err()); }
+#[test] fn rejects_invalid_shape() { assert!(parse_list("{}").is_err()); assert!(parse_list("[{\"name\":\"a;b\"}]").is_err()); }
 #[test] fn rejects_unknown_group() {
     let mut s = Settings::default();
     s.entries.insert("my-project".into(), Entry { group: "Missing".into(), ..Default::default() });

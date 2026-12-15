@@ -11,7 +11,7 @@ import useResizableColumns from '../components/useResizableColumns';
 import useTheme from '../components/useTheme';
 import useStartupWindow from '../components/useStartupWindow';
 import Feedback,{type FeedbackAction} from '../components/Feedback';
-import {failure,keepFailureOrder,nextFailureSequence,isSbxUnavailable,isDockerUnavailable,isInventoryTimeout,isInvalidInventoryResponse,isInvalidPreferences,isPreferencesReadError,type FailureKind,type FeedbackError} from '../models/feedback';
+import {failure,keepFailureOrder,nextFailureSequence,isSbxUnavailable,isSbxVersionUnsupported,isSbxVersionUnknown,isDockerUnavailable,isInventoryTimeout,isInvalidInventoryResponse,isInvalidPreferences,isPreferencesReadError,type FailureKind,type FeedbackError} from '../models/feedback';
 import {appError,errorCode,type AppError} from '../models/errors';
 import type {Theme,ViewSettings} from '../models/view';
 
@@ -69,7 +69,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   }
   const inventoryUnusable=isInventoryTimeout(error)||isInvalidInventoryResponse(error)||errorCode(error)==='COMMAND_FAILED'||errorCode(error)==='INTERNAL'||errorCode(error)==='DATA_DIRECTORY_UNAVAILABLE';
   const preferencesUnreadable=isPreferencesReadError(preferencesError);
-  const sbxUnavailable=isSbxUnavailable(error)||isDockerUnavailable(error)||(inventoryUnusable&&updatedAt===null)||(preferencesUnreadable&&!preferencesLoaded);
+  const sbxUnavailable=isSbxUnavailable(error)||isSbxVersionUnsupported(error)||isSbxVersionUnknown(error)||isDockerUnavailable(error)||(inventoryUnusable&&updatedAt===null)||(preferencesUnreadable&&!preferencesLoaded);
   const inventorySuspended=((inventoryUnusable&&updatedAt!==null)||(preferencesUnreadable&&preferencesLoaded))&&!sbxUnavailable;
   const inventoryBlocked=sbxUnavailable||inventorySuspended;
   const columns=useResizableColumns(sidebar,initialView.columns,ready);
@@ -94,7 +94,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     }
   },[columns.error,themeErrors]);
   useEffect(()=>{
-    let active=true; let inFlight=false;
+    let active=true; let inFlight=false; let failed=false;
     async function refresh(){
       if(inFlight)return;
       inFlight=true;setRefreshing(true);
@@ -102,7 +102,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
       try{
         const data=await api.inventory();
         if(active){
-          setItems(data);setUpdatedAt(Date.now());setError('');setMessage('');
+          failed=false;setItems(data);setUpdatedAt(Date.now());setError('');setMessage('');
           if(missingAtStart.size){
             const remaining=new Map(missingSandboxErrorsRef.current);
             for(const [name,issue] of missingAtStart)if(remaining.get(name)===issue)remaining.delete(name);
@@ -110,10 +110,10 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
             setSelectFirstAfterRefresh(true);
           }
         }
-      }catch(e){if(active)setError(e||'Unbekannter Fehler bei der Sandbox-Abfrage.');}
+      }catch(e){if(active){failed=true;setError(e||'Unbekannter Fehler bei der Sandbox-Abfrage.');}}
       finally{inFlight=false;if(active){setLoading(false);setRefreshing(false);}}
     }
-    void refresh();const timer=window.setInterval(refresh,30000);const listener=()=>void refresh();window.addEventListener('sbx-refresh',listener);
+    void refresh();const timer=window.setInterval(()=>{if(!failed)void refresh();},30000);const listener=()=>void refresh();window.addEventListener('sbx-refresh',listener);
     return ()=>{active=false;window.clearInterval(timer);window.removeEventListener('sbx-refresh',listener);};
   },[]);
   const rows=useMemo(()=>rowsFrom(items,settings),[items,settings]);
@@ -152,7 +152,8 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     setBusy(true);setMessage('');setActionError(null);
     try{await task();}
     catch(e){
-      if(kind==='save'&&(isInvalidPreferences(e)||isPreferencesReadError(e)))setPreferencesError(appError(e));
+      if(isSbxVersionUnsupported(e)||isSbxVersionUnknown(e))setError(appError(e));
+      else if(kind==='save'&&(isInvalidPreferences(e)||isPreferencesReadError(e)))setPreferencesError(appError(e));
       else{
         const issue=keepFailureOrder(failure(kind,e),previous);
         if(issue.id==='sandbox-missing'&&sandbox){
