@@ -5,20 +5,24 @@ pub async fn inventory() -> Result<Vec<Sandbox>> {
     tauri::async_runtime::spawn_blocking(sbx::list_sandboxes).await.map_err(|e| AppError::internal(e.to_string()))?
 }
 #[tauri::command]
-pub fn load_preferences() -> Result<Preferences> {
-    preferences::load_preferences(&preferences::data_dir()?)
+pub async fn load_preferences() -> Result<Preferences> {
+    tauri::async_runtime::spawn_blocking(|| preferences::load_preferences(&preferences::data_dir()?))
+        .await.map_err(|error| AppError::internal(error.to_string()))?
 }
 #[tauri::command]
-pub fn save_preferences(settings: Settings) -> Result<()> {
-    preferences::save_settings(&preferences::data_dir()?, settings)
+pub async fn save_preferences(settings: Settings) -> Result<()> {
+    tauri::async_runtime::spawn_blocking(move || preferences::save_settings(&preferences::data_dir()?, settings))
+        .await.map_err(|error| AppError::internal(error.to_string()))?
 }
 #[tauri::command]
-pub fn save_view_preferences(view: ViewSettings) -> Result<()> {
-    preferences::save_view(&preferences::data_dir()?, view)
+pub async fn save_view_preferences(view: ViewSettings) -> Result<()> {
+    tauri::async_runtime::spawn_blocking(move || preferences::save_view(&preferences::data_dir()?, view))
+        .await.map_err(|error| AppError::internal(error.to_string()))?
 }
 #[tauri::command]
-pub fn recreate_preferences(settings: Settings, view: ViewSettings) -> Result<()> {
-    preferences::recreate_preferences(&preferences::data_dir()?, settings, view)
+pub async fn recreate_preferences(settings: Settings, view: ViewSettings) -> Result<()> {
+    tauri::async_runtime::spawn_blocking(move || preferences::recreate_preferences(&preferences::data_dir()?, settings, view))
+        .await.map_err(|error| AppError::internal(error.to_string()))?
 }
 #[tauri::command]
 pub async fn launch_sandbox(name: String, kind: String) -> Result<()> {
