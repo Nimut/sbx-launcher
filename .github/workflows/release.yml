@@ -21,18 +21,21 @@ jobs:
           fi
           commit=$(git rev-parse HEAD)
           printf 'commit=%s\n' "$commit" >> "$GITHUB_OUTPUT"
-  windows:
+  ui:
     needs: validate
+    uses: ./.github/workflows/test-ui.yml
+  windows:
+    needs: ui
     uses: ./.github/workflows/build-windows.yml
     with:
       mode: release
   native:
-    needs: validate
+    needs: ui
     uses: ./.github/workflows/build-native.yml
     with:
       mode: release
   release:
-    needs: [validate, windows, native]
+    needs: [validate, ui, windows, native]
     runs-on: ubuntu-latest
     concurrency:
       group: release-${{ github.ref_name }}

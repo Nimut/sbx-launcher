@@ -186,7 +186,7 @@ UI-Ansichten und Fehlerzustände lassen sich mit `npm run screenshots` für den 
 `screenshots/` aufnehmen. Einrichtung, gemeinsame Fixtures und UI-Tests sind in der
 [Screenshot-Dokumentation](docs/screenshots.md) beschrieben.
 
-Bei Branch-Pushes und Pull Requests laufen die Frontend- und Rust-Tests samt Frontend-Buildprüfung.
+Bei Branch-Pushes und Pull Requests laufen die Frontend-, UI- und Rust-Tests samt Frontend-Buildprüfung.
 Starte **Manual desktop build** unter **Actions → Run workflow**, um alle Pakete ohne Veröffentlichung zu bauen.
 Der Lauf stellt drei getrennte Actions-Artefakte bereit:
 
@@ -196,8 +196,10 @@ Der Lauf stellt drei getrennte Actions-Artefakte bereit:
 | macOS Universal | DMG und separat gepackte App für Apple Silicon und Intel |
 | Linux x64 | DEB und AppImage, gebaut auf Ubuntu 22.04 |
 
-Ein Push des zur Projektversion passenden Tags im Format `vMAJOR.MINOR.PATCH` startet **Desktop release**. Der
-Workflow führt die Tests aus, baut die Pakete für Windows, Linux und macOS und veröffentlicht sie im selben Lauf.
+Ein Push eines Tags im Format `vMAJOR.MINOR.PATCH` startet **Desktop release**. Stimmt der Tag mit der
+Projektversion überein, laufen zuerst die UI-Tests. Erst wenn sie erfolgreich sind, starten die Builds
+für Windows, Linux und macOS parallel.
+Der Workflow veröffentlicht die Pakete erst, wenn alle Tests und Builds erfolgreich waren.
 
 Unter **Releases** stehen alle Pakete, `SHA256.txt`, README und Lizenz einzeln bereit. Die Versionsnummer
 steht in der Tauri-Konfiguration, den npm- und Cargo-Manifesten und deren Lockfiles.
@@ -254,6 +256,7 @@ Release-Build setzt ihn zurück, sodass der nächste lokale Testbuild wieder bei
 | `scripts/build.sh` | Auswahl lokaler Buildziele |
 | `scripts/build-windows.sh` | Windows-x64-Cross-Build unter Linux |
 | `.github/workflows/build-windows.yml` | CI-Tests und gemeinsame Windows-Build-Schritte |
+| `.github/workflows/test-ui.yml` | UI-Tests für Branch-Pushes, Pull Requests und Releases |
 | `.github/workflows/build-manual.yml` | Manueller Build für Windows, macOS und Linux |
 | `.github/workflows/build-native.yml` | Gemeinsame Build-Schritte für Linux und macOS |
 | `.github/workflows/release.yml` | Builds und Veröffentlichung für alle Plattformen bei einem passenden Tag |
