@@ -1,4 +1,20 @@
 use crate::{error::ErrorCode, models::*, preferences::*, sbx::*, terminal::Action};
+
+const WEB: &str = "group-00000000-0000-4000-8000-000000000001";
+const WEB_BACKEND: &str = "group-00000000-0000-4000-8000-000000000002";
+const WEB_API: &str = "group-00000000-0000-4000-8000-000000000006";
+const DESKTOP: &str = "group-00000000-0000-4000-8000-000000000003";
+const DESKTOP_BACKEND: &str = "group-00000000-0000-4000-8000-000000000005";
+
+fn settings_with_groups(groups: &[(&str, &str)]) -> Settings {
+    let mut settings = Settings::default();
+    for &(id, name) in groups {
+        settings.groups.insert(id.into());
+        settings.group_names.insert(id.into(), name.into());
+    }
+    settings
+}
+
 #[test] fn current_and_legacy_json() {
     let a = parse_list(r#"[{"name":"codex-test","agent":"codex","status":"running"}]"#).unwrap();
     let b = parse_list(r#"{"sandboxes":[{"name":"codex-test","agent":"codex","status":"running"}]}"#).unwrap();
@@ -8,7 +24,7 @@ use crate::{error::ErrorCode, models::*, preferences::*, sbx::*, terminal::Actio
 #[test] fn rejects_invalid_shape() { assert!(parse_list("{}").is_err()); assert!(parse_list("[{\"name\":\"a;b\"}]").is_err()); }
 #[test] fn rejects_unknown_group() {
     let mut s = Settings::default();
-    s.entries.insert("my-project".into(), Entry { group: "Missing".into(), ..Default::default() });
+    s.entries.insert("my-project".into(), Entry { group: WEB.into(), ..Default::default() });
     assert!(validate_settings(&s).is_err());
 }
 #[test]
@@ -47,34 +63,34 @@ fn invalid_save_input_is_distinct_from_corrupt_saved_preferences() {
     assert_eq!(std::fs::read(file).unwrap(), original);
 }
 #[test] fn settings_roundtrip() {
-    let tmp = tempfile::tempdir().unwrap(); let mut settings = Settings::default();
-    settings.groups.insert("Work".into());
-    settings.entries.insert("my-project".into(), Entry { group: "Work".into(), note: "Lokale Notiz".into(), favorite: true, ..Default::default() });
+    let tmp = tempfile::tempdir().unwrap();
+    let mut settings = settings_with_groups(&[(WEB, "Web")]);
+    settings.entries.insert("my-project".into(), Entry { group: WEB.into(), note: "Lokale Notiz".into(), favorite: true, ..Default::default() });
     save_settings(tmp.path(), settings.clone()).unwrap();
     save_settings(tmp.path(), settings).unwrap();
     let loaded = load_preferences(tmp.path()).unwrap().settings;
     let entry = &loaded.entries["my-project"];
     assert!(entry.favorite);
     assert_eq!(entry.note, "Lokale Notiz");
-    assert_eq!(entry.group, "Work");
+    assert_eq!(entry.group, WEB);
+    assert_eq!(loaded.group_names[WEB], "Web");
 }
 
 #[test]
 fn subgroup_settings_roundtrip_and_validate_parents() {
     let tmp = tempfile::tempdir().unwrap();
-    let mut settings = Settings::default();
-    settings.groups.extend(["Work".into(), "Infra".into(), "Containers".into()]);
-    settings.group_parents.insert("Infra".into(), "Work".into());
-    settings.group_parents.insert("Containers".into(), "Infra".into());
+    let mut settings = settings_with_groups(&[(WEB, "Web"), (WEB_BACKEND, "Backend"), (WEB_API, "API")]);
+    settings.group_parents.insert(WEB_BACKEND.into(), WEB.into());
+    settings.group_parents.insert(WEB_API.into(), WEB_BACKEND.into());
 
     validate_settings(&settings).unwrap();
     save_settings(tmp.path(), settings.clone()).unwrap();
     let mut loaded = load_preferences(tmp.path()).unwrap().settings;
     assert_eq!(loaded.group_parents, settings.group_parents);
 
-    loaded.group_parents.insert("Work".into(), "Containers".into());
+    loaded.group_parents.insert(WEB.into(), WEB_API.into());
     assert!(validate_settings(&loaded).is_err());
-    loaded.group_parents.insert("Work".into(), "Missing".into());
+    loaded.group_parents.insert(WEB.into(), DESKTOP.into());
     assert!(validate_settings(&loaded).is_err());
 }
 
@@ -82,8 +98,7 @@ fn subgroup_settings_roundtrip_and_validate_parents() {
 fn group_and_view_saves_preserve_each_other() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path();
-    let mut settings = Settings::default();
-    settings.groups.insert("Work".into());
+    let settings = settings_with_groups(&[(WEB, "Web")]);
     let columns = ColumnSizes { sidebar: 250, details: 400, details_height: 300 };
     std::thread::scope(|scope| {
         scope.spawn(|| save_settings(path, settings).unwrap());
@@ -97,7 +112,7 @@ fn group_and_view_saves_preserve_each_other() {
     }).is_err());
 
     let saved = load_preferences(path).unwrap();
-    assert!(saved.settings.groups.contains("Work"));
+    assert!(saved.settings.groups.contains(WEB));
     assert_eq!(saved.view, ViewSettings { theme: Some(Theme::Light), columns: Some(columns) });
 }
 
@@ -105,17 +120,18 @@ fn group_and_view_saves_preserve_each_other() {
 fn recreate_preferences_uses_only_supplied_memory_snapshot() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("settings.json");
-    let mut settings = Settings::default();
-    settings.groups.extend(["Work".into(), "Archive".into()]);
-    settings.group_parents.insert("Archive".into(), "Work".into());
+    let mut settings = settings_with_groups(&[(WEB, "Web"), (WEB_BACKEND, "Backend")]);
+    settings.group_parents.insert(WEB_BACKEND.into(), WEB.into());
     settings.entries.insert("old-project".into(), Entry {
-        group: "Archive".into(), favorite: true, label: "Remembered name".into(), note: "Remembered note".into(),
+        group: WEB_BACKEND.into(), favorite: true, label: "Remembered name".into(), note: "Remembered note".into(),
     });
     let view = ViewSettings {
         theme: Some(Theme::Dark),
         columns: Some(ColumnSizes { sidebar: 250, details: 400, details_height: 300 }),
     };
-    for existing in [vec![0xff, 0x00, b'{'], br#"{"groups":["Disk only"],"entries":{"disk-only":{"note":"Never loaded"}}}"#.to_vec()] {
+    let mut disk = settings_with_groups(&[(DESKTOP, "Desktop")]);
+    disk.entries.insert("disk-only".into(), Entry { note: "Never loaded".into(), ..Default::default() });
+    for existing in [vec![0xff, 0x00, b'{'], serde_json::to_vec(&disk).unwrap()] {
         std::fs::write(&file, existing).unwrap();
         recreate_preferences(dir.path(), settings.clone(), view.clone()).unwrap();
         let loaded = load_preferences(dir.path()).unwrap();
@@ -165,24 +181,24 @@ fn settings_read_errors_include_path_and_prevent_overwriting_until_readable() {
     assert_eq!(save_view(dir.path(), ViewSettings::default()).unwrap_err().code, ErrorCode::PreferencesRead);
     assert!(file.is_dir());
     std::fs::remove_dir(&file).unwrap();
-    std::fs::write(&file, br#"{"groups":["Work"]}"#).unwrap();
-    assert!(load_preferences(dir.path()).unwrap().settings.groups.contains("Work"));
+    let settings = settings_with_groups(&[(WEB, "Web")]);
+    std::fs::write(&file, serde_json::to_vec(&settings).unwrap()).unwrap();
+    assert!(load_preferences(dir.path()).unwrap().settings.groups.contains(WEB));
 }
 
 #[test]
 fn same_group_names_in_different_branches_roundtrip_with_distinct_assignments() {
     let dir = tempfile::tempdir().unwrap();
-    let mut settings = Settings::default();
-    settings.groups.extend(["Web".into(), "Desktop".into(), "web-child".into(), "desktop-child".into()]);
-    settings.group_names.insert("web-child".into(), "Backend".into());
-    settings.group_names.insert("desktop-child".into(), "Backend".into());
-    settings.group_parents.insert("web-child".into(), "Web".into());
-    settings.group_parents.insert("desktop-child".into(), "Desktop".into());
+    let mut settings = settings_with_groups(&[
+        (WEB, "Web"), (DESKTOP, "Desktop"), (WEB_BACKEND, "Backend"), (DESKTOP_BACKEND, "Backend"),
+    ]);
+    settings.group_parents.insert(WEB_BACKEND.into(), WEB.into());
+    settings.group_parents.insert(DESKTOP_BACKEND.into(), DESKTOP.into());
     settings.entries.insert("project-a".into(), Entry {
-        group: "web-child".into(), favorite: true, note: "Keep the note".into(), ..Default::default()
+        group: WEB_BACKEND.into(), favorite: true, note: "Keep the note".into(), ..Default::default()
     });
     settings.entries.insert("project-b".into(), Entry {
-        group: "desktop-child".into(), label: "Keep the label".into(), ..Default::default()
+        group: DESKTOP_BACKEND.into(), label: "Keep the label".into(), ..Default::default()
     });
     save_settings(dir.path(), settings.clone()).unwrap();
     save_view(dir.path(), ViewSettings { theme: Some(Theme::Dark), columns: None }).unwrap();
@@ -192,43 +208,45 @@ fn same_group_names_in_different_branches_roundtrip_with_distinct_assignments() 
 }
 
 #[test]
-fn group_name_validation_is_scoped_to_the_parent_and_checks_name_references() {
-    let mut settings = Settings::default();
-    settings.groups.extend(["Parent".into(), "Other".into(), "child-a".into(), "child-b".into()]);
-    settings.group_names.insert("child-a".into(), "Backend".into());
-    settings.group_names.insert("child-b".into(), "Backend".into());
+fn group_names_must_be_nonempty_and_unique_within_their_parent() {
+    let mut settings = settings_with_groups(&[
+        (WEB, "Web"), (DESKTOP, "Desktop"), (WEB_BACKEND, "Backend"), (DESKTOP_BACKEND, "Backend"),
+    ]);
     assert!(validate_settings(&settings).is_err());
-    settings.group_parents.insert("child-a".into(), "Parent".into());
-    settings.group_parents.insert("child-b".into(), "Parent".into());
+    settings.group_parents.insert(WEB_BACKEND.into(), WEB.into());
+    settings.group_parents.insert(DESKTOP_BACKEND.into(), WEB.into());
     assert!(validate_settings(&settings).is_err());
-    settings.group_parents.insert("child-b".into(), "Other".into());
+    settings.group_parents.insert(DESKTOP_BACKEND.into(), DESKTOP.into());
     validate_settings(&settings).unwrap();
-    settings.group_names.insert("child-a".into(), "Parent".into());
+    settings.group_names.insert(WEB_BACKEND.into(), "Web".into());
     validate_settings(&settings).unwrap();
-    settings.group_names.insert("missing".into(), "Unknown group".into());
-    assert!(validate_settings(&settings).is_err());
-    settings.group_names.remove("missing");
-    settings.group_names.insert("child-b".into(), " ".into());
+    settings.group_names.insert(DESKTOP_BACKEND.into(), " ".into());
     assert!(validate_settings(&settings).is_err());
 }
 
 #[test]
-fn legacy_group_ids_and_metadata_load_unchanged_without_rewriting_the_file() {
+fn legacy_and_incomplete_groups_are_rejected_without_overwriting_the_file() {
     let dir = tempfile::tempdir().unwrap();
     let file = dir.path().join("settings.json");
-    let original = br#"{"groups":["Work","Infra"],"groupParents":{"Infra":"Work"},"entries":{"my-project":{"group":"Infra","favorite":true,"label":"Project","note":"Remember this"}},"view":{"theme":"light"}}"#;
-    std::fs::write(&file, original).unwrap();
-    let loaded = load_preferences(dir.path()).unwrap();
-    assert_eq!(std::fs::read(&file).unwrap(), original);
-    assert!(loaded.settings.group_names.is_empty());
-    let entry = &loaded.settings.entries["my-project"];
-    assert_eq!(entry.group, "Infra");
-    assert!(entry.favorite);
-    assert_eq!(entry.label, "Project");
-    assert_eq!(entry.note, "Remember this");
-    save_view(dir.path(), ViewSettings { theme: Some(Theme::Dark), columns: None }).unwrap();
-    let saved = load_preferences(dir.path()).unwrap();
-    assert_eq!(serde_json::to_value(saved.settings).unwrap(), serde_json::to_value(loaded.settings).unwrap());
-    let value: serde_json::Value = serde_json::from_slice(&std::fs::read(file).unwrap()).unwrap();
-    assert!(value.get("groupNames").is_none());
+    let mut mixed = settings_with_groups(&[(WEB, "Web")]);
+    mixed.groups.insert("Work".into());
+    let mut missing_name = settings_with_groups(&[(WEB, "Web")]);
+    missing_name.group_names.clear();
+    let mut orphan = settings_with_groups(&[(WEB, "Web")]);
+    orphan.groups.clear();
+    orphan.entries.insert("my-project".into(), Entry { group: WEB.into(), ..Default::default() });
+
+    for original in [
+        br#"{"groups":["Work"]}"#.to_vec(),
+        serde_json::to_vec(&mixed).unwrap(),
+        serde_json::to_vec(&missing_name).unwrap(),
+        serde_json::to_vec(&orphan).unwrap(),
+        serde_json::to_vec(&settings_with_groups(&[("Work", "Work")])).unwrap(),
+    ] {
+        std::fs::write(&file, &original).unwrap();
+        assert_eq!(load_preferences(dir.path()).unwrap_err().code, ErrorCode::PreferencesInvalid);
+        assert_eq!(save_view(dir.path(), ViewSettings::default()).unwrap_err().code, ErrorCode::PreferencesInvalid);
+        assert_eq!(save_settings(dir.path(), Settings::default()).unwrap_err().code, ErrorCode::PreferencesInvalid);
+        assert_eq!(std::fs::read(&file).unwrap(), original);
+    }
 }

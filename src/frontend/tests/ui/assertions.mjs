@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {expect} from '@playwright/test';
-import {fixtureData} from './fixtures.mjs';
+import {fixtureData,groupIds} from './fixtures.mjs';
 import appConfig from '../../../app-config.json' with {type:'json'};
 
 const inventory=fixtureData.responses.inventory;
@@ -407,8 +407,8 @@ export async function assertCombinedFailures(page,{remaining=['inventory','colum
   }
 }
 
-export async function assertGroupDeleteFailure(page,{group='Web',path='Web',sidebarVisible=true}={}){
-  const feedback=page.locator(`[id="group-delete-feedback-${encodeURIComponent(group)}"]`);
+export async function assertGroupDeleteFailure(page,{group=groupIds.Web,path='Web',sidebarVisible=true}={}){
+  const feedback=page.locator(`[id="group-delete-feedback-${group}"]`);
   await expect(feedback).toBeAttached();
   await expect(feedback.locator('.feedback-title')).toHaveText(`Gruppe nicht gelöscht: ${path}`);
   await expect(feedback.locator('.feedback-message')).toHaveText('Die Gruppe konnte nicht gelöscht werden. Prüfe den Schreibzugriff auf das Datenverzeichnis und versuche es erneut.');
@@ -621,7 +621,7 @@ export async function verifyScenario(page,{scenario,theme,runtimeErrors}){
     }
     if(errorNumber===9){
       await expect(page.locator('.group-form')).toBeVisible();
-      assert.equal(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings.groups.includes('Neues Projekt')),false);
+      assert.equal(await page.evaluate(()=>Object.values(window.__SBX_SCREENSHOTS__.settings.groupNames).includes('Neues Projekt')),false);
       await assertGroupCreateFailure(page);
     }
     if(errorNumber===10)await assertGroupNameConflict(page);

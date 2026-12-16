@@ -1,12 +1,12 @@
 export type Sandbox = {name:string; agent:string; status:string};
 export type Entry = {group:string; favorite:boolean; label:string; note:string};
-export type Settings = {groups:string[]; entries:Record<string,Entry>; groupParents?:Record<string,string>; groupNames?:Record<string,string>};
+export type Settings = {groups:string[]; entries:Record<string,Entry>; groupParents?:Record<string,string>; groupNames:Record<string,string>};
 export type Group = {id:string; name:string; ancestors:string[]; path:string};
 export type Row = Sandbox & Entry;
 export type Filter = {kind:'all'|'favorites'|'ungrouped'} | {kind:'group'; group:string};
 export type GroupSection = {id:string; name:string; rows:Row[]; children:GroupSection[]; count:number};
 export const emptyEntry:Entry = {group:'',favorite:false,label:'',note:''};
-export const emptySettings:Settings = {groups:[],entries:{}};
+export const emptySettings:Settings = {groups:[],groupNames:{},entries:{}};
 export function settingsFromSnapshot(items:Sandbox[],settings:Settings):Settings {
   return {...settings,entries:Object.fromEntries([
     ...items.map(item=>[item.name,{...emptyEntry}]),...Object.entries(settings.entries),
@@ -20,20 +20,16 @@ export function command(name:string, kind:'start'|'shell'='start'):string {
 export function rowsFrom(items:Sandbox[],settings:Settings):Row[] {
   return items.map(x=>({...emptyEntry,...(Object.hasOwn(settings.entries,x.name)?settings.entries[x.name]:{}),...x}));
 }
-export function groupName(settings:Settings,id:string):string {
-  return settings.groupNames&&Object.hasOwn(settings.groupNames,id)?settings.groupNames[id]:id;
-}
 export function groupNameExists(settings:Settings,name:string,parent=''):boolean {
-  const parents=settings.groupParents??{};
-  return settings.groups.some(id=>groupName(settings,id)===name&&(Object.hasOwn(parents,id)?parents[id]:'')===parent);
+  return settings.groups.some(id=>settings.groupNames[id]===name&&(settings.groupParents?.[id]??'')===parent);
 }
-export function createGroup(settings:Settings,name:string,parent='',makeId:()=>string=()=>crypto.randomUUID()):Settings {
+export function createGroup(settings:Settings,name:string,parent=''):Settings {
   name=name.trim();
   if(!name)throw Error('Gruppenname fehlt');
   if(parent&&!settings.groups.includes(parent))throw Error('Übergeordnete Gruppe existiert nicht');
   if(groupNameExists(settings,name,parent))throw Error('Dieser Gruppenname ist bereits vergeben. Wähle einen anderen Namen.');
-  let id=`group-${makeId()}`;
-  while(settings.groups.includes(id))id=`group-${makeId()}`;
+  let id=`group-${crypto.randomUUID()}`;
+  while(settings.groups.includes(id))id=`group-${crypto.randomUUID()}`;
   return {...settings,groups:[...settings.groups,id],
     groupNames:{...settings.groupNames,[id]:name},
     ...(parent?{groupParents:{...settings.groupParents,[id]:parent}}:{})};
@@ -41,8 +37,8 @@ export function createGroup(settings:Settings,name:string,parent='',makeId:()=>s
 export function groupHierarchy(settings:Settings):Map<string,Group> {
   const children = new Map<string,string[]>();
   const parents = settings.groupParents ?? {};
-  for (const id of [...settings.groups].sort((a,b)=>groupName(settings,a).localeCompare(groupName(settings,b),'de'))) {
-    const parent = Object.hasOwn(parents,id) ? parents[id] : '';
+  for (const id of [...settings.groups].sort((a,b)=>settings.groupNames[a].localeCompare(settings.groupNames[b],'de'))) {
+    const parent = parents[id] ?? '';
     const siblings = children.get(parent) ?? [];
     siblings.push(id);
     children.set(parent,siblings);
@@ -51,7 +47,7 @@ export function groupHierarchy(settings:Settings):Map<string,Group> {
   function visit(parent:string, ancestors:string[]) {
     for (const id of children.get(parent) ?? []) {
       const path = [...ancestors,id];
-      groups.set(id,{id,name:groupName(settings,id),ancestors,path:path.map(key=>groupName(settings,key)).join(' › ')});
+      groups.set(id,{id,name:settings.groupNames[id],ancestors,path:path.map(key=>settings.groupNames[key]).join(' › ')});
       visit(id,path);
     }
   }
@@ -65,19 +61,19 @@ export function moveSandbox(settings:Settings, name:string, group:string):Settin
   return {...settings,entries:{...settings.entries,[name]:{...entry,group}}};
 }
 
-export function deleteGroup(settings:Settings, name:string):Settings {
-  if (!settings.groups.includes(name)) return settings;
+export function deleteGroup(settings:Settings, groupId:string):Settings {
+  if (!settings.groups.includes(groupId)) return settings;
   const hierarchy = groupHierarchy(settings);
-  const parent = hierarchy.get(name)?.ancestors.at(-1) ?? '';
-  const deleted = new Set([name]);
+  const parent = hierarchy.get(groupId)?.ancestors.at(-1) ?? '';
+  const deleted = new Set([groupId]);
   for (const group of hierarchy.values()) {
-    if (group.ancestors.includes(name)) deleted.add(group.id);
+    if (group.ancestors.includes(groupId)) deleted.add(group.id);
   }
   const groupParents = Object.fromEntries(Object.entries(settings.groupParents ?? {}).filter(([group])=>!deleted.has(group)));
   const entries = Object.fromEntries(Object.entries(settings.entries).map(([sandbox,entry])=>
     [sandbox,deleted.has(entry.group) ? {...entry,group:parent} : entry]));
-  return {...settings,groups:settings.groups.filter(group=>!deleted.has(group)),groupParents,entries,
-    ...(settings.groupNames?{groupNames:Object.fromEntries(Object.entries(settings.groupNames).filter(([id])=>!deleted.has(id)))}:{})};
+  const groupNames = Object.fromEntries(Object.entries(settings.groupNames).filter(([id])=>!deleted.has(id)));
+  return {...settings,groups:settings.groups.filter(group=>!deleted.has(group)),groupNames,groupParents,entries};
 }
 
 export function groupSections(groups:Map<string,Group>, rows:Row[], filter:Filter, search:string):GroupSection[] {
@@ -110,13 +106,13 @@ export function groupSections(groups:Map<string,Group>, rows:Row[], filter:Filte
   return visible;
 }
 
-export function filterRows(rows:Row[],filter:Filter,search:string,groups?:Map<string,Group>):Row[] {
+export function filterRows(rows:Row[],filter:Filter,search:string,groups:Map<string,Group>):Row[] {
   const q=search.trim().toLowerCase();
   return rows.filter(r=>{
-    const group = groups?.get(r.group);
+    const group = groups.get(r.group);
     if (filter.kind==='group' && r.group!==filter.group && !group?.ancestors.includes(filter.group)) return false;
     if (filter.kind==='favorites' && !r.favorite) return false;
     if (filter.kind==='ungrouped' && r.group) return false;
-    return [r.name,r.label,group?.path ?? r.group,r.agent,r.note].some(v=>v.toLowerCase().includes(q));
-  }).sort((a,b)=>(groups?.get(a.group)?.path??a.group).localeCompare(groups?.get(b.group)?.path??b.group,'de')||Number(b.favorite)-Number(a.favorite)||(a.label||a.name).localeCompare(b.label||b.name,'de'));
+    return [r.name,r.label,group?.path ?? '',r.agent,r.note].some(v=>v.toLowerCase().includes(q));
+  }).sort((a,b)=>(groups.get(a.group)?.path??'').localeCompare(groups.get(b.group)?.path??'','de')||Number(b.favorite)-Number(a.favorite)||(a.label||a.name).localeCompare(b.label||b.name,'de'));
 }

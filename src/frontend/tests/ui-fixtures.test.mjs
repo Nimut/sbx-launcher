@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createContext,runInContext} from 'node:vm';
+import {createGroup} from '../models/sandbox.ts';
 import {fixtureData,fixtureDataForPlatform,installFixtures} from './ui/fixtures.mjs';
 
 function fixtureApi(failures={},fixtures=fixtureData){
@@ -18,8 +19,8 @@ test('UI fixtures support the current settings.json interface',async()=>{
 
 test('saving settings and view preferences preserves both changes',async()=>{
   const invoke=fixtureApi();
-  const {view,...settings}=await invoke('load_preferences');
-  settings.groups.push('New group');
+  const {view,...current}=await invoke('load_preferences');
+  const settings=createGroup(current,'New group');
   await invoke('save_preferences',{settings});
   await invoke('save_view_preferences',{view:{theme:'light'}});
   assert.deepEqual(structuredClone(await invoke('load_preferences')),{...settings,view:{...view,theme:'light'}});

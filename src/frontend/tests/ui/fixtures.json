@@ -3,30 +3,36 @@
   "responses": {
     "load_preferences": {
       "groups": [
-        "Web",
-        "Backend",
-        "Desktop",
-        "Archiv"
+        "group-00000000-0000-4000-8000-000000000001",
+        "group-00000000-0000-4000-8000-000000000002",
+        "group-00000000-0000-4000-8000-000000000003",
+        "group-00000000-0000-4000-8000-000000000004"
       ],
+      "groupNames": {
+        "group-00000000-0000-4000-8000-000000000001": "Web",
+        "group-00000000-0000-4000-8000-000000000002": "Backend",
+        "group-00000000-0000-4000-8000-000000000003": "Desktop",
+        "group-00000000-0000-4000-8000-000000000004": "Archiv"
+      },
       "groupParents": {
-        "Backend": "Web"
+        "group-00000000-0000-4000-8000-000000000002": "group-00000000-0000-4000-8000-000000000001"
       },
       "entries": {
         "web-portal": {
           "label": "Kundenportal",
-          "group": "Web",
+          "group": "group-00000000-0000-4000-8000-000000000001",
           "favorite": true,
           "note": "Entwicklung des Kundenportals\nLokale Beispieldaten für die UI-Dokumentation."
         },
         "api-service": {
           "label": "API Service",
-          "group": "Backend",
+          "group": "group-00000000-0000-4000-8000-000000000002",
           "favorite": false,
           "note": "Schnittstellen und Integrationstests"
         },
         "launcher-dev": {
           "label": "SBX Launcher",
-          "group": "Desktop",
+          "group": "group-00000000-0000-4000-8000-000000000003",
           "favorite": true,
           "note": "Desktop-Oberfläche und Themes"
         },
@@ -38,7 +44,7 @@
         },
         "prototype": {
           "label": "Prototyp",
-          "group": "Web",
+          "group": "group-00000000-0000-4000-8000-000000000001",
           "favorite": false,
           "note": ""
         },
@@ -205,18 +211,18 @@
   },
   "variants": {
     "sharedGroup": {
-      "id": "backend-desktop",
+      "id": "group-00000000-0000-4000-8000-000000000005",
       "name": "Backend",
-      "parent": "Desktop",
+      "parent": "group-00000000-0000-4000-8000-000000000003",
       "sandbox": "launcher-dev"
     },
     "groupCreate": {
       "correctedName": "Neue Projektgruppe",
-      "parent": "Web"
+      "parent": "group-00000000-0000-4000-8000-000000000001"
     },
     "organizationEdit": {
       "label": "Kundenportal – korrigiert",
-      "group": "Desktop",
+      "group": "group-00000000-0000-4000-8000-000000000003",
       "favorite": false,
       "note": "Aktuelle Notiz nach einem fehlgeschlagenen Speicherversuch."
     },

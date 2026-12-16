@@ -17,12 +17,9 @@ fn read_json<T: serde::de::DeserializeOwned>(dir: &Path, name: &str) -> Result<O
 }
 
 fn read_preferences(dir: &Path) -> Result<Preferences> {
-    let mut preferences = read_json::<Preferences>(dir, SETTINGS_FILE)?.unwrap_or_default();
-    let settings = &mut preferences.settings;
-    settings.groups.extend(settings.entries.values()
-        .filter(|entry| !entry.group.is_empty()).map(|entry| entry.group.clone()));
+    let preferences = read_json::<Preferences>(dir, SETTINGS_FILE)?.unwrap_or_default();
     let invalid = |error| AppError::new(ErrorCode::PreferencesInvalid, format!("{} ist ungültig: {error}", dir.join(SETTINGS_FILE).display()));
-    validate_settings(settings).map_err(invalid)?;
+    validate_settings(&preferences.settings).map_err(invalid)?;
     validate_view(&preferences.view).map_err(invalid)?;
     Ok(preferences)
 }

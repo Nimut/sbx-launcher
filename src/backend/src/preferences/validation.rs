@@ -18,31 +18,32 @@ fn valid_short_text(text: &str) -> bool {
     text.len() <= 256 && !text.chars().any(char::is_control)
 }
 
-fn validate_group_name(name: &str) -> Result<()> {
-    if name.trim().is_empty() || !valid_short_text(name) {
-        return Err(AppError::validation("Ungültiger Gruppenname"));
-    }
-    Ok(())
+fn valid_group_id(id: &str) -> bool {
+    let Some(value) = id.strip_prefix("group-") else { return false };
+    value.len() == 36 && uuid::Uuid::try_parse(value).is_ok_and(|uuid| {
+        uuid.get_version_num() == 4 && uuid.get_variant() == uuid::Variant::RFC4122
+    })
 }
 
 fn validate_groups(settings: &Settings) -> Result<()> {
-    for group in &settings.groups {
-        validate_group_name(group)?;
+    if settings.groups.iter().ne(settings.group_names.keys()) {
+        return Err(AppError::validation("Gruppen und Gruppennamen stimmen nicht überein"));
     }
     for (id, name) in &settings.group_names {
-        if !settings.groups.contains(id) {
-            return Err(AppError::validation("Gruppe existiert nicht"));
+        if !valid_group_id(id) {
+            return Err(AppError::validation("Ungültige Gruppen-ID"));
         }
-        validate_group_name(name)?;
+        if name.trim().is_empty() || !valid_short_text(name) {
+            return Err(AppError::validation("Ungültiger Gruppenname"));
+        }
     }
     Ok(())
 }
 
 fn validate_group_hierarchy(settings: &Settings) -> Result<()> {
     let mut siblings = BTreeSet::new();
-    for id in &settings.groups {
+    for (id, name) in &settings.group_names {
         let parent = settings.group_parents.get(id).map(String::as_str).unwrap_or("");
-        let name = settings.group_names.get(id).unwrap_or(id);
         if !siblings.insert((parent, name)) {
             return Err(AppError::validation(
                 "Gruppenname unter dieser übergeordneten Gruppe bereits vorhanden",
@@ -69,7 +70,6 @@ fn validate_group_hierarchy(settings: &Settings) -> Result<()> {
 fn validate_entries(settings: &Settings) -> Result<()> {
     for (name, entry) in &settings.entries {
         if !valid_name(name)
-            || !valid_short_text(&entry.group)
             || !valid_short_text(&entry.label)
             || entry.note.len() > 16_000
         {

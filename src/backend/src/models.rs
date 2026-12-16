@@ -26,7 +26,7 @@ pub struct Settings {
     pub entries: BTreeMap<String, Entry>,
     #[serde(rename = "groupParents", skip_serializing_if = "BTreeMap::is_empty")]
     pub group_parents: BTreeMap<String, String>,
-    #[serde(rename = "groupNames", skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(rename = "groupNames")]
     pub group_names: BTreeMap<String, String>,
 }
 

@@ -1,6 +1,6 @@
 import {test,expect} from '@playwright/test';
 import {cases} from './scenarios.mjs';
-import {fixtureData} from './fixtures.mjs';
+import {fixtureData,groupIds} from './fixtures.mjs';
 import {openApp,setFailures} from './support.mjs';
 import {assertHealthyPage,assertSbxUnavailable,assertDockerUnavailable,assertInventoryTimeout,assertInvalidInventoryResponse,assertPreferencesUnreadable,assertOrganizationFailure,assertGroupCreateFailure,assertGroupDeleteFailure,assertGroupNameConflict,assertTerminalFailure,assertShellFailure,assertMissingSandbox,assertClipboardFailure,assertThemeWriteFailure,assertWindowFrameFailure,assertColumnWriteFailure,assertCombinedFailures,verifyScenario} from './assertions.mjs';
 
@@ -16,8 +16,8 @@ const apiCallCounts=page=>page.evaluate(()=>Object.fromEntries(
   ]),
 ));
 const storedGroupIds=(settings,name,parent='')=>settings.groups.filter(id=>{
-  const label=settings.groupNames&&Object.hasOwn(settings.groupNames,id)?settings.groupNames[id]:id;
-  const parentId=settings.groupParents&&Object.hasOwn(settings.groupParents,id)?settings.groupParents[id]:'';
+  const label=settings.groupNames[id];
+  const parentId=settings.groupParents?.[id]??'';
   return label===name&&parentId===parent;
 });
 
@@ -1509,7 +1509,7 @@ test('Fehlgeschlagene Untergruppe behält ihren Namen und Elternknoten bei Navig
   expect(settings.groupParents[id]).toBe(parent);
   await page.getByRole('button',{name:'Seitenleiste umschalten',exact:true}).click();
   await expect(page.locator('.group-form')).toHaveCount(0);
-  await expect(page.getByRole('button',{name:`${parent} › ${name}`,exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:`${settings.groupNames[parent]} › ${name}`,exact:true})).toBeVisible();
   await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
   await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
@@ -1607,7 +1607,7 @@ test('Geschwisternamen bleiben auch nach Navigation ungültig und Korrekturen be
 test('Gleiche Untergruppennamen unter verschiedenen Eltern erhalten getrennte Kennungen und eindeutige Sandbox-Zuordnungen',async({page,baseURL},testInfo)=>{
   const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name});
   const group=fixtureData.variants.sharedGroup;
-  await page.getByRole('button',{name:group.parent,exact:true}).click();
+  await page.getByRole('button',{name:fixtureData.responses.load_preferences.groupNames[group.parent],exact:true}).click();
   await page.getByRole('button',{name:'Neue Gruppe',exact:true}).click();
   await page.getByRole('textbox',{name:'Gruppenname',exact:true}).fill(group.name);
   await page.getByRole('button',{name:'Gruppe speichern',exact:true}).click();
@@ -1616,7 +1616,7 @@ test('Gleiche Untergruppennamen unter verschiedenen Eltern erhalten getrennte Ke
   await expect(page.getByRole('button',{name:'Web › Backend',exact:true})).toBeVisible();
   const created=await page.evaluate(({name,parent})=>{
     const settings=window.__SBX_SCREENSHOTS__.settings;
-    return settings.groups.find(id=>(settings.groupNames?.[id]??id)===name&&settings.groupParents?.[id]===parent);
+    return settings.groups.find(id=>settings.groupNames[id]===name&&settings.groupParents?.[id]===parent);
   },{name:group.name,parent:group.parent});
   expect(created).toBeTruthy();
   expect(created).not.toBe(fixtureData.responses.load_preferences.entries['api-service'].group);
@@ -1634,7 +1634,7 @@ test('Gleiche Untergruppennamen unter verschiedenen Eltern erhalten getrennte Ke
 
 test('Eine Gruppe darf wie ihr Elternknoten heißen und ein bisheriger Untergruppenname kann auch auf oberster Ebene angelegt werden',async({page,baseURL},testInfo)=>{
   const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name});
-  const parent=fixtureData.variants.groupCreate.parent;
+  const parent=fixtureData.responses.load_preferences.groupNames[fixtureData.variants.groupCreate.parent];
   await page.getByRole('button',{name:parent,exact:true}).click();
   await page.getByRole('button',{name:'Neue Gruppe',exact:true}).click();
   await page.getByRole('textbox',{name:'Gruppenname',exact:true}).fill(parent);
@@ -1651,7 +1651,7 @@ test('Eine Gruppe darf wie ihr Elternknoten heißen und ein bisheriger Untergrup
   await expect(page.getByRole('button',{name:'Web › Backend',exact:true})).toBeVisible();
   const settings=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings);
   expect(new Set(settings.groups).size).toBe(settings.groups.length);
-  const root=settings.groups.find(id=>(settings.groupNames?.[id]??id)===name&&!settings.groupParents?.[id]);
+  const root=settings.groups.find(id=>settings.groupNames[id]===name&&!settings.groupParents?.[id]);
   expect(root).toBeTruthy();
   expect(root).not.toBe(fixtureData.responses.load_preferences.entries['api-service'].group);
   expect(settings.entries['api-service'].group).toBe(fixtureData.responses.load_preferences.entries['api-service'].group);
@@ -1681,7 +1681,7 @@ test('Filter, Suche und Löschen unterscheiden gleichnamige Gruppen und erhalten
   await expect(page.getByRole('button',{name:'Web › Backend',exact:true})).toBeVisible();
   const settings=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings);
   expect(settings.groups).not.toContain(group.id);
-  expect(settings.groupNames?.[group.id]).toBeUndefined();
+  expect(settings.groupNames[group.id]).toBeUndefined();
   expect(settings.entries[group.sandbox].group).toBe(group.parent);
   expect(settings.entries['api-service']).toEqual(fixtureData.responses.load_preferences.entries['api-service']);
   await expect(page.getByRole('combobox',{name:'Gruppe',exact:true})).toHaveValue(group.parent);
@@ -1827,7 +1827,7 @@ test('Gruppen-Löschfehler erhält Gruppen und Metadaten bis zur bestätigten Sp
   const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario});
   await scenario.run(page);
   await assertGroupDeleteFailure(page);
-  const feedback=page.locator('#group-delete-feedback-Web');
+  const feedback=page.locator(`#group-delete-feedback-${groupIds.Web}`);
   await expect(feedback.locator('details')).not.toHaveAttribute('open');
   await feedback.locator('summary').click();
   await expect(feedback.locator('pre')).toBeVisible();
@@ -1852,10 +1852,10 @@ test('Gruppen-Löschfehler erhält Gruppen und Metadaten bis zur bestätigten Sp
   await expect(page.getByRole('button',{name:'Web',exact:true})).toHaveCount(0);
   await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
   const saved=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings);
-  expect(saved.groups).toEqual(['Desktop','Archiv']);
+  expect(saved.groups).toEqual([groupIds.Desktop,groupIds.Archiv]);
   for(const name of ['web-portal','api-service'])expect(saved.entries[name]).toEqual({...original.entries[name],group:''});
   for(const name of ['launcher-dev','rust-lab','prototype','unknown-state']){
-    expect(saved.entries[name]).toEqual({...original.entries[name],group:original.entries[name].group==='Web'?'':original.entries[name].group});
+    expect(saved.entries[name]).toEqual({...original.entries[name],group:original.entries[name].group===groupIds.Web?'':original.entries[name].group});
   }
   await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
@@ -1886,21 +1886,21 @@ test('Gruppen-Löschwiederholung erhält nach dem Fehler gespeicherte Metadaten,
   await page.locator('.editor').getByRole('button',{name:'Speichern',exact:true}).click();
   await expect.poll(()=>page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings.entries['launcher-dev'].group)).toBe(newGroup);
   const before=await page.evaluate(()=>({settings:window.__SBX_SCREENSHOTS__.settings,view:window.__SBX_SCREENSHOTS__.view}));
-  await page.locator('#group-delete-feedback-Web summary').click();
+  await page.locator(`#group-delete-feedback-${groupIds.Web} summary`).click();
   await page.getByRole('button',{name:'Seitenleiste umschalten',exact:true}).click();
   await assertGroupDeleteFailure(page,{sidebarVisible:false});
   await page.getByRole('button',{name:'Seitenleiste umschalten',exact:true}).click();
   await assertGroupDeleteFailure(page);
-  await expect(page.locator('#group-delete-feedback-Web details')).toHaveAttribute('open');
-  await page.locator('#group-delete-feedback-Web .retry').click();
+  await expect(page.locator(`#group-delete-feedback-${groupIds.Web} details`)).toHaveAttribute('open');
+  await page.locator(`#group-delete-feedback-${groupIds.Web} .retry`).click();
   await expect(page.locator('[id^="group-delete-feedback-"]')).toHaveCount(0);
   await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
   await expect(page.getByRole('button',{name:newName,exact:true})).toBeVisible();
   const saved=await page.evaluate(()=>({settings:window.__SBX_SCREENSHOTS__.settings,view:window.__SBX_SCREENSHOTS__.view}));
-  expect(saved.settings.groups).toEqual(before.settings.groups.filter(id=>!['Web','Backend'].includes(id)));
+  expect(saved.settings.groups).toEqual(before.settings.groups.filter(id=>![groupIds.Web,groupIds.Backend].includes(id)));
   expect(saved.settings.groupNames[newGroup]).toBe(newName);
   for(const [name,entry] of Object.entries(before.settings.entries)){
-    expect(saved.settings.entries[name]).toEqual({...entry,group:['Web','Backend'].includes(entry.group)?'':entry.group});
+    expect(saved.settings.entries[name]).toEqual({...entry,group:[groupIds.Web,groupIds.Backend].includes(entry.group)?'':entry.group});
   }
   expect(saved.settings.entries['launcher-dev']).toEqual({group:newGroup,label,note,favorite:false});
   expect(saved.view).toEqual(before.view);
@@ -1914,20 +1914,20 @@ test('Fehlgeschlagene Löschung einer gleichnamigen Untergruppe betrifft nur ihr
   const before=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings);
   await page.getByRole('button',{name:'Gruppen bearbeiten',exact:true}).click();
   await confirmGroupDeletion(page,'Web › Backend');
-  await assertGroupDeleteFailure(page,{group:'Backend',path:'Web › Backend'});
+  await assertGroupDeleteFailure(page,{group:groupIds.Backend,path:'Web › Backend'});
   await setFailures(page,{save:false});
-  await page.locator('#group-delete-feedback-Backend .retry').click();
+  await page.locator(`#group-delete-feedback-${groupIds.Backend} .retry`).click();
   await expect(page.locator('[id^="group-delete-feedback-"]')).toHaveCount(0);
   await expect(page.locator('.main h1')).toHaveText('Web');
   await expect(page.getByRole('button',{name:'Desktop › Backend',exact:true})).toBeVisible();
   await expect(page.getByRole('button',{name:'Web › Backend',exact:true})).toHaveCount(0);
   const saved=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings);
   const shared=fixtureData.variants.sharedGroup;
-  expect(saved.groups).toEqual(before.groups.filter(id=>id!=='Backend'));
+  expect(saved.groups).toEqual(before.groups.filter(id=>id!==groupIds.Backend));
   expect(saved.groupNames[shared.id]).toBe(shared.name);
   expect(saved.groupParents[shared.id]).toBe(shared.parent);
   expect(saved.entries['launcher-dev']).toEqual(before.entries['launcher-dev']);
-  expect(saved.entries['api-service']).toEqual({...before.entries['api-service'],group:'Web'});
+  expect(saved.entries['api-service']).toEqual({...before.entries['api-service'],group:groupIds.Web});
   await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
@@ -1935,16 +1935,16 @@ test('Erfolgreiche Löschung einer übergeordneten Gruppe entfernt auch offene L
   const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario:{options:{failures:{save:true}}}});
   await page.getByRole('button',{name:'Gruppen bearbeiten',exact:true}).click();
   await confirmGroupDeletion(page,'Web › Backend');
-  await assertGroupDeleteFailure(page,{group:'Backend',path:'Web › Backend'});
+  await assertGroupDeleteFailure(page,{group:groupIds.Backend,path:'Web › Backend'});
   await confirmGroupDeletion(page,'Web');
   await assertGroupDeleteFailure(page);
   await expect(page.locator('#sidebar [id^="group-delete-feedback-"]')).toHaveCount(2);
   await setFailures(page,{save:false});
-  await page.locator('#group-delete-feedback-Web .retry').click();
+  await page.locator(`#group-delete-feedback-${groupIds.Web} .retry`).click();
   await expect(page.locator('[id^="group-delete-feedback-"]')).toHaveCount(0);
   await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
   const settings=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings);
-  expect(settings.groups).toEqual(['Desktop','Archiv']);
+  expect(settings.groups).toEqual([groupIds.Desktop,groupIds.Archiv]);
   await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 

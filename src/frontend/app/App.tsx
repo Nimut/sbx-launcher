@@ -17,7 +17,7 @@ import {appError,errorCode,type AppError} from '../models/errors';
 import type {Theme,ViewSettings} from '../models/view';
 
 const sandboxDragType='application/x-sbx-sandbox';
-const groupDeleteFeedbackId=(id:string)=>`group-delete-feedback-${encodeURIComponent(id)}`;
+const groupDeleteFeedbackId=(id:string)=>`group-delete-feedback-${id}`;
 const titleFor=(r:Row)=>r.label||r.name;
 const statusFor=(status:string)=>{const s=status.toLowerCase();return s==='running'?['Läuft','running']:s==='stopped'?['Gestoppt','stopped']:s?[status,'other']:['Unbekannt','other'];};
 
@@ -143,7 +143,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     }
   },[visible,selected,selectFirstAfterRefresh,sections,collapsed,searchCollapsed]);
   const filterTitle=filter.kind==='group'?groupLabel(filter.group):filter.kind==='all'?'Alle Sandboxes':filter.kind==='favorites'?'Favoriten':'Ohne Gruppe';
-  function groupLabel(name:string){return groups.get(name)?.path ?? name;}
+  function groupLabel(id:string){return groups.get(id)?.path ?? '';}
   const groupCount=(g:string)=>counts.get(g) ?? 0;
   const running=rows.filter(r=>r.status.toLowerCase()==='running').length;
   async function perform(task:()=>Promise<void>,kind:FailureKind='save',sandbox?:string,commandKind?:'start'|'shell',previousError?:FeedbackError){
@@ -253,15 +253,15 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     }
     finally{setBusy(false);}
   }
-  async function removeGroup(name:string){
+  async function removeGroup(groupId:string){
     if(busy||!ready||inventoryBlocked)return;
     setGroupToDelete(null);
-    if(!groups.has(name)){
+    if(!groups.has(groupId)){
       setGroupDeleteErrors(current=>new Map([...current].filter(([id])=>groups.has(id))));
       return;
     }
-    const parent=groups.get(name)?.ancestors.at(-1);
-    const next=deleteGroup(settings,name);
+    const parent=groups.get(groupId)?.ancestors.at(-1);
+    const next=deleteGroup(settings,groupId);
     const remaining=new Set(next.groups);
     function keepRemaining(current:Record<string,boolean>){
       return Object.fromEntries(Object.entries(current).filter(([group])=>group===''||remaining.has(group)));
@@ -279,8 +279,8 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
       if(isInvalidPreferences(e)||isPreferencesReadError(e))setPreferencesError(appError(e));
       else{
         const issue=failure('group-delete',e);
-        groupDeleteFocus.current=name;
-        setGroupDeleteErrors(current=>new Map(current).set(name,keepFailureOrder({...issue,title:`${issue.title}: ${groupLabel(name)}`},current.get(name))));
+        groupDeleteFocus.current=groupId;
+        setGroupDeleteErrors(current=>new Map(current).set(groupId,keepFailureOrder({...issue,title:`${issue.title}: ${groupLabel(groupId)}`},current.get(groupId))));
       }
     }
     finally{setBusy(false);}
@@ -389,7 +389,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     error:missingInDetails&&row?.name===name?issue:{...issue,title:`${issue.title}: ${name}`},
     onRetry:()=>window.dispatchEvent(new Event('sbx-refresh')),retryLabel:'Liste aktualisieren'});
   if(groupCreateError)notices.push({id:'group-create-feedback',error:groupCreateError,onRetry:groupCreateError.id==='group-name'?undefined:()=>void saveNewGroup()});
-  for(const [name,issue] of groupDeleteErrors)notices.push({id:groupDeleteFeedbackId(name),error:issue,onRetry:()=>void removeGroup(name)});
+  for(const [groupId,issue] of groupDeleteErrors)notices.push({id:groupDeleteFeedbackId(groupId),error:issue,onRetry:()=>void removeGroup(groupId)});
   const organizationInDetails=Boolean(!sbxUnavailable&&row&&preferencesLoaded);
   for(const [name,error] of organizationErrors){
     notices.push({id:`organization-feedback-${name}`,

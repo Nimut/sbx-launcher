@@ -11,6 +11,9 @@ export function fixtureDataForPlatform(platform='windows'){
 
 export const fixtureData=fixtureDataForPlatform();
 export const fixtureTime=fixtureData.clock;
+export const groupIds=Object.fromEntries(
+  Object.entries(fixtureData.responses.load_preferences.groupNames).map(([id,name])=>[name,id])
+);
 
 // Serialized into an isolated browser context. Data and API responses come
 // exclusively from fixtures.json, never from real preferences or processes.
@@ -18,11 +21,11 @@ export function installFixtures({theme,fixtures,options={}}) {
   const {view,...settings}=structuredClone(fixtures.responses.load_preferences);
   const inventory=structuredClone(fixtures.responses.inventory);
   view.theme=theme;
-  if(options.empty){inventory.length=0;settings.groups=[];settings.entries={};delete settings.groupParents;delete settings.groupNames;}
+  if(options.empty){inventory.length=0;settings.groups=[];settings.entries={};delete settings.groupParents;settings.groupNames={};}
   if(options.sharedGroupNames){
     const group=fixtures.variants.sharedGroup;
     settings.groups.push(group.id);
-    settings.groupNames={...settings.groupNames,[group.id]:group.name};
+    settings.groupNames[group.id]=group.name;
     settings.groupParents={...settings.groupParents,[group.id]:group.parent};
     settings.entries[group.sandbox].group=group.id;
   }
