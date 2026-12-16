@@ -14,7 +14,7 @@ export const fixtureTime=fixtureData.clock;
 
 // Serialized into an isolated browser context. Data and API responses come
 // exclusively from fixtures.json, never from real preferences or processes.
-export function installFixtures({theme,features,fixtures,options={}}) {
+export function installFixtures({theme,fixtures,options={}}) {
   const {view,...settings}=structuredClone(fixtures.responses.load_preferences);
   const inventory=structuredClone(fixtures.responses.inventory);
   view.theme=theme;
@@ -29,11 +29,10 @@ export function installFixtures({theme,features,fixtures,options={}}) {
   if(options.emptyGroups)inventory.length=0;
   if(options.noFavorites)Object.values(settings.entries).forEach(entry=>{entry.favorite=false;});
   if(options.longNames)Object.assign(settings.entries['web-portal'],fixtures.variants.longNames);
-  if(!features.nestedGroups)delete settings.groupParents;
   if(options.noSavedTheme)delete view.theme;
   const state={settings,inventory,view,failures:{...options.failures},loading:options.loading??false,
     preferencesLoading:options.preferencesLoading??false,windowApplying:options.windowApplying??false,
-    windowVisible:!features.deferredWindow,windowShowing:options.windowShowing??false,
+    windowVisible:false,windowShowing:options.windowShowing??false,
     viewSaving:options.viewSaving??false,fontsLoading:options.fontsLoading??false,
     windowShows:[],busy:false,calls:[],requests:[],unexpected:[]};
   window.__SBX_SCREENSHOTS__=state;
@@ -41,7 +40,7 @@ export function installFixtures({theme,features,fixtures,options={}}) {
     const ready=new Promise(resolve=>{state.finishFontsLoading=()=>{state.fontsLoading=false;resolve(document.fonts);};});
     Object.defineProperty(document.fonts,'ready',{get:()=>ready});
   }
-  const reject=error=>{throw features.errorCodes?structuredClone(error):Error(error.message);};
+  const reject=error=>{throw structuredClone(error);};
   const NativeDate=Date;
   const fixedTime=NativeDate.parse(fixtures.clock);
   window.Date=class extends NativeDate {
@@ -58,10 +57,7 @@ export function installFixtures({theme,features,fixtures,options={}}) {
     }
     if(command==='inventory'){
       if(state.loading)await new Promise(resolve=>{state.finishLoading=()=>{state.loading=false;resolve();};});
-      if(state.failures.inventory){
-        const error=fixtures.errors.inventory[state.failures.inventory];
-        throw features.typedInventoryErrors?structuredClone(error):Error(error.message);
-      }
+      if(state.failures.inventory)reject(fixtures.errors.inventory[state.failures.inventory]);
       return state.inventory;
     }
     if(command==='save_view_preferences'){
@@ -98,7 +94,7 @@ export function installFixtures({theme,features,fixtures,options={}}) {
       if(state.failures.windowTheme)reject(fixtures.errors[command]);
       return fixtures.responses[command];
     }
-    if(command==='show_main_window'||command==='plugin:window|show'){
+    if(command==='show_main_window'){
       if(state.windowShowing)await new Promise(resolve=>{state.finishWindowShowing=()=>{state.windowShowing=false;resolve();};});
       if(state.failures.showWindow)reject(fixtures.errors.show_main_window);
       const app=document.querySelector('.app');

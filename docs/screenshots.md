@@ -59,18 +59,14 @@ Aufnahmen oder Galerien überschrieben. Ältere Laufordner behalten ihre bisheri
 Verzeichnis; bestehende Bilder werden nicht überschrieben. Die HTML-Galerien lassen sich lokal im Browser öffnen.
 
 `manifest.json` nennt Version, Commit, Git-Status, Beginn/Ende, Lockfile-Prüfsumme, Browser-/Node-Version,
-Betriebssystem, Viewports sowie erstellte, fehlgeschlagene und nicht verfügbare Ansichten. Vorhandene technische Details
-erhalten ein zusätzliches Bild mit geöffnetem Details-Bereich.
+Betriebssystem, Viewports sowie erstellte und fehlgeschlagene Ansichten. Vorhandene technische Details erhalten
+ein zusätzliches Bild mit geöffnetem Details-Bereich.
 
-### Verhalten bei nicht verfügbaren Ansichten und Fehlern
+### Verhalten bei Fehlern
 
-- Wenn eine als optional erkannte Funktion im Quellstand fehlt, wird die betroffene Ansicht übersprungen und in Galerie
-  und Protokoll als nicht verfügbar vermerkt. Die übrigen Aufnahmen laufen weiter. Übersprungene Ansichten lösen keinen
-  Fehlerstatus aus. Light Mode wird aufgenommen, wenn er im Quellstand vorhanden ist.
-
-- Ein Fehler beim Prüfen oder Aufnehmen einer einzelnen Ansicht wird mit seiner Ursache in Galerie und Protokoll
-  erfasst. Anschließend werden die weiteren Ansichten aufgenommen. Nach Abschluss aller Ansichten erhält der Lauf den
-  Status `failed` und der Prozess endet mit Exit-Code `1`.
+Jedes Szenario läuft in beiden Themes. Fehlt eine erwartete Funktion, schlägt die Prüfung dieser Ansicht fehl.
+Die Galerie und das Protokoll zeigen die Ursache. Die übrigen Aufnahmen laufen weiter. Bei mindestens einem
+Fehler erhält der Lauf den Status `failed` und der Prozess endet mit Exit-Code `1`.
 
 Übergreifende Fehler, etwa beim Starten von Chromium oder Vite sowie beim Aktualisieren der Galerie oder des Protokolls,
 führen zum Abbruch des Laufs.

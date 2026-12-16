@@ -95,7 +95,6 @@
     "launch_sandbox": null,
     "plugin:clipboard-manager|write_text": null,
     "plugin:window|set_theme": null,
-    "plugin:window|show": null,
     "show_main_window": null
   },
   "errors": {

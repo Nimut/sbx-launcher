@@ -6,14 +6,39 @@ import appConfig from '../../../app-config.json' with {type:'json'};
 const inventory=fixtureData.responses.inventory;
 const original=fixtureData.responses.load_preferences;
 const expectedTitles={
-  1:'Aktualisierung fehlgeschlagen',2:'Aktualisierung fehlgeschlagen',3:'Aktualisierung fehlgeschlagen',4:'Aktualisierung fehlgeschlagen',5:'Aktualisierung fehlgeschlagen',
-  6:'Einstellungen nicht geladen',7:'Einstellungen nicht geladen',8:'Speichern fehlgeschlagen',9:'Speichern fehlgeschlagen',10:'Gruppe bereits vorhanden',
-  11:'Terminalstart fehlgeschlagen',12:'Shellstart fehlgeschlagen',13:'Terminalstart fehlgeschlagen',14:'Kopieren fehlgeschlagen',15:'Darstellung nicht gespeichert',
-  16:'Fensterdarstellung nicht angepasst',17:'Spaltengrößen nicht gespeichert',21:'Speichern fehlgeschlagen',27:'Kopieren fehlgeschlagen',28:'Spaltengrößen nicht gespeichert',
+  1:'Aktualisierung fehlgeschlagen',
+  2:'Zeitlimit überschritten',
+  3:'SBX-Antwort nicht lesbar',
+  4:'Docker nicht erreichbar',
+  5:'Docker nicht erreichbar',
+  6:'Einstellungen beschädigt',
+  7:'Einstellungen nicht lesbar',
+  8:'Speichern fehlgeschlagen',
+  9:'Gruppe nicht gespeichert',
+  10:'Gruppe bereits vorhanden',
+  11:'Terminalstart fehlgeschlagen',
+  12:'Shellstart fehlgeschlagen',
+  13:'Sandbox nicht mehr verfügbar',
+  14:'Kopieren fehlgeschlagen',
+  15:'Darstellung nicht gespeichert',
+  16:'Fensterrahmen nicht angepasst',
+  17:'Spaltengrößen nicht gespeichert',
+  19:'Darstellung nicht gespeichert',
+  21:'Gruppe nicht gelöscht',
+  22:'Aktualisierung fehlgeschlagen',
+  23:'Zeitlimit überschritten',
+  24:'SBX-Antwort nicht lesbar',
+  25:'Einstellungen beschädigt',
+  26:'Einstellungen nicht lesbar',
+  27:'Kopieren fehlgeschlagen',
+  28:'Spaltengrößen nicht gespeichert',
+  30:'Gruppe nicht gelöscht',
+  31:'SBX-Version nicht unterstützt',
+  32:'SBX-Version nicht ermittelt',
 };
 
-export async function assertHealthyPage(page,{features,theme,runtimeErrors}){
-  if(features.lightTheme)await expect(page.locator('html')).toHaveAttribute('data-theme',theme);
+export async function assertHealthyPage(page,{theme,runtimeErrors}){
+  await expect(page.locator('html')).toHaveAttribute('data-theme',theme);
   assert.deepEqual(runtimeErrors,[],'Unexpected frontend runtime errors');
   assert.deepEqual(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.unexpected),[],'Unexpected IPC commands');
   assert.equal(await page.evaluate(()=>[...document.images].every(image=>image.complete&&image.naturalWidth>0)),true,'Images must load successfully');
@@ -431,7 +456,7 @@ export async function assertGroupNameConflict(page){
   await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
 }
 
-export async function verifyScenario(page,{scenario,features,theme,runtimeErrors}){
+export async function verifyScenario(page,{scenario,theme,runtimeErrors}){
   const rows=page.locator('.sandbox');
   const status=page.locator('footer [role="status"]');
   const heading=page.locator('.main h1');
@@ -440,26 +465,25 @@ export async function verifyScenario(page,{scenario,features,theme,runtimeErrors
   const number=Number(id.split('-')[0]);
   if(!scenario.error){
     await expect(page.locator('[role="alert"]')).toHaveCount(0);
-    if(features.feedback)await expect(page.locator('footer .feedback-error-icon')).toHaveCount(0);
+    await expect(page.locator('footer .feedback-error-icon')).toHaveCount(0);
   }
   switch(number){
-    case 1:case 12:
+    case 1:case 12:{
       await expect(heading).toHaveText('Alle Sandboxes');
       await expect(rows).toHaveCount(inventory.length);
       await expect(page.locator('.details h2')).toHaveText(original.entries['web-portal'].label);
       await expect(page.locator('.details .status')).toHaveText('Läuft');
-      if(features.compactStatuses){
-        const dot=rows.filter({hasText:'web-portal'}).getByRole('img',{name:'Status: Läuft',exact:true});
-        await expect(dot).toHaveAttribute('title','Läuft');await expect(dot).toHaveText('');
-        await expect(dot.locator('i')).toHaveCSS('background-color','rgb(47, 136, 92)');
-        await expect(page.locator('.details .status.compact')).toHaveCount(0);
-      }
+      const dot=rows.filter({hasText:'web-portal'}).getByRole('img',{name:'Status: Läuft',exact:true});
+      await expect(dot).toHaveAttribute('title','Läuft');await expect(dot).toHaveText('');
+      await expect(dot.locator('i')).toHaveCSS('background-color','rgb(47, 136, 92)');
+      await expect(page.locator('.details .status.compact')).toHaveCount(0);
       break;
+    }
     case 2:await expect(heading).toHaveText('Favoriten');await expect(rows).toHaveCount(2);break;
     case 3:await expect(heading).toHaveText('Ohne Gruppe');await expect(rows).toHaveCount(2);break;
-    case 4:await expect(heading).toHaveText('Web');await expect(rows).toHaveCount(features.nestedGroups?3:2);break;
+    case 4:await expect(heading).toHaveText('Web');await expect(rows).toHaveCount(3);break;
     case 5:await expect(heading).toHaveText('Web › Backend');await expect(rows).toHaveCount(1);await expect(rows).toContainText('api-service');break;
-    case 6:await expect(rows.filter({hasText:'web-portal'})).toHaveCount(0);await expect(rows).toHaveCount(features.nestedGroups?3:4);break;
+    case 6:await expect(rows.filter({hasText:'web-portal'})).toHaveCount(0);await expect(rows).toHaveCount(3);break;
     case 7:await expect(rows).toHaveCount(1);await expect(rows).toContainText('web-portal');break;
     case 8:await expect(rows).toHaveCount(0);await expect(search).toBeVisible();await expect(page.getByRole('heading',{name:'Keine Treffer',exact:true})).toBeVisible();break;
     case 9:await expect(rows).toHaveCount(0);await expect(search).toBeVisible();await expect(page.getByRole('heading',{name:'Keine Sandboxes',exact:true})).toBeVisible();break;
@@ -496,23 +520,25 @@ export async function verifyScenario(page,{scenario,features,theme,runtimeErrors
     case 24:await expect(page.locator('.details h2')).toHaveText(fixtureData.variants.longNames.label);break;
     case 25:
       await expect(page.locator('p.empty')).toHaveText('Sandboxes werden geladen …');await expect(rows).toHaveCount(0);
-      if(features.feedback){await expect(status).toHaveText('Sandboxes werden aktualisiert …');await expect(page.locator('.feedback-success-icon')).toHaveCount(0);}
+      await expect(status).toHaveText('Sandboxes werden aktualisiert …');
+      await expect(page.locator('.feedback-success-icon')).toHaveCount(0);
       break;
     case 26:
       await expect(page.getByRole('button',{name:'Öffnen',exact:true})).toBeDisabled();
-      if(features.feedback){await expect(status).toHaveText('Vorgang wird ausgeführt …');await expect(page.locator('.feedback-success-icon')).toHaveCount(0);}
+      await expect(status).toHaveText('Vorgang wird ausgeführt …');
+      await expect(page.locator('.feedback-success-icon')).toHaveCount(0);
       break;
     case 27:case 30:
       await expect(status).toHaveText(/^Aktualisiert /);
-      if(features.feedback)await expect(page.locator('.feedback-success-icon')).toHaveCSS('color','rgb(47, 136, 92)');
+      await expect(page.locator('.feedback-success-icon')).toHaveCSS('color','rgb(47, 136, 92)');
       break;
     case 28:
       await expect(status).toHaveText('Kopiert.');
       await expect(page.getByRole('textbox',{name:'Startbefehl',exact:true})).toHaveValue('sbx run --name web-portal');
       assert.ok(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.calls.includes('plugin:clipboard-manager|write_text')));break;
     case 29:{
-      await expect(status).toHaveText(features.shellFeedbackAboveButtons?'Shellstart angefordert.':'Terminalstart angefordert.');
-      if(features.shellFeedbackAboveButtons)await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
+      await expect(status).toHaveText('Shellstart angefordert.');
+      await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
       const request=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.requests.findLast(request=>request.command==='launch_sandbox'));
       assert.deepEqual(request.args,{name:'web-portal',kind:'shell'});break;
     }
@@ -528,7 +554,7 @@ export async function verifyScenario(page,{scenario,features,theme,runtimeErrors
       break;
     }
   }
-  if(features.detailHeader&&[1,12,24].includes(number)){
+  if([1,12,24].includes(number)){
     await expect(page.locator('.detail-name h2')).toHaveCSS('font-size','21px');
     await expect(page.locator('.detail-name p')).toHaveCSS('font-size','13px');
     await expect(page.locator('.detail-icon')).toHaveCSS('width','47px');
@@ -542,109 +568,83 @@ export async function verifyScenario(page,{scenario,features,theme,runtimeErrors
   }
   if(scenario.error){
     const errorNumber=Number(id.split('-')[1]);
-    if(features.feedback){
-      const notices=page.locator('.feedback');
-      await expect(page.locator('footer .feedback-error-icon')).toBeVisible();
-      await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
-      await expect(status).not.toContainText('Bereit');
-      const expectedTitle=features.minimumSbxVersion&&errorNumber===31?'SBX-Version nicht unterstützt'
-        :features.minimumSbxVersion&&errorNumber===32?'SBX-Version nicht ermittelt'
-        :features.groupDeleteFeedback&&[21,30].includes(errorNumber)?'Gruppe nicht gelöscht'
-        :features.windowFrameFeedback&&errorNumber===16?'Fensterrahmen nicht angepasst'
-        :features.missingSandboxFeedback&&errorNumber===13?'Sandbox nicht mehr verfügbar'
-        :features.groupCreateFeedback&&errorNumber===9?'Gruppe nicht gespeichert'
-        :features.blockUnreadablePreferences&&[7,26].includes(errorNumber)?'Einstellungen nicht lesbar'
-        :features.suspendInventoryOnTimeout&&[2,23].includes(errorNumber)?'Zeitlimit überschritten'
-        :features.recreatePreferences&&[6,25].includes(errorNumber)?'Einstellungen beschädigt'
-        :features.suspendInventoryOnInvalidResponse&&[3,24].includes(errorNumber)?'SBX-Antwort nicht lesbar'
-        :features.hideUnavailableDocker&&[4,5].includes(errorNumber)?'Docker nicht erreichbar':expectedTitles[errorNumber];
-      if(expectedTitle)await expect(status).toContainText(expectedTitle);
-      if(features.minimumSbxVersion&&[31,32].includes(errorNumber))await assertSbxVersionFailure(page,errorNumber===31?'versionUnsupported':'versionUnknown');
-      if([1,2,3,4,5].includes(errorNumber)){
-        await expect(page.locator('#inventory-feedback')).toBeVisible();
-        const variant=errorNumber===5?'daemon':scenario.options.failures.inventory;
-        await expect(page.locator('#inventory-feedback pre')).toHaveText(fixtureData.errors.inventory[variant].message);
-        await expect(rows).toHaveCount(errorNumber===5?inventory.length:0);
-        if(errorNumber===5){
-          if(features.hideUnavailableDocker)await expect(search).toBeHidden();
-          else{await expect(search).toBeVisible();await expect(page.locator('#inventory-feedback .feedback-message')).toContainText('zuletzt geladenen Daten');}
-        }
-        else await expect(search).toHaveCount(0);
-      }
-      if([6,7].includes(errorNumber)){
-        await expect(page.locator('#preferences-feedback')).toBeVisible();
-        const diagnostic=fixtureData.errors.load_preferences[scenario.options.failures.preferences].message;
-        await expect(page.locator('#preferences-feedback pre')).toHaveText(diagnostic);
-        await expect(page.getByRole('button',{name:'Neue Gruppe',exact:true,includeHidden:true})).toBeDisabled();
-        await expect(page.locator('.editor')).toHaveCount(0);
-      }
-      if(features.recreatePreferences&&[6,25].includes(errorNumber)){
-        const notice=page.locator('.main #preferences-feedback');
-        await expect(notice.locator('.feedback-title')).toHaveText('Einstellungen beschädigt');
-        await expect(notice.locator('.feedback-message')).toHaveText('Die gespeicherten Einstellungen sind ungültig. Korrigiere die Datei anhand der technischen Details oder erstelle eine neue. Versuche es anschließend erneut.');
-        await expect(notice.locator('pre')).toHaveText(fixtureData.errors.load_preferences.invalid.message);
-        await expect(notice.getByRole('button',{name:'Erneut prüfen',exact:true})).toBeEnabled();
-        await expect(notice.getByRole('button',{name:'Einstellungen neu erstellen',exact:true})).toBeEnabled();
-        await expect(page.getByRole('button',{name:'Neue Gruppe',exact:true})).toBeDisabled();
-        await expect(rows).toHaveCount(inventory.length);
-        await expect(page.locator('.launch-buttons .primary')).toBeEnabled();
-        if(errorNumber===25){
-          await expect(page.getByRole('button',{name:'Web',exact:true})).toBeVisible();
-          await expect(page.locator('.details h2')).toHaveText(original.entries['web-portal'].label);
-          await expect(page.locator('.editor button')).toBeDisabled();
-        }
-      }
-      if([8,11,12,13,14].includes(errorNumber)&&!(errorNumber===8&&features.organizationFeedback)&&!(errorNumber===13&&features.missingSandboxFeedback))await expect(page.locator('.details #action-feedback')).toBeVisible();
-      if(errorNumber===11&&features.terminalFeedbackAboveButtons)await assertTerminalFailure(page);
-      if(errorNumber===12&&features.shellFeedbackAboveButtons)await assertShellFailure(page);
-      if(features.compactClipboardFeedback&&[14,27].includes(errorNumber))await assertClipboardFailure(page,{kind:errorNumber===27?'shell':'start'});
-      if(errorNumber===15&&features.centralThemeWriteError)await assertThemeWriteFailure(page);
-      if(errorNumber===16&&features.windowFrameFeedback)await assertWindowFrameFailure(page);
-      if([17,28].includes(errorNumber)&&features.columnWriteFeedback)await assertColumnWriteFailure(page);
-      if([21,30].includes(errorNumber)&&features.groupDeleteFeedback)await assertGroupDeleteFailure(page,{sidebarVisible:errorNumber!==30});
-      if(errorNumber===8){
-        if(features.organizationFeedback)await assertOrganizationFailure(page);
-        await expect(page.locator('.editor').getByRole('button',{name:'Speichern',exact:true})).toBeEnabled();
-        assert.equal(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings.entries['web-portal'].label),original.entries['web-portal'].label);
-      }
-      if(errorNumber===9){
-        await expect(page.locator('.group-form')).toBeVisible();
-        assert.equal(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings.groups.includes('Neues Projekt')),false);
-        if(features.groupCreateFeedback)await assertGroupCreateFailure(page);
-      }
-      if(errorNumber===10){
-        if(features.scopedGroupNames)await assertGroupNameConflict(page);
-        else{await expect(page.locator('#action-feedback details')).toHaveCount(0);await expect(page.locator('#action-feedback .retry')).toHaveCount(0);}
-      }
-      if(errorNumber===13){
-        if(features.missingSandboxFeedback)await assertMissingSandbox(page);
-        else await expect(page.locator('#action-feedback .feedback-message')).toContainText('Aktualisiere die Liste');
-      }
-      if(errorNumber===18){
-        if(features.independentThemeRetries)await assertCombinedFailures(page);
-        else await expect(notices).toHaveCount(3);
-      }
-      if(errorNumber===29&&features.stableErrorOrder)await assertCombinedFailures(page,{remaining:['theme','inventory','columns','window']});
-      if([1,22].includes(errorNumber)&&features.hideUnavailableSbx)await assertSbxUnavailable(page);
-      if([4,5].includes(errorNumber)&&features.hideUnavailableDocker)await assertDockerUnavailable(page);
-      if([2,23].includes(errorNumber)&&features.suspendInventoryOnTimeout)await assertInventoryTimeout(page,{hasSnapshot:errorNumber===23});
-      if([3,24].includes(errorNumber)&&features.suspendInventoryOnInvalidResponse)await assertInvalidInventoryResponse(page,{hasSnapshot:errorNumber===24});
-      if([7,20,26].includes(errorNumber)&&features.blockUnreadablePreferences)await assertPreferencesUnreadable(page,{hasSnapshot:errorNumber===26});
-      if(errorNumber===19&&features.initialThemeError){
-        await assertThemeWriteFailure(page);
-        await expect(status).toHaveText('Darstellung nicht gespeichert');
-        await expect(page.locator('#theme-feedback')).toBeVisible();
-        await expect(page.locator('#preferences-feedback')).toHaveCount(0);
-        await expect(page.locator('.editor')).toBeVisible();
-        await expect(page.getByRole('button',{name:'Neue Gruppe',exact:true})).toBeEnabled();
-      }
-      if(errorNumber===20)await expect(notices).toHaveCount(2);
-      if(errorNumber===21)await expect(page.locator('.sidebar .nav').filter({hasText:'Web'})).toBeVisible();
-      for(const details of await notices.locator('details').all())await expect(details).not.toHaveAttribute('open');
-      await expect(page.locator('footer button')).toHaveCount(0);
-    }else{
-      assert.ok(await page.locator('[role="alert"],.alert').count()>0||/Fehler:/.test(await status.innerText()),'Expected error state is missing');
+    const notices=page.locator('.feedback');
+    await expect(page.locator('footer .feedback-error-icon')).toBeVisible();
+    await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
+    await expect(status).not.toContainText('Bereit');
+    const expectedTitle=expectedTitles[errorNumber];
+    if(expectedTitle)await expect(status).toContainText(expectedTitle);
+    if([31,32].includes(errorNumber))await assertSbxVersionFailure(page,errorNumber===31?'versionUnsupported':'versionUnknown');
+    if([1,2,3,4,5].includes(errorNumber)){
+      await expect(page.locator('#inventory-feedback')).toBeVisible();
+      const variant=errorNumber===5?'daemon':scenario.options.failures.inventory;
+      await expect(page.locator('#inventory-feedback pre')).toHaveText(fixtureData.errors.inventory[variant].message);
+      await expect(rows).toHaveCount(errorNumber===5?inventory.length:0);
+      if(errorNumber===5)await expect(search).toBeHidden();
+      else await expect(search).toHaveCount(0);
     }
+    if([6,7].includes(errorNumber)){
+      await expect(page.locator('#preferences-feedback')).toBeVisible();
+      const diagnostic=fixtureData.errors.load_preferences[scenario.options.failures.preferences].message;
+      await expect(page.locator('#preferences-feedback pre')).toHaveText(diagnostic);
+      await expect(page.getByRole('button',{name:'Neue Gruppe',exact:true,includeHidden:true})).toBeDisabled();
+      await expect(page.locator('.editor')).toHaveCount(0);
+    }
+    if([6,25].includes(errorNumber)){
+      const notice=page.locator('.main #preferences-feedback');
+      await expect(notice.locator('.feedback-title')).toHaveText('Einstellungen beschädigt');
+      await expect(notice.locator('.feedback-message')).toHaveText('Die gespeicherten Einstellungen sind ungültig. Korrigiere die Datei anhand der technischen Details oder erstelle eine neue. Versuche es anschließend erneut.');
+      await expect(notice.locator('pre')).toHaveText(fixtureData.errors.load_preferences.invalid.message);
+      await expect(notice.getByRole('button',{name:'Erneut prüfen',exact:true})).toBeEnabled();
+      await expect(notice.getByRole('button',{name:'Einstellungen neu erstellen',exact:true})).toBeEnabled();
+      await expect(page.getByRole('button',{name:'Neue Gruppe',exact:true})).toBeDisabled();
+      await expect(rows).toHaveCount(inventory.length);
+      await expect(page.locator('.launch-buttons .primary')).toBeEnabled();
+      if(errorNumber===25){
+        await expect(page.getByRole('button',{name:'Web',exact:true})).toBeVisible();
+        await expect(page.locator('.details h2')).toHaveText(original.entries['web-portal'].label);
+        await expect(page.locator('.editor button')).toBeDisabled();
+      }
+    }
+    if([11,12,14].includes(errorNumber))await expect(page.locator('.details #action-feedback')).toBeVisible();
+    if(errorNumber===11)await assertTerminalFailure(page);
+    if(errorNumber===12)await assertShellFailure(page);
+    if([14,27].includes(errorNumber))await assertClipboardFailure(page,{kind:errorNumber===27?'shell':'start'});
+    if(errorNumber===15)await assertThemeWriteFailure(page);
+    if(errorNumber===16)await assertWindowFrameFailure(page);
+    if([17,28].includes(errorNumber))await assertColumnWriteFailure(page);
+    if([21,30].includes(errorNumber))await assertGroupDeleteFailure(page,{sidebarVisible:errorNumber!==30});
+    if(errorNumber===8){
+      await assertOrganizationFailure(page);
+      await expect(page.locator('.editor').getByRole('button',{name:'Speichern',exact:true})).toBeEnabled();
+      assert.equal(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings.entries['web-portal'].label),original.entries['web-portal'].label);
+    }
+    if(errorNumber===9){
+      await expect(page.locator('.group-form')).toBeVisible();
+      assert.equal(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings.groups.includes('Neues Projekt')),false);
+      await assertGroupCreateFailure(page);
+    }
+    if(errorNumber===10)await assertGroupNameConflict(page);
+    if(errorNumber===13)await assertMissingSandbox(page);
+    if(errorNumber===18)await assertCombinedFailures(page);
+    if(errorNumber===29)await assertCombinedFailures(page,{remaining:['theme','inventory','columns','window']});
+    if([1,22].includes(errorNumber))await assertSbxUnavailable(page);
+    if([4,5].includes(errorNumber))await assertDockerUnavailable(page);
+    if([2,23].includes(errorNumber))await assertInventoryTimeout(page,{hasSnapshot:errorNumber===23});
+    if([3,24].includes(errorNumber))await assertInvalidInventoryResponse(page,{hasSnapshot:errorNumber===24});
+    if([7,20,26].includes(errorNumber))await assertPreferencesUnreadable(page,{hasSnapshot:errorNumber===26});
+    if(errorNumber===19){
+      await assertThemeWriteFailure(page);
+      await expect(status).toHaveText('Darstellung nicht gespeichert');
+      await expect(page.locator('#theme-feedback')).toBeVisible();
+      await expect(page.locator('#preferences-feedback')).toHaveCount(0);
+      await expect(page.locator('.editor')).toBeVisible();
+      await expect(page.getByRole('button',{name:'Neue Gruppe',exact:true})).toBeEnabled();
+    }
+    if(errorNumber===20)await expect(notices).toHaveCount(2);
+    if(errorNumber===21)await expect(page.locator('.sidebar .nav').filter({hasText:'Web'})).toBeVisible();
+    for(const details of await notices.locator('details').all())await expect(details).not.toHaveAttribute('open');
+    await expect(page.locator('footer button')).toHaveCount(0);
   }
-  await assertHealthyPage(page,{features,theme,runtimeErrors});
+  await assertHealthyPage(page,{theme,runtimeErrors});
 }

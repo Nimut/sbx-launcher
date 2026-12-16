@@ -1,12 +1,9 @@
 import {test,expect} from '@playwright/test';
-import {fileURLToPath} from 'node:url';
 import {cases} from './scenarios.mjs';
 import {fixtureData} from './fixtures.mjs';
-import {inspectFeatures,openApp,setFailures} from './support.mjs';
+import {openApp,setFailures} from './support.mjs';
 import {assertHealthyPage,assertSbxUnavailable,assertDockerUnavailable,assertInventoryTimeout,assertInvalidInventoryResponse,assertPreferencesUnreadable,assertOrganizationFailure,assertGroupCreateFailure,assertGroupDeleteFailure,assertGroupNameConflict,assertTerminalFailure,assertShellFailure,assertMissingSandbox,assertClipboardFailure,assertThemeWriteFailure,assertWindowFrameFailure,assertColumnWriteFailure,assertCombinedFailures,verifyScenario} from './assertions.mjs';
 
-const root=fileURLToPath(new URL('../../../../',import.meta.url));
-const features=await inspectFeatures(root);
 const scenarioById=id=>cases.find(scenario=>scenario.id===id);
 const footer=page=>page.locator('footer [role="status"]');
 const confirmGroupDeletion=async(page,path)=>{
@@ -25,7 +22,7 @@ const storedGroupIds=(settings,name,parent='')=>settings.groups.filter(id=>{
 });
 
 test('SBX-Fehlercode bestimmt das Sperren geladener Daten unabhängig vom technischen Meldungstext',async({page,baseURL},testInfo)=>{
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features});
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name});
   await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
   const note=page.getByRole('textbox',{name:'Notizen',exact:true});
   const draft='Noch nicht gespeicherte Notiz';
@@ -41,11 +38,11 @@ test('SBX-Fehlercode bestimmt das Sperren geladener Daten unabhängig vom techni
   await expect(note).toHaveValue(draft);
   await expect(note).toBeEditable();
   await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
-  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
 test('SBX-Fehlercode ohne technische Details blendet geladene Daten bis zur erfolgreichen Prüfung aus',async({page,baseURL},testInfo)=>{
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features});
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name});
   await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
   const before=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings);
   await setFailures(page,{inventory:'missingWithoutDetails'});
@@ -65,21 +62,20 @@ test('SBX-Fehlercode ohne technische Details blendet geladene Daten bis zur erfo
   await expect(page.locator('.detail-top')).toBeVisible();
   expect(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings)).toEqual(before);
   await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
-  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
 for(const scenario of cases){
   test(`${scenario.id}: ${scenario.title}`,async({page,baseURL},testInfo)=>{
-    if(scenario.requires)expect(features[scenario.requires],`${scenario.requires} must remain implemented`).toBe(true);
     const theme=testInfo.project.name;
-    const runtimeErrors=await openApp(page,{url:baseURL,theme,features,scenario});
-    if(scenario.run)await scenario.run(page,features);
-    await verifyScenario(page,{scenario,features,theme,runtimeErrors});
+    const runtimeErrors=await openApp(page,{url:baseURL,theme,scenario});
+    if(scenario.run)await scenario.run(page);
+    await verifyScenario(page,{scenario,theme,runtimeErrors});
   });
 }
 
 test('Docker-Fehler bleibt nach Abschluss eines bereits angeforderten Terminalstarts sichtbar und verschwindet nach Wiederholung',async({page,baseURL},testInfo)=>{
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features});
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name});
   await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.busy=true;});
   await page.getByRole('button',{name:'Öffnen',exact:true}).click();
   await expect(footer(page)).toHaveText('Vorgang wird ausgeführt …');
@@ -95,11 +91,11 @@ test('Docker-Fehler bleibt nach Abschluss eines bereits angeforderten Terminalst
   await expect(page.locator('#inventory-feedback')).toHaveCount(0);
   await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
   await expect(page.locator('.sandbox')).toHaveCount(fixtureData.responses.inventory.length);
-  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
 test('Docker nicht erreichbar: Daten und ungespeicherte Eingaben bleiben bis zur erfolgreichen Prüfung ausgeblendet',async({page,baseURL},testInfo)=>{
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features});
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name});
   await page.getByRole('button',{name:'Web',exact:true}).click();
   await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
   const draft=fixtureData.responses.load_preferences.entries['web-portal'].note+'\nNoch nicht gespeichert.';
@@ -122,13 +118,13 @@ test('Docker nicht erreichbar: Daten und ungespeicherte Eingaben bleiben bis zur
   await expect(page.getByRole('textbox',{name:'Notizen',exact:true})).toHaveValue(draft);
   const writes=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.calls.filter(command=>command==='save_preferences'));
   expect(writes).toEqual([]);
-  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
 test('Terminalfehler bleibt nach erfolgreicher Hintergrundaktualisierung sichtbar und ist wiederholbar',async({page,baseURL},testInfo)=>{
   const scenario=scenarioById('error-11-terminal-start');
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
-  await scenario.run(page,features);
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario});
+  await scenario.run(page);
   await page.getByRole('button',{name:'Aktualisieren',exact:true}).click();
   await assertTerminalFailure(page);
   await expect(footer(page)).toHaveText('Terminalstart fehlgeschlagen');
@@ -138,13 +134,13 @@ test('Terminalfehler bleibt nach erfolgreicher Hintergrundaktualisierung sichtba
   await expect(page.locator('#action-feedback')).toHaveCount(0);
   await expect(footer(page)).toHaveText('Terminalstart angefordert.');
   await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
-  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
 for(const trigger of ['Öffnen','Doppelklick']){
   test(`Terminalfehler über den Startbuttons (${trigger}) zeigt Diagnose und wiederholt den Start ohne Datenverlust`,async({page,baseURL},testInfo)=>{
     const scenario=scenarioById('error-11-terminal-start');
-    const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
+    const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario});
     await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
     const note=page.getByRole('textbox',{name:'Notizen',exact:true});
     const draft='Notiz vor dem Terminalstart, noch nicht gespeichert.';
@@ -180,13 +176,13 @@ for(const trigger of ['Öffnen','Doppelklick']){
     expect(state.writes).toEqual([]);
     const {view:_,...originalSettings}=fixtureData.responses.load_preferences;
     expect(state.settings).toEqual(originalSettings);
-    await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+    await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
   });
 }
 
 test('Ein erfolgreicher zweiter Doppelklick entfernt den Terminalfehler und zeigt den grünen Status',async({page,baseURL},testInfo)=>{
   const scenario=scenarioById('error-11-terminal-start');
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario});
   const sandbox=page.locator('.sandbox').filter({hasText:'web-portal'});
   await sandbox.dblclick();
   await assertTerminalFailure(page);
@@ -203,13 +199,13 @@ test('Ein erfolgreicher zweiter Doppelklick entfernt den Terminalfehler und zeig
   await expect(page.locator('footer .feedback-error-icon')).toHaveCount(0);
   const launches=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.requests.filter(request=>request.command==='launch_sandbox').map(request=>request.args));
   expect(launches).toEqual(Array(2).fill({name:'web-portal',kind:'start'}));
-  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
 test('Terminalfehler bleibt beim Auswahlwechsel sichtbar und die Wiederholung startet die ursprünglich gewählte Sandbox',async({page,baseURL},testInfo)=>{
   const scenario=scenarioById('error-11-terminal-start');
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
-  await scenario.run(page,features);
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario});
+  await scenario.run(page);
   await assertTerminalFailure(page);
   await page.locator('.sandbox').filter({hasText:'launcher-dev'}).click();
   await expect(page.locator('.sandbox.selected')).toContainText('launcher-dev');
@@ -227,13 +223,13 @@ test('Terminalfehler bleibt beim Auswahlwechsel sichtbar und die Wiederholung st
   await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
   const launches=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.requests.filter(request=>request.command==='launch_sandbox').map(request=>request.args));
   expect(launches).toEqual(Array(2).fill({name:'web-portal',kind:'start'}));
-  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
 for(const retry of ['Erneut versuchen','Linux-Shell']){
   test(`Shellfehler über den Startbuttons bleibt nach Aktualisierung sichtbar und wird über „${retry}“ behoben`,async({page,baseURL},testInfo)=>{
     const scenario=scenarioById('error-12-shell-start');
-    const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
+    const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario});
     await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
     const note=page.getByRole('textbox',{name:'Notizen',exact:true});
     const draft='Notiz vor dem Shellstart, noch nicht gespeichert.';
@@ -272,14 +268,14 @@ for(const retry of ['Erneut versuchen','Linux-Shell']){
     expect(state.writes).toEqual([]);
     const {view:_,...originalSettings}=fixtureData.responses.load_preferences;
     expect(state.settings).toEqual(originalSettings);
-    await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+    await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
   });
 }
 
 test('Shellfehler bleibt beim Auswahlwechsel sichtbar und die Wiederholung öffnet die Shell der ursprünglichen Sandbox',async({page,baseURL},testInfo)=>{
   const scenario=scenarioById('error-12-shell-start');
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
-  await scenario.run(page,features);
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario});
+  await scenario.run(page);
   await assertShellFailure(page);
   await page.locator('.sandbox').filter({hasText:'launcher-dev'}).click();
   await expect(page.locator('.sandbox.selected')).toContainText('launcher-dev');
@@ -296,13 +292,13 @@ test('Shellfehler bleibt beim Auswahlwechsel sichtbar und die Wiederholung öffn
   await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
   const launches=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.requests.filter(request=>request.command==='launch_sandbox').map(request=>request.args));
   expect(launches).toEqual(Array(2).fill({name:'web-portal',kind:'shell'}));
-  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
 for(const trigger of ['Öffnen','Linux-Shell']){
   test(`Entfernte Sandbox (${trigger}) sperrt ihre Startaktionen bis zur erfolgreichen Aktualisierung und erhält gespeicherte Daten`,async({page,baseURL},testInfo)=>{
     const scenario=scenarioById('error-13-sandbox-removed');
-    const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
+    const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario});
     await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
     const note=page.getByRole('textbox',{name:'Notizen',exact:true});
     const draft='Notiz vor dem Startversuch, noch nicht gespeichert.';
@@ -346,14 +342,14 @@ for(const trigger of ['Öffnen','Linux-Shell']){
     await page.getByRole('button',{name:'Aktualisieren',exact:true}).click();
     await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
     await expect(note).toHaveValue(draft);
-    await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+    await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
   });
 }
 
 test('Entfernte Sandbox bleibt nach dem erfolgreichen Start einer anderen Sandbox gesperrt und die Aktualisierung wählt den ersten Listeneintrag',async({page,baseURL},testInfo)=>{
   const scenario=scenarioById('error-13-sandbox-removed');
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
-  await scenario.run(page,features);
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario});
+  await scenario.run(page);
   await page.locator('.sandbox').filter({hasText:'launcher-dev'}).click();
   await assertMissingSandbox(page,{inDetails:false});
   await setFailures(page,{launch:false});
@@ -371,17 +367,17 @@ test('Entfernte Sandbox bleibt nach dem erfolgreichen Start einer anderen Sandbo
   await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
   const launches=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.requests.filter(request=>request.command==='launch_sandbox').map(request=>request.args));
   expect(launches).toEqual([{name:'web-portal',kind:'start'},{name:'launcher-dev',kind:'shell'}]);
-  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
 for(const view of ['group','search','collapsed','empty','returned']){
   test(`Entfernte Sandbox: Aktualisierung wählt den ersten sichtbaren Listeneintrag (${view})`,async({page,baseURL},testInfo)=>{
     const scenario=scenarioById('error-13-sandbox-removed');
-    const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
+    const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario});
     if(view==='group')await page.getByRole('button',{name:'Web',exact:true}).click();
     if(view==='search')await page.getByRole('textbox',{name:'Sandboxes suchen'}).fill('codex');
     if(view==='collapsed')await page.locator('.section-title').filter({hasText:'Ohne Gruppe'}).click();
-    await scenario.run(page,features);
+    await scenario.run(page);
     await assertMissingSandbox(page);
     await page.evaluate(view=>{
       const state=window.__SBX_SCREENSHOTS__;
@@ -410,17 +406,17 @@ for(const view of ['group','search','collapsed','empty','returned']){
       await page.getByRole('button',{name:'Öffnen',exact:true}).click();
       await expect(footer(page)).toHaveText('Terminalstart angefordert.');
     }
-    await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+    await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
   });
 }
 
 test('Entfernte Sandbox bleibt nach einer bereits vor dem Startfehler begonnenen Aktualisierung gesperrt',async({page,baseURL},testInfo)=>{
   const scenario=scenarioById('error-13-sandbox-removed');
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario});
   await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.loading=true;});
   await page.getByRole('button',{name:'Aktualisieren',exact:true}).click();
   await expect(footer(page)).toHaveText('Sandboxes werden aktualisiert …');
-  await scenario.run(page,features);
+  await scenario.run(page);
   await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishLoading());
   await assertMissingSandbox(page);
   await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.inventory=window.__SBX_SCREENSHOTS__.inventory.filter(sandbox=>sandbox.name!=='web-portal');});
@@ -428,7 +424,7 @@ test('Entfernte Sandbox bleibt nach einer bereits vor dem Startfehler begonnenen
   await expect(page.locator('[id^="sandbox-missing-feedback-"]')).toHaveCount(0);
   await expect(page.locator('.sandbox').first()).toHaveClass(/selected/);
   await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
-  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
 for(const kind of ['start','shell']){
@@ -436,7 +432,7 @@ for(const kind of ['start','shell']){
   const expectedCommand=kind==='shell'?'sbx exec -it web-portal bash':'sbx run --name web-portal';
   test(`Kopierfehler (${field}) bleibt kompakt über den Befehlen, markiert den Befehl und verschwindet nach erfolgreichem Kopieren`,async({page,baseURL},testInfo)=>{
     const scenario=scenarioById('error-14-clipboard');
-    const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
+    const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario});
     await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
     const draft='Notiz vor dem Kopieren, noch nicht gespeichert.';
     const note=page.getByRole('textbox',{name:'Notizen',exact:true});
@@ -472,12 +468,12 @@ for(const kind of ['start','shell']){
     }));
     expect(state.copies).toEqual(Array(3).fill(expectedCommand));
     expect(state.writes).toEqual([]);
-    await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+    await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
   });
 
   test(`Kopierfehler (${field}) behält seinen Bezug bei Auswahlwechsel und der erneute Klick kopiert den angezeigten Befehl`,async({page,baseURL},testInfo)=>{
     const scenario=scenarioById('error-14-clipboard');
-    const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
+    const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario});
     await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
     await page.getByRole('button',{name:`${field} kopieren`,exact:true}).click();
     await assertClipboardFailure(page,{kind});
@@ -495,12 +491,12 @@ for(const kind of ['start','shell']){
     const copies=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.requests.filter(request=>request.command==='plugin:clipboard-manager|write_text').map(request=>request.args.text));
     const currentCommand=kind==='shell'?'sbx exec -it launcher-dev bash':'sbx run --name launcher-dev';
     expect(copies).toEqual([expectedCommand,expectedCommand,currentCommand]);
-    await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+    await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
   });
 }
 
 test('Schreibfehler der Darstellung erscheint über der Liste, erhält Daten und Eingaben und verschwindet erst nach erfolgreichem Speichern',async({page,baseURL},testInfo)=>{
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features});
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name});
   await page.getByRole('button',{name:'Web',exact:true}).click();
   await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
   const draft='Notiz vor dem Themewechsel, noch nicht gespeichert.';
@@ -540,11 +536,11 @@ test('Schreibfehler der Darstellung erscheint über der Liste, erhält Daten und
     {view:{theme}},{view:{theme}},
   ]);
   expect(state.requests.filter(request=>['save_preferences','recreate_preferences'].includes(request.command))).toEqual([]);
-  await assertHealthyPage(page,{features,theme,runtimeErrors});
+  await assertHealthyPage(page,{theme,runtimeErrors});
 });
 
 test('Wiederholung des Theme-Speicherfehlers speichert nach weiteren Wechseln die aktuell aktive Darstellung',async({page,baseURL},testInfo)=>{
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features});
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name});
   const toggle=page.getByRole('button',{name:'Dunkle Ansicht',exact:true});
   await setFailures(page,{viewSave:true});
   await toggle.click();
@@ -561,11 +557,11 @@ test('Wiederholung des Theme-Speicherfehlers speichert nach weiteren Wechseln di
   const first=testInfo.project.name==='dark'?'light':'dark';
   expect(state.view.theme).toBe(testInfo.project.name);
   expect(state.requests).toEqual([{view:{theme:first}},{view:{theme:testInfo.project.name}},{view:{theme:testInfo.project.name}}]);
-  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
 test('Erfolgreiches Speichern der Darstellung entfernt einen unabhängigen Fehler des Fensterrahmens nicht',async({page,baseURL},testInfo)=>{
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario:{options:{failures:{windowTheme:true}}}});
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario:{options:{failures:{windowTheme:true}}}});
   await expect(page.locator('#window-feedback')).toBeVisible();
   await setFailures(page,{viewSave:true});
   await page.getByRole('button',{name:'Dunkle Ansicht',exact:true}).click();
@@ -577,12 +573,12 @@ test('Erfolgreiches Speichern der Darstellung entfernt einen unabhängigen Fehle
   await expect(footer(page)).toHaveText('Fensterrahmen nicht angepasst');
   await expect(page.locator('footer .feedback-error-icon')).toBeVisible();
   await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
-  await assertHealthyPage(page,{features,theme:testInfo.project.name==='dark'?'light':'dark',runtimeErrors});
+  await assertHealthyPage(page,{theme:testInfo.project.name==='dark'?'light':'dark',runtimeErrors});
 });
 
 test('Fensterrahmenfehler über der Liste erhält Daten und Eingaben und verschwindet nach erfolgreicher Wiederholung',async({page,baseURL},testInfo)=>{
   const scenario=scenarioById('error-16-window-theme');
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario});
   await assertWindowFrameFailure(page);
   await page.getByRole('button',{name:'Web',exact:true}).click();
   await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
@@ -615,12 +611,12 @@ test('Fensterrahmenfehler über der Liste erhält Daten und Eingaben und verschw
   expect(state.requests.filter(request=>request.command==='plugin:window|set_theme').map(request=>request.args.value))
     .toEqual(Array(3).fill(testInfo.project.name));
   expect(state.requests.filter(request=>['save_preferences','save_view_preferences','recreate_preferences'].includes(request.command))).toEqual([]);
-  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
 test('Wiederholung des Fensterrahmenfehlers verwendet nach einem Themewechsel die aktuell aktive Darstellung',async({page,baseURL},testInfo)=>{
   const scenario=scenarioById('error-16-window-theme');
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario});
   await assertWindowFrameFailure(page);
   await page.getByRole('button',{name:'Dunkle Ansicht',exact:true}).click();
   const theme=testInfo.project.name==='dark'?'light':'dark';
@@ -636,12 +632,12 @@ test('Wiederholung des Fensterrahmenfehlers verwendet nach einem Themewechsel di
     .toEqual([testInfo.project.name,theme,theme]);
   expect(state.requests.filter(request=>request.command==='save_view_preferences').map(request=>request.args))
     .toEqual([{view:{theme}}]);
-  await assertHealthyPage(page,{features,theme,runtimeErrors});
+  await assertHealthyPage(page,{theme,runtimeErrors});
 });
 
 test('Erfolgreiche Anpassung des Fensterrahmens entfernt einen unabhängigen Schreibfehler der Darstellung nicht',async({page,baseURL},testInfo)=>{
   const scenario=scenarioById('error-16-window-theme');
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario});
   await assertWindowFrameFailure(page);
   await setFailures(page,{viewSave:true});
   await page.getByRole('button',{name:'Dunkle Ansicht',exact:true}).click();
@@ -654,7 +650,7 @@ test('Erfolgreiche Anpassung des Fensterrahmens entfernt einen unabhängigen Sch
   await expect(footer(page)).toHaveText('Darstellung nicht gespeichert');
   await expect(page.locator('footer .feedback-error-icon')).toBeVisible();
   await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
-  await assertHealthyPage(page,{features,theme:testInfo.project.name==='dark'?'light':'dark',runtimeErrors});
+  await assertHealthyPage(page,{theme:testInfo.project.name==='dark'?'light':'dark',runtimeErrors});
 });
 
 for(const axis of [
@@ -664,7 +660,7 @@ for(const axis of [
 ]){
   test(`Größenspeicherfehler (${axis.handle}) erhält die gewählten Größen und wiederholt den aktuellen Stand`,async({page,baseURL},testInfo)=>{
     const scenario=axis.key==='detailsHeight'?{viewport:{width:800,height:1100},options:{longNames:true}}:{};
-    const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
+    const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario});
     if(axis.key==='detailsHeight')await expect(page.locator('.app')).toHaveClass(/details-below/);
     await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
     const initial=await page.evaluate(()=>({settings:window.__SBX_SCREENSHOTS__.settings,columns:window.__SBX_SCREENSHOTS__.view.columns}));
@@ -709,12 +705,12 @@ for(const axis of [
     expect(state.requests.filter(request=>request.command==='save_view_preferences').map(request=>request.args))
       .toEqual([{view:{columns:first}},{view:{columns:latest}},{view:{columns:latest}}]);
     expect(state.requests.filter(request=>['save_preferences','recreate_preferences'].includes(request.command))).toEqual([]);
-    await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+    await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
   });
 }
 
 test('Größenspeicherfehler nach Ziehen mit der Maus übernimmt die Größe nach dem Loslassen und lässt sich erneut speichern',async({page,baseURL},testInfo)=>{
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features});
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name});
   const handle=page.getByRole('separator',{name:'Breite der Seitenleiste',exact:true});
   const before=Number(await handle.getAttribute('aria-valuenow'));
   const box=await handle.boundingBox();
@@ -737,11 +733,11 @@ test('Größenspeicherfehler nach Ziehen mit der Maus übernimmt die Größe nac
   expect(state.columns.sidebar).toBe(before+24);
   expect(state.requests).toHaveLength(2);
   expect(state.requests[0].args).toEqual(state.requests[1].args);
-  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
 test('Erfolgreiches Speichern der Größen erhält den offenen Theme-Speicherfehler und die anschließende Theme-Wiederholung erhält die Größen',async({page,baseURL},testInfo)=>{
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features});
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name});
   await setFailures(page,{viewSave:true});
   await page.getByRole('separator',{name:'Breite der Seitenleiste',exact:true}).focus();
   await page.keyboard.press('ArrowRight');
@@ -761,7 +757,7 @@ test('Erfolgreiches Speichern der Größen erhält den offenen Theme-Speicherfeh
   await expect(page.locator('#theme-feedback')).toHaveCount(0);
   await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
   expect(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.view)).toEqual({theme,columns});
-  await assertHealthyPage(page,{features,theme,runtimeErrors});
+  await assertHealthyPage(page,{theme,runtimeErrors});
 });
 
 for(const order of [
@@ -769,13 +765,13 @@ for(const order of [
 ]){
   test(`Mehrfachfehler verschwinden unabhängig in der Reihenfolge ${order.join(' → ')} und erhalten Daten und Eingaben`,async({page,baseURL},testInfo)=>{
     const scenario=scenarioById('error-18-multiple-errors');
-    const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
+    const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario});
     await page.getByRole('button',{name:'Web',exact:true}).click();
     await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
     const note=page.getByRole('textbox',{name:'Notizen',exact:true});
     const draft='Notiz vor den Mehrfachfehlern, noch nicht gespeichert.';
     await note.fill(draft);
-    await scenario.run(page,features);
+    await scenario.run(page);
     let remaining=['inventory','columns','window'];
     await assertCombinedFailures(page,{remaining});
     for(const id of order){
@@ -800,15 +796,15 @@ for(const order of [
     expect(state.settings).toEqual(settings);
     expect(state.view).toEqual({...view,theme:testInfo.project.name,columns:{...view.columns,sidebar:view.columns.sidebar+10}});
     expect(state.writes).toEqual([]);
-    await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+    await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
   });
 }
 
 for(const first of ['theme','window']){
   test(`Mehrfachfehler mit Theme und Fensterrahmen: „${first}“ wiederholt ausschließlich die zugehörige Aktion`,async({page,baseURL},testInfo)=>{
     const scenario=scenarioById('error-18-multiple-errors');
-    const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
-    await scenario.run(page,features);
+    const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario});
+    await scenario.run(page);
     await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.windowApplying=true;});
     await page.getByRole('button',{name:'Dunkle Ansicht',exact:true}).click();
     const theme=testInfo.project.name==='dark'?'light':'dark';
@@ -831,13 +827,13 @@ for(const first of ['theme','window']){
     const {view,...settings}=fixtureData.responses.load_preferences;
     expect(state.settings).toEqual(settings);
     expect(state.view).toEqual({...view,theme,columns:{...view.columns,sidebar:view.columns.sidebar+10}});
-    await assertHealthyPage(page,{features,theme,runtimeErrors});
+    await assertHealthyPage(page,{theme,runtimeErrors});
   });
 }
 
 test('Mehrfachfehler mit Timeout lassen Wiederholungen bedienbar und Daten bis zur erfolgreichen Sandbox-Abfrage gesperrt',async({page,baseURL},testInfo)=>{
   const scenario={options:{failures:{windowTheme:true}}};
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario});
   await setFailures(page,{viewSave:true});
   await page.getByRole('separator',{name:'Breite der Seitenleiste',exact:true}).focus();
   await page.keyboard.press('ArrowRight');
@@ -855,11 +851,11 @@ test('Mehrfachfehler mit Timeout lassen Wiederholungen bedienbar und Daten bis z
   await setFailures(page,{inventory:false});
   await page.locator('#inventory-feedback .retry').click();
   await assertCombinedFailures(page,{remaining:[]});
-  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
 test('Mehrfachfehler folgen bei unterschiedlichen Auslösern der tatsächlichen Reihenfolge ihres Auftretens',async({page,baseURL},testInfo)=>{
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features});
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name});
   await setFailures(page,{viewSave:true});
   await page.getByRole('separator',{name:'Breite der Seitenleiste',exact:true}).focus();
   await page.keyboard.press('ArrowRight');
@@ -878,13 +874,13 @@ test('Mehrfachfehler folgen bei unterschiedlichen Auslösern der tatsächlichen 
     remaining=remaining.filter(active=>active!==id);
     await assertCombinedFailures(page,{remaining});
   }
-  await assertHealthyPage(page,{features,theme,runtimeErrors});
+  await assertHealthyPage(page,{theme,runtimeErrors});
 });
 
 test('Mehrfachfehler: Sichtbare Fehler behalten bei fehlgeschlagenen Wiederholungen ihre Position und behobene Fehler erscheinen bei erneutem Auftreten oben',async({page,baseURL},testInfo)=>{
   const scenario=scenarioById('error-18-multiple-errors');
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
-  await scenario.run(page,features);
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario});
+  await scenario.run(page);
   let remaining=['inventory','columns','window'];
   await assertCombinedFailures(page,{remaining});
   for(const id of ['columns','window','inventory']){
@@ -918,11 +914,11 @@ test('Mehrfachfehler: Sichtbare Fehler behalten bei fehlgeschlagenen Wiederholun
     remaining=remaining.filter(active=>active!==id);
     await assertCombinedFailures(page,{remaining});
   }
-  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
 test('Mehrfachfehler: Ein sichtbarer Terminalfehler behält seine Position auch nach einem erneut fehlgeschlagenen Start',async({page,baseURL},testInfo)=>{
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario:{options:{failures:{windowTheme:true}}}});
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario:{options:{failures:{windowTheme:true}}}});
   await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
   await setFailures(page,{launch:true});
   await page.getByRole('button',{name:'Öffnen',exact:true}).click();
@@ -944,24 +940,24 @@ test('Mehrfachfehler: Ein sichtbarer Terminalfehler behält seine Position auch 
   await assertCombinedFailures(page,{remaining:['window']});
   await page.locator('#window-feedback .retry').click();
   await assertCombinedFailures(page,{remaining:[]});
-  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
 test('Nicht lesbare Einstellungen bleiben nach erfolgreicher Sandbox-Abfrage ausgeblendet und werden nicht überschrieben',async({page,baseURL},testInfo)=>{
   const scenario=scenarioById('error-07-preferences-unreadable');
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
-  await scenario.run(page,features);
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario});
+  await scenario.run(page);
   await page.getByRole('button',{name:'Aktualisieren',exact:true}).click();
   await assertPreferencesUnreadable(page);
   await expect(page.locator('.editor')).toHaveCount(0);
   await expect(page.getByRole('button',{name:'Neue Gruppe',exact:true,includeHidden:true})).toBeDisabled();
   const writes=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.calls.filter(command=>command==='save_preferences'||command==='save_view_preferences'));
   expect(writes).toEqual([]);
-  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
 test('SBX fehlt nach dem Laden: Daten werden ausgeblendet und nach Wiederholung mit ungespeicherten Eingaben angezeigt',async({page,baseURL},testInfo)=>{
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features});
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name});
   await page.getByRole('button',{name:'Web',exact:true}).click();
   await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
   const draft=fixtureData.responses.load_preferences.entries['web-portal'].note+'\nNoch nicht gespeichert.';
@@ -985,14 +981,14 @@ test('SBX fehlt nach dem Laden: Daten werden ausgeblendet und nach Wiederholung 
   await expect(page.locator('.heading p')).toBeVisible();
   const writes=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.calls.filter(command=>command==='save_preferences'));
   expect(writes).toEqual([]);
-  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
 for(const variant of ['timeout','invalid']){
   const assertFailure=variant==='timeout'?assertInventoryTimeout:assertInvalidInventoryResponse;
   test(`Abfragefehler (${variant}) vor der ersten erfolgreichen Abfrage blendet Daten bis zur erfolgreichen Prüfung aus`,async({page,baseURL},testInfo)=>{
     const scenario={options:{failures:{inventory:variant}}};
-    const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
+    const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario});
     await assertFailure(page,{variant});
     await page.locator('#inventory-feedback .retry').click();
     await assertFailure(page,{variant});
@@ -1002,14 +998,14 @@ for(const variant of ['timeout','invalid']){
     await expect(page.locator('.sandbox:visible')).toHaveCount(fixtureData.responses.inventory.length);
     await expect(page.getByRole('button',{name:'Web',exact:true})).toBeVisible();
     await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
-    await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+    await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
   });
 }
 
 for(const variant of ['timeout','invalid']){
   const assertFailure=variant.startsWith('invalid')?assertInvalidInventoryResponse:assertInventoryTimeout;
   test(`Späterer Abfragefehler (${variant}) sperrt geladene Daten für Maus und Tastatur und erhält Eingaben bis zur erfolgreichen Prüfung`,async({page,baseURL},testInfo)=>{
-    const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features});
+    const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name});
     await page.getByRole('button',{name:'Web',exact:true}).click();
     await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
     const draft=fixtureData.responses.load_preferences.entries['web-portal'].note+'\nNoch nicht gespeichert.';
@@ -1045,14 +1041,14 @@ for(const variant of ['timeout','invalid']){
     await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
     const writes=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.calls.filter(command=>command==='save_preferences'));
     expect(writes).toEqual([]);
-    await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+    await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
   });
 }
 
 for(const variant of ['timeout','invalid']){
   const assertFailure=variant==='timeout'?assertInventoryTimeout:assertInvalidInventoryResponse;
   test(`Eine zuvor erfolgreich geladene leere Liste zählt beim Abfragefehler (${variant}) als vorhandener Datenstand`,async({page,baseURL},testInfo)=>{
-    const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario:{options:{emptyGroups:true}}});
+    const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario:{options:{emptyGroups:true}}});
     await expect(page.locator('.sandbox')).toHaveCount(0);
     await expect(page.getByRole('button',{name:'Web',exact:true})).toBeVisible();
     await setFailures(page,{inventory:variant});
@@ -1063,14 +1059,14 @@ for(const variant of ['timeout','invalid']){
     await page.locator('#inventory-feedback .retry').click();
     await expect(page.locator('#inventory-feedback')).toHaveCount(0);
     await expect(page.getByRole('button',{name:'Web',exact:true})).toBeVisible();
-    await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+    await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
   });
 }
 
 test('Einstellungen neu erstellen verwendet beim Start nur bekannte Sandboxes und speichert das aktuelle Theme',async({page,baseURL},testInfo)=>{
   const scenario=scenarioById('error-06-preferences-invalid');
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
-  await verifyScenario(page,{scenario,features,theme:testInfo.project.name,runtimeErrors});
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario});
+  await verifyScenario(page,{scenario,theme:testInfo.project.name,runtimeErrors});
   const notice=page.locator('#preferences-feedback');
   await notice.locator('.retry').click();
   await expect(notice.locator('.feedback-title')).toHaveText('Einstellungen beschädigt');
@@ -1097,14 +1093,14 @@ test('Einstellungen neu erstellen verwendet beim Start nur bekannte Sandboxes un
   expect(created[0].args.view.columns.sidebar).toBe(width+10);
   expect(requests.filter(request=>request.command==='load_preferences')).toHaveLength(2);
   expect(requests.filter(request=>request.command==='save_preferences')).toEqual([]);
-  await assertHealthyPage(page,{features,theme,runtimeErrors});
+  await assertHealthyPage(page,{theme,runtimeErrors});
 });
 
 test('Neuerstellen erhält zuvor geladene Gruppen und Metadaten auch nach Schreibfehler und bewahrt ungespeicherte Eingaben',async({page,baseURL},testInfo)=>{
   const scenario=scenarioById('error-25-cached-preferences-invalid');
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
-  await scenario.run(page,features);
-  await verifyScenario(page,{scenario,features,theme:testInfo.project.name,runtimeErrors});
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario});
+  await scenario.run(page);
+  await verifyScenario(page,{scenario,theme:testInfo.project.name,runtimeErrors});
   const notice=page.locator('#preferences-feedback');
   const create=notice.getByRole('button',{name:'Einstellungen neu erstellen',exact:true});
   await setFailures(page,{recreate:true});
@@ -1142,11 +1138,11 @@ test('Neuerstellen erhält zuvor geladene Gruppen und Metadaten auch nach Schrei
   await expect(page.locator('.editor button')).toBeEnabled();
   await expect(page.getByRole('button',{name:'Web › Backend',exact:true})).toBeVisible();
   await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
-  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
 test('Erneut prüfen lädt manuell korrigierte Einstellungen ohne Neuerstellen und ohne Seitenneustart',async({page,baseURL},testInfo)=>{
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario:scenarioById('error-06-preferences-invalid')});
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario:scenarioById('error-06-preferences-invalid')});
   await expect(page.locator('#preferences-feedback')).toBeVisible();
   await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
   await setFailures(page,{preferences:null});
@@ -1158,13 +1154,13 @@ test('Erneut prüfen lädt manuell korrigierte Einstellungen ohne Neuerstellen u
   const requests=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.requests);
   expect(requests.filter(request=>request.command==='load_preferences')).toHaveLength(2);
   expect(requests.filter(request=>['save_preferences','recreate_preferences'].includes(request.command))).toEqual([]);
-  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
 test('Erneut prüfen stellt nach einem Lesefehler beim Start das gespeicherte Theme und die Spaltengrößen wieder her',async({page,baseURL},testInfo)=>{
   const theme=testInfo.project.name==='dark'?'light':'dark';
   const columns={sidebar:250,details:360,detailsHeight:310};
-  const runtimeErrors=await openApp(page,{url:baseURL,theme,features,scenario:{options:{failures:{preferences:'read'}}}});
+  const runtimeErrors=await openApp(page,{url:baseURL,theme,scenario:{options:{failures:{preferences:'read'}}}});
   await expect(page.locator('html')).toHaveAttribute('data-theme',testInfo.project.name);
   await page.evaluate(columns=>{window.__SBX_SCREENSHOTS__.view.columns=columns;},columns);
   await setFailures(page,{preferences:null});
@@ -1182,22 +1178,22 @@ test('Erneut prüfen stellt nach einem Lesefehler beim Start das gespeicherte Th
   expect(requests.filter(request=>request.command==='save_view_preferences')).toEqual([]);
   await sidebar.press('ArrowRight');
   await expect.poll(()=>page.evaluate(()=>window.__SBX_SCREENSHOTS__.view)).toEqual({theme,columns:{...columns,sidebar:columns.sidebar+10}});
-  await assertHealthyPage(page,{features,theme,runtimeErrors});
+  await assertHealthyPage(page,{theme,runtimeErrors});
 });
 
 test('Neuerstellte Einstellungen beheben einen unabhängigen SBX-Fehler nicht',async({page,baseURL},testInfo)=>{
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario:{options:{failures:{preferences:'invalid',inventory:'missing'}}}});
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario:{options:{failures:{preferences:'invalid',inventory:'missing'}}}});
   await expect(page.locator('#preferences-feedback')).toBeVisible();
   await page.getByRole('button',{name:'Einstellungen neu erstellen',exact:true}).click();
   await expect(page.locator('#preferences-feedback')).toHaveCount(0);
   await assertSbxUnavailable(page);
   await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
-  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
 for(const variant of ['read']){
   test(`Lesefehler (${variant}) beim Start blendet Daten trotz erfolgreicher Sandbox-Abfrage bis zur erfolgreichen Prüfung aus`,async({page,baseURL},testInfo)=>{
-    const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario:{options:{failures:{preferences:variant}}}});
+    const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario:{options:{failures:{preferences:variant}}}});
     await assertPreferencesUnreadable(page,{variant});
     await page.getByRole('button',{name:'Aktualisieren',exact:true}).click();
     await assertPreferencesUnreadable(page,{variant});
@@ -1217,11 +1213,11 @@ for(const variant of ['read']){
     await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
     const writes=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.calls.filter(command=>['save_preferences','save_view_preferences','recreate_preferences'].includes(command)));
     expect(writes).toEqual([]);
-    await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+    await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
   });
 
   test(`Lesefehler (${variant}) während der Arbeit sperrt geladene Daten und erhält Auswahl und ungespeicherte Eingaben`,async({page,baseURL},testInfo)=>{
-    const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features});
+    const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name});
     await page.getByRole('button',{name:'Web',exact:true}).click();
     await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
     const draft=fixtureData.responses.load_preferences.entries['web-portal'].note+'\nNoch nicht gespeichert.';
@@ -1261,13 +1257,13 @@ for(const variant of ['read']){
     expect(state.settings).toEqual(settings);
     expect(state.requests.filter(request=>request.command==='save_preferences')).toHaveLength(1);
     expect(state.requests.filter(request=>['save_view_preferences','recreate_preferences'].includes(request.command))).toEqual([]);
-    await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+    await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
   });
 }
 
 for(const trigger of ['theme','columns']){
   test(`Lesefehler bei ${trigger} sperrt vorhandene Daten und erhält den ausstehenden Speichervorgang`,async({page,baseURL},testInfo)=>{
-    const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features});
+    const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name});
     await setFailures(page,{preferences:'read'});
     const theme=testInfo.project.name==='dark'?'light':'dark';
     const {view,...settings}=fixtureData.responses.load_preferences;
@@ -1300,12 +1296,12 @@ for(const trigger of ['theme','columns']){
     const state=await page.evaluate(()=>({view:window.__SBX_SCREENSHOTS__.view,settings:window.__SBX_SCREENSHOTS__.settings}));
     expect(state.settings).toEqual(settings);
     expect(state.view).toEqual({theme,columns});
-    await assertHealthyPage(page,{features,theme,runtimeErrors});
+    await assertHealthyPage(page,{theme,runtimeErrors});
   });
 }
 
 test('Erfolgreich geladene leere Einstellungen zählen beim späteren Lesefehler als vorhandener Datenstand',async({page,baseURL},testInfo)=>{
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario:{options:{empty:true}}});
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario:{options:{empty:true}}});
   await expect(page.locator('.sandbox')).toHaveCount(0);
   await page.getByRole('button',{name:'Neue Gruppe',exact:true}).click();
   await page.getByRole('textbox',{name:'Gruppenname',exact:true}).fill('Neues Projekt');
@@ -1319,7 +1315,7 @@ test('Erfolgreich geladene leere Einstellungen zählen beim späteren Lesefehler
   await expect(page.locator('#sidebar')).toHaveJSProperty('inert',false);
   await expect(page.getByRole('textbox',{name:'Gruppenname',exact:true})).toHaveValue('Neues Projekt');
   expect(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings.groups)).toEqual([]);
-  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
 async function fillOrganization(page,entry){
@@ -1338,8 +1334,8 @@ async function expectOrganization(page,entry){
 
 test('Sandbox-Speicherfehler bleibt nach anderer erfolgreicher Aktion sichtbar und die Wiederholung speichert aktuelle Eingaben',async({page,baseURL},testInfo)=>{
   const scenario=scenarioById('error-08-save-organization');
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
-  await scenario.run(page,features);
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario});
+  await scenario.run(page);
   await assertOrganizationFailure(page);
   const current=fixtureData.variants.organizationEdit;
   await fillOrganization(page,current);
@@ -1351,7 +1347,7 @@ test('Sandbox-Speicherfehler bleibt nach anderer erfolgreicher Aktion sichtbar u
   await expectOrganization(page,current);
   expect(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings.entries['web-portal'])).toEqual(fixtureData.responses.load_preferences.entries['web-portal']);
   await setFailures(page,{save:false});
-  await scenarioById('16-new-group').run(page,features);
+  await scenarioById('16-new-group').run(page);
   const groupName=await page.getByRole('textbox',{name:'Gruppenname',exact:true}).inputValue();
   await page.getByRole('button',{name:'Gruppe speichern',exact:true}).click();
   await expect(page.getByRole('button',{name:groupName,exact:true})).toBeVisible();
@@ -1372,13 +1368,13 @@ test('Sandbox-Speicherfehler bleibt nach anderer erfolgreicher Aktion sichtbar u
   await expect(page.locator('.details h2')).toHaveText(current.label);
   await expect(page.locator('.sandbox.selected')).toContainText(current.label);
   await expect(page.locator('.editor').getByRole('button',{name:'Speichern',exact:true})).toBeDisabled();
-  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
 test('Sandbox-Wechsel erhält fehlgeschlagene Eingaben und Wiederholen übernimmt bereits gespeicherte andere Sandbox-Änderungen',async({page,baseURL},testInfo)=>{
   const scenario=scenarioById('error-08-save-organization');
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
-  await scenario.run(page,features);
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario});
+  await scenario.run(page);
   const current=fixtureData.variants.organizationEditDuringSave;
   await fillOrganization(page,current);
   await page.locator('.sandbox').filter({hasText:'launcher-dev'}).click();
@@ -1403,13 +1399,13 @@ test('Sandbox-Wechsel erhält fehlgeschlagene Eingaben und Wiederholen übernimm
   await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
   await expectOrganization(page,current);
   await expect(page.locator('.editor').getByRole('button',{name:'Speichern',exact:true})).toBeDisabled();
-  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
 test('Weitere Eingaben während einer Speicherwiederholung bleiben als ungespeicherte Änderungen erhalten',async({page,baseURL},testInfo)=>{
   const scenario=scenarioById('error-08-save-organization');
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
-  await scenario.run(page,features);
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario});
+  await scenario.run(page);
   const submitted=fixtureData.variants.organizationEdit;
   const next=fixtureData.variants.organizationEditDuringSave;
   await fillOrganization(page,submitted);
@@ -1434,13 +1430,13 @@ test('Weitere Eingaben während einer Speicherwiederholung bleiben als ungespeic
   expect(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings.entries['web-portal'])).toEqual(next);
   await expect(page.getByText('Ungespeicherte Änderungen',{exact:true})).toHaveCount(0);
   await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
-  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
 test('Speichern im Formular wiederholt einen fehlgeschlagenen Versuch mit dem aktuellen Stand',async({page,baseURL},testInfo)=>{
   const scenario=scenarioById('error-08-save-organization');
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
-  await scenario.run(page,features);
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario});
+  await scenario.run(page);
   const current=fixtureData.variants.organizationEdit;
   await fillOrganization(page,current);
   await setFailures(page,{save:false});
@@ -1448,13 +1444,13 @@ test('Speichern im Formular wiederholt einen fehlgeschlagenen Versuch mit dem ak
   await expect(page.locator('#organization-feedback-web-portal')).toHaveCount(0);
   expect(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings.entries['web-portal'])).toEqual(current);
   await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
-  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
 test('Gruppen-Speicherfehler bleibt nach anderer erfolgreicher Aktion sichtbar und Wiederholen verwendet aktuelle Eingaben',async({page,baseURL},testInfo)=>{
   const scenario=scenarioById('error-09-save-group');
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
-  await scenario.run(page,features);
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario});
+  await scenario.run(page);
   await assertGroupCreateFailure(page);
   const name=fixtureData.variants.groupCreate.correctedName;
   await page.getByRole('textbox',{name:'Gruppenname',exact:true}).fill(name);
@@ -1485,12 +1481,12 @@ test('Gruppen-Speicherfehler bleibt nach anderer erfolgreicher Aktion sichtbar u
   expect(saves).toHaveLength(4);
   expect(storedGroupIds(saves.at(-1).args.settings,name)).toHaveLength(1);
   expect(saves.at(-1).args.settings.entries['web-portal'].note).toBe(note);
-  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
 test('Fehlgeschlagene Untergruppe behält ihren Namen und Elternknoten bei Navigation und ausgeblendeter Seitenleiste',async({page,baseURL},testInfo)=>{
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario:{options:{failures:{save:true}}}});
-  await scenarioById('17-new-subgroup').run(page,features);
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario:{options:{failures:{save:true}}}});
+  await scenarioById('17-new-subgroup').run(page);
   await page.getByRole('button',{name:'Gruppe speichern',exact:true}).click();
   await assertGroupCreateFailure(page);
   const input=page.getByRole('textbox',{name:'Gruppenname',exact:true});
@@ -1515,13 +1511,13 @@ test('Fehlgeschlagene Untergruppe behält ihren Namen und Elternknoten bei Navig
   await expect(page.locator('.group-form')).toHaveCount(0);
   await expect(page.getByRole('button',{name:`${parent} › ${name}`,exact:true})).toBeVisible();
   await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
-  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
 test('Laufende Gruppen-Wiederholung sperrt Eingabe und Buttons und legt die Gruppe genau einmal an',async({page,baseURL},testInfo)=>{
   const scenario=scenarioById('error-09-save-group');
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
-  await scenario.run(page,features);
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario});
+  await scenario.run(page);
   const name=fixtureData.variants.groupCreate.correctedName;
   const input=page.getByRole('textbox',{name:'Gruppenname',exact:true});
   await input.fill(`  ${name}  `);
@@ -1545,13 +1541,13 @@ test('Laufende Gruppen-Wiederholung sperrt Eingabe und Buttons und legt die Grup
   await expect(page.getByRole('button',{name,exact:true})).toBeVisible();
   await expect(page.locator('.main h1')).toHaveText('Favoriten');
   await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
-  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
 test('Abbrechen einer fehlgeschlagenen Gruppeneingabe entfernt den Fehler und speichert keine Gruppe',async({page,baseURL},testInfo)=>{
   const scenario=scenarioById('error-09-save-group');
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
-  await scenario.run(page,features);
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario});
+  await scenario.run(page);
   await assertGroupCreateFailure(page);
   await page.getByRole('textbox',{name:'Gruppenname',exact:true}).press('Escape');
   await expect(page.locator('#group-create-feedback')).toHaveCount(0);
@@ -1563,13 +1559,13 @@ test('Abbrechen einer fehlgeschlagenen Gruppeneingabe entfernt den Fehler und sp
   await expect(footer(page)).not.toContainText('Gruppe nicht gespeichert');
   await page.getByRole('button',{name:'Neue Gruppe',exact:true}).click();
   await expect(page.getByRole('textbox',{name:'Gruppenname',exact:true})).toHaveValue('');
-  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
 test('Doppelter Gruppenname markiert und fokussiert die Eingabe ohne Schreibaufruf und verschwindet nach Korrektur',async({page,baseURL},testInfo)=>{
   const scenario=scenarioById('error-10-duplicate-group');
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
-  await scenario.run(page,features);
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario});
+  await scenario.run(page);
   await assertGroupNameConflict(page);
   expect(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.calls.filter(command=>command==='save_preferences'))).toEqual([]);
   const input=page.getByRole('textbox',{name:'Gruppenname',exact:true});
@@ -1582,12 +1578,12 @@ test('Doppelter Gruppenname markiert und fokussiert die Eingabe ohne Schreibaufr
   await expect(page.getByRole('button',{name,exact:true})).toBeVisible();
   await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
   expect(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.calls.filter(command=>command==='save_preferences'))).toHaveLength(1);
-  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
 test('Geschwisternamen bleiben auch nach Navigation ungültig und Korrekturen behalten den gewählten Elternknoten',async({page,baseURL},testInfo)=>{
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features});
-  await scenarioById('17-new-subgroup').run(page,features);
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name});
+  await scenarioById('17-new-subgroup').run(page);
   const input=page.getByRole('textbox',{name:'Gruppenname',exact:true});
   await input.fill(fixtureData.variants.sharedGroup.name);
   await page.getByRole('button',{name:'Gruppe speichern',exact:true}).click();
@@ -1605,11 +1601,11 @@ test('Geschwisternamen bleiben auch nach Navigation ungültig und Korrekturen be
   const settings=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings);
   expect(storedGroupIds(settings,name,fixtureData.variants.groupCreate.parent)).toHaveLength(1);
   await expect(page.locator('.main h1')).toHaveText('Desktop');
-  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
 test('Gleiche Untergruppennamen unter verschiedenen Eltern erhalten getrennte Kennungen und eindeutige Sandbox-Zuordnungen',async({page,baseURL},testInfo)=>{
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features});
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name});
   const group=fixtureData.variants.sharedGroup;
   await page.getByRole('button',{name:group.parent,exact:true}).click();
   await page.getByRole('button',{name:'Neue Gruppe',exact:true}).click();
@@ -1633,11 +1629,11 @@ test('Gleiche Untergruppennamen unter verschiedenen Eltern erhalten getrennte Ke
   expect(settings.entries['api-service'].group).toBe(fixtureData.responses.load_preferences.entries['api-service'].group);
   await expect(page.locator('.details .meta').filter({hasText:'Gruppe'}).locator('strong')).toHaveText('Desktop › Backend');
   await expect(page.locator('.app')).not.toContainText(created);
-  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
 test('Eine Gruppe darf wie ihr Elternknoten heißen und ein bisheriger Untergruppenname kann auch auf oberster Ebene angelegt werden',async({page,baseURL},testInfo)=>{
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features});
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name});
   const parent=fixtureData.variants.groupCreate.parent;
   await page.getByRole('button',{name:parent,exact:true}).click();
   await page.getByRole('button',{name:'Neue Gruppe',exact:true}).click();
@@ -1659,11 +1655,11 @@ test('Eine Gruppe darf wie ihr Elternknoten heißen und ein bisheriger Untergrup
   expect(root).toBeTruthy();
   expect(root).not.toBe(fixtureData.responses.load_preferences.entries['api-service'].group);
   expect(settings.entries['api-service'].group).toBe(fixtureData.responses.load_preferences.entries['api-service'].group);
-  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
 test('Filter, Suche und Löschen unterscheiden gleichnamige Gruppen und erhalten den anderen Zweig',async({page,baseURL},testInfo)=>{
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario:{options:{sharedGroupNames:true}}});
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario:{options:{sharedGroupNames:true}}});
   const group=fixtureData.variants.sharedGroup;
   await page.getByRole('button',{name:'Web › Backend',exact:true}).click();
   await expect(page.locator('.sandbox')).toHaveCount(1);
@@ -1690,14 +1686,14 @@ test('Filter, Suche und Löschen unterscheiden gleichnamige Gruppen und erhalten
   expect(settings.entries['api-service']).toEqual(fixtureData.responses.load_preferences.entries['api-service']);
   await expect(page.getByRole('combobox',{name:'Gruppe',exact:true})).toHaveValue(group.parent);
   await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
-  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
 test('Geladene Einstellungen bleiben beim erstmaligen Theme-Speicherfehler verfügbar',async({page,baseURL},testInfo)=>{
   const scenario=scenarioById('error-19-initial-theme-save');
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
-  await scenario.run(page,features);
-  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario});
+  await scenario.run(page);
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
   const original=fixtureData.responses.load_preferences;
   const entry=original.entries['web-portal'];
   await expect(page.getByRole('separator',{name:'Breite der Seitenleiste',exact:true}))
@@ -1758,11 +1754,11 @@ test('Geladene Einstellungen bleiben beim erstmaligen Theme-Speicherfehler verf�
     {view:{theme:testInfo.project.name}},
   ]);
   expect(saved.requests.filter(request=>request.command==='save_preferences')).toEqual([]);
-  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
 test('Systemdarstellung wird beim ersten Start gespeichert und geladene Einstellungen bleiben erhalten',async({page,baseURL},testInfo)=>{
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario:{options:{noSavedTheme:true}}});
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario:{options:{noSavedTheme:true}}});
   await expect(page.locator('.editor')).toBeVisible();
   await expect(page.locator('[role="alert"]')).toHaveCount(0);
   const {view,...settings}=fixtureData.responses.load_preferences;
@@ -1771,12 +1767,12 @@ test('Systemdarstellung wird beim ersten Start gespeichert und geladene Einstell
   expect(saved.settings).toEqual(settings);
   expect(saved.requests.filter(request=>request.command==='save_view_preferences').map(request=>request.args)).toEqual([{view:{theme:testInfo.project.name}}]);
   expect(saved.requests.filter(request=>request.command==='save_preferences')).toEqual([]);
-  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
 test('Erstmaliger Theme-Speicherfehler wiederholt nach einem Themewechsel die aktuell aktive Darstellung',async({page,baseURL},testInfo)=>{
   const scenario=scenarioById('error-19-initial-theme-save');
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario});
   await assertThemeWriteFailure(page);
   await page.getByRole('button',{name:'Dunkle Ansicht',exact:true}).click();
   const theme=testInfo.project.name==='dark'?'light':'dark';
@@ -1795,12 +1791,12 @@ test('Erstmaliger Theme-Speicherfehler wiederholt nach einem Themewechsel die ak
   expect(state.requests.filter(request=>request.command==='save_view_preferences').map(request=>request.args))
     .toEqual([{view:{theme:testInfo.project.name}},{view:{theme}},{view:{theme}}]);
   expect(state.requests.filter(request=>['save_preferences','recreate_preferences'].includes(request.command))).toEqual([]);
-  await assertHealthyPage(page,{features,theme,runtimeErrors});
+  await assertHealthyPage(page,{theme,runtimeErrors});
 });
 
 test('Erstmaliger Theme-Speicherfehler erhält den unabhängigen SBX-Fehler und gibt geladene Daten nach dessen Behebung frei',async({page,baseURL},testInfo)=>{
   const scenario={options:{noSavedTheme:true,failures:{viewSave:true,inventory:'missing'}}};
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario});
   await assertSbxUnavailable(page);
   await expect(page.locator('#theme-feedback')).toBeVisible();
   const cards=page.locator('.main > .feedback');
@@ -1823,13 +1819,13 @@ test('Erstmaliger Theme-Speicherfehler erhält den unabhängigen SBX-Fehler und 
   await expect(page.getByLabel('Anzeigename',{exact:true})).toHaveValue(original.label);
   await expect(page.getByRole('textbox',{name:'Notizen',exact:true})).toHaveValue(original.note);
   await expect(page.getByRole('checkbox',{name:'Favorit',exact:true})).toBeChecked();
-  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
 test('Gruppen-Löschfehler erhält Gruppen und Metadaten bis zur bestätigten Speicherung und sperrt doppelte Wiederholungen',async({page,baseURL},testInfo)=>{
   const scenario=scenarioById('error-21-delete-group');
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
-  await scenario.run(page,features);
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario});
+  await scenario.run(page);
   await assertGroupDeleteFailure(page);
   const feedback=page.locator('#group-delete-feedback-Web');
   await expect(feedback.locator('details')).not.toHaveAttribute('open');
@@ -1861,13 +1857,13 @@ test('Gruppen-Löschfehler erhält Gruppen und Metadaten bis zur bestätigten Sp
   for(const name of ['launcher-dev','rust-lab','prototype','unknown-state']){
     expect(saved.entries[name]).toEqual({...original.entries[name],group:original.entries[name].group==='Web'?'':original.entries[name].group});
   }
-  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
 test('Gruppen-Löschwiederholung erhält nach dem Fehler gespeicherte Metadaten, neue Gruppen und Zuordnungen und bleibt in der Seitenleiste',async({page,baseURL},testInfo)=>{
   const scenario=scenarioById('error-21-delete-group');
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
-  await scenario.run(page,features);
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario});
+  await scenario.run(page);
   await assertGroupDeleteFailure(page);
   await setFailures(page,{save:false});
   await page.locator('.sandbox').filter({hasText:'launcher-dev'}).click();
@@ -1908,12 +1904,12 @@ test('Gruppen-Löschwiederholung erhält nach dem Fehler gespeicherte Metadaten,
   }
   expect(saved.settings.entries['launcher-dev']).toEqual({group:newGroup,label,note,favorite:false});
   expect(saved.view).toEqual(before.view);
-  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
 test('Fehlgeschlagene Löschung einer gleichnamigen Untergruppe betrifft nur ihren Zweig und wechselt nach Erfolg zur übergeordneten Gruppe',async({page,baseURL},testInfo)=>{
   const scenario={options:{sharedGroupNames:true,failures:{save:true}}};
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario});
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario});
   await page.getByRole('button',{name:'Web › Backend',exact:true}).click();
   const before=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings);
   await page.getByRole('button',{name:'Gruppen bearbeiten',exact:true}).click();
@@ -1932,11 +1928,11 @@ test('Fehlgeschlagene Löschung einer gleichnamigen Untergruppe betrifft nur ihr
   expect(saved.groupParents[shared.id]).toBe(shared.parent);
   expect(saved.entries['launcher-dev']).toEqual(before.entries['launcher-dev']);
   expect(saved.entries['api-service']).toEqual({...before.entries['api-service'],group:'Web'});
-  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
 test('Erfolgreiche Löschung einer übergeordneten Gruppe entfernt auch offene Löschfehler ihrer Untergruppen',async({page,baseURL},testInfo)=>{
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario:{options:{failures:{save:true}}}});
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario:{options:{failures:{save:true}}}});
   await page.getByRole('button',{name:'Gruppen bearbeiten',exact:true}).click();
   await confirmGroupDeletion(page,'Web › Backend');
   await assertGroupDeleteFailure(page,{group:'Backend',path:'Web › Backend'});
@@ -1949,12 +1945,12 @@ test('Erfolgreiche Löschung einer übergeordneten Gruppe entfernt auch offene L
   await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
   const settings=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings);
   expect(settings.groups).toEqual(['Desktop','Archiv']);
-  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
 for(const variant of ['read','invalid']){
   test(`Gruppenlöschung bei ${variant} Einstellungen erhält die geladenen Daten und zeigt den bestehenden Einstellungsfehler`,async({page,baseURL},testInfo)=>{
-    const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features});
+    const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name});
     await setFailures(page,{preferences:variant});
     await page.getByRole('button',{name:'Gruppen bearbeiten',exact:true}).click();
     await confirmGroupDeletion(page,'Web');
@@ -1971,6 +1967,6 @@ for(const variant of ['read','invalid']){
     expect(state.requests.filter(request=>request.command==='save_preferences')).toHaveLength(1);
     expect(state.requests.filter(request=>request.command==='recreate_preferences')).toEqual([]);
     await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
-    await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+    await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
   });
 }

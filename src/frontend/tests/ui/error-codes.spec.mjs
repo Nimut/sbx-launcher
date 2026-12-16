@@ -1,13 +1,9 @@
 import {test,expect} from '@playwright/test';
-import {fileURLToPath} from 'node:url';
-import {inspectFeatures,openApp,setFailures} from './support.mjs';
+import {openApp,setFailures} from './support.mjs';
 import {assertHealthyPage} from './assertions.mjs';
 
-const root=fileURLToPath(new URL('../../../../',import.meta.url));
-const features=await inspectFeatures(root);
-
 test('Lesefehler ohne Diagnose bleibt beim Weiterreichen aus dem Theme-Speichern erhalten',async({page,baseURL},testInfo)=>{
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features});
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name});
   await setFailures(page,{preferences:'readWithoutDetails'});
   await page.getByRole('button',{name:'Dunkle Ansicht',exact:true}).click();
   await expect(page.locator('#preferences-feedback .feedback-title')).toHaveText('Einstellungen nicht lesbar');
@@ -15,11 +11,11 @@ test('Lesefehler ohne Diagnose bleibt beim Weiterreichen aus dem Theme-Speichern
   await expect(page.locator('#theme-feedback')).toHaveCount(0);
   await expect(page.locator('.list')).toHaveJSProperty('inert',true);
   await expect(page.locator('footer .feedback-error-icon')).toBeVisible();
-  await assertHealthyPage(page,{features,theme:testInfo.project.name==='dark'?'light':'dark',runtimeErrors});
+  await assertHealthyPage(page,{theme:testInfo.project.name==='dark'?'light':'dark',runtimeErrors});
 });
 
 test('Einstellungsfehler verwendet beim Speichern den Code trotz widersprüchlichem Diagnosetext und erhält Eingaben',async({page,baseURL},testInfo)=>{
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features});
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name});
   const draft='Noch nicht gespeicherte Notiz';
   await page.getByRole('textbox',{name:'Notizen',exact:true}).fill(draft);
   await setFailures(page,{preferences:'codeOverridesMessage'});
@@ -33,11 +29,11 @@ test('Einstellungsfehler verwendet beim Speichern den Code trotz widersprüchlic
   await expect(page.locator('#preferences-feedback')).toHaveCount(0);
   await expect(page.locator('.list')).toHaveJSProperty('inert',false);
   await expect(page.getByRole('textbox',{name:'Notizen',exact:true})).toHaveValue(draft);
-  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
 test('Entfernte Sandbox wird beim Terminalstart ohne Diagnosetext erkannt und nach Aktualisierung freigegeben',async({page,baseURL},testInfo)=>{
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,
     scenario:{options:{failures:{launch:'removedWithoutDetails'}}}});
   await page.getByRole('button',{name:'Öffnen',exact:true}).click();
   const feedback=page.locator('.feedback').filter({hasText:'Sandbox nicht mehr verfügbar'});
@@ -49,5 +45,5 @@ test('Entfernte Sandbox wird beim Terminalstart ohne Diagnosetext erkannt und na
   await expect(feedback).toHaveCount(0);
   await expect(page.getByRole('button',{name:'Öffnen',exact:true})).toBeEnabled();
   await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
-  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });

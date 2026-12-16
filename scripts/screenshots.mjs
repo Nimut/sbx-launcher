@@ -8,7 +8,7 @@ import {createServer} from 'vite';
 import {chromium} from '@playwright/test';
 import {cases} from '../src/frontend/tests/ui/scenarios.mjs';
 import {fixtureTime} from '../src/frontend/tests/ui/fixtures.mjs';
-import {inspectFeatures,openApp} from '../src/frontend/tests/ui/support.mjs';
+import {openApp} from '../src/frontend/tests/ui/support.mjs';
 import {verifyScenario} from '../src/frontend/tests/ui/assertions.mjs';
 
 const project=dirname(dirname(fileURLToPath(import.meta.url)));
@@ -37,9 +37,8 @@ async function saveGallery(directory,manifest){
     });
     return `<h2>${theme==='light'?'Light Mode':'Dark Mode'}</h2><div class="grid">${pictures.map(picture=>`<article class="card${picture.error?' error':''}"><a href="${escape(picture.file)}"><img loading="lazy" src="${escape(picture.file)}" alt="${escape(picture.title)}"></a><div class="caption">${picture.error?'<span class="tag">FEHLERZUSTAND · </span>':''}<strong>${escape(picture.title)}</strong><br><small>${escape(picture.viewport.width)} × ${escape(picture.viewport.height)} · ${escape(picture.file)}</small></div></article>`).join('')}</div>`;
   }).join('');
-  const unavailable=manifest.results.filter(result=>result.status==='skipped');
   const failed=manifest.results.filter(result=>result.status==='failed');
-  const page=documentHtml(`SBX Launcher ${manifest.version} – Screenshots`,`<p><a href="../../index.html">Alle Release-Läufe</a></p><h1>SBX Launcher ${escape(manifest.version)}</h1><p>Arbeitsstand · <code>${escape(manifest.source.commit)}</code> · ${escape(manifest.startedAt)}</p><div class="notice"><strong>Browser-Referenzbilder mit synthetischen Beispieldaten.</strong> Fehler werden über simulierte Tauri-Antworten ausgelöst. Diese Bilder dokumentieren die React-Oberfläche des aktuellen Arbeitsstands. Betriebssystem: ${escape(manifest.runtime.platform)}. ${manifest.unavailableThemes.length?'Light Mode ist in dieser Version nicht implementiert.':''}</div>${sections}${unavailable.length?`<h2>Nicht verfügbare Ansichten</h2><ul>${unavailable.map(item=>`<li>${escape(item.theme)} / ${escape(item.title)}: ${escape(item.reason)}</li>`).join('')}</ul>`:''}${failed.length?`<h2>Fehlgeschlagene Aufnahmen</h2><ul>${failed.map(item=>`<li>${escape(item.theme)} / ${escape(item.title)}: ${escape(item.reason)}</li>`).join('')}</ul>`:''}<p><a href="manifest.json">Vollständiges Aufnahmeprotokoll</a></p>`);
+  const page=documentHtml(`SBX Launcher ${manifest.version} – Screenshots`,`<p><a href="../../index.html">Alle Release-Läufe</a></p><h1>SBX Launcher ${escape(manifest.version)}</h1><p>Arbeitsstand · <code>${escape(manifest.source.commit)}</code> · ${escape(manifest.startedAt)}</p><div class="notice"><strong>Browser-Referenzbilder mit synthetischen Beispieldaten.</strong> Fehler werden über simulierte Tauri-Antworten ausgelöst. Diese Bilder dokumentieren die React-Oberfläche des aktuellen Arbeitsstands. Betriebssystem: ${escape(manifest.runtime.platform)}.</div>${sections}${failed.length?`<h2>Fehlgeschlagene Aufnahmen</h2><ul>${failed.map(item=>`<li>${escape(item.theme)} / ${escape(item.title)}: ${escape(item.reason)}</li>`).join('')}</ul>`:''}<p><a href="manifest.json">Vollständiges Aufnahmeprotokoll</a></p>`);
   await writeFile(join(directory,'manifest.json'),JSON.stringify(manifest,null,2)+'\n');
   await writeFile(join(directory,'index.html'),page);
 }
@@ -60,7 +59,7 @@ async function readRuns(){
 async function saveIndex(){
   const runs=await readRuns();
   runs.sort((a,b)=>b.manifest.startedAt.localeCompare(a.manifest.startedAt));
-  await writeFile(join(output,'index.html'),documentHtml('SBX Launcher – Screenshot-Archiv',`<h1>Screenshot-Archiv</h1><p class="notice">Release-Ansichten und gezielt simulierte Fehlerzustände. Jeder Lauf bleibt separat erhalten. Details zu Herkunft, nicht verfügbaren Ansichten und Prüfergebnissen stehen im jeweiligen Aufnahmeprotokoll.</p><table><thead><tr><th>Version</th><th>Quelle</th><th>Aufgenommen</th><th>Ansichten</th><th>Status</th></tr></thead><tbody>${runs.map(({manifest,directory})=>`<tr><td><a href="${escape(localLink(relative(output,join(directory,'index.html'))))}">v${escape(manifest.version)}</a></td><td>${escape(manifest.source.ref??'Arbeitsstand')}<br><small>${escape(manifest.source.commit.slice(0,12))}</small></td><td>${escape(manifest.startedAt)}</td><td>${manifest.results.filter(item=>item.status==='captured').length} Bilder<br><small>${escape(manifest.themes.join(', '))}</small></td><td>${escape(manifest.status)}</td></tr>`).join('')}</tbody></table>`));
+  await writeFile(join(output,'index.html'),documentHtml('SBX Launcher – Screenshot-Archiv',`<h1>Screenshot-Archiv</h1><p class="notice">Release-Ansichten und gezielt simulierte Fehlerzustände. Jeder Lauf bleibt separat erhalten. Details zu Herkunft und Prüfergebnissen stehen im jeweiligen Aufnahmeprotokoll.</p><table><thead><tr><th>Version</th><th>Quelle</th><th>Aufgenommen</th><th>Ansichten</th><th>Status</th></tr></thead><tbody>${runs.map(({manifest,directory})=>`<tr><td><a href="${escape(localLink(relative(output,join(directory,'index.html'))))}">v${escape(manifest.version)}</a></td><td>${escape(manifest.source.ref??'Arbeitsstand')}<br><small>${escape(manifest.source.commit.slice(0,12))}</small></td><td>${escape(manifest.startedAt)}</td><td>${manifest.results.filter(item=>item.status==='captured').length} Bilder<br><small>${escape(manifest.themes.join(', '))}</small></td><td>${escape(manifest.status)}</td></tr>`).join('')}</tbody></table>`));
 }
 
 async function captureScreenshots(){
@@ -68,7 +67,6 @@ async function captureScreenshots(){
   const dirty=git('status','--porcelain=v1').split('\n').filter(Boolean);
   let server,directory,manifest;
   try{
-    const features=await inspectFeatures(project);
     const config=JSON.parse(await readFile(join(project,'src/backend/tauri.conf.json'),'utf8'));
     assert.match(config.version,/^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/);
     const versionDirectory=join(output,`v${config.version}`);
@@ -92,7 +90,7 @@ async function captureScreenshots(){
       version:config.version,startedAt,status:'in-progress',fixtureTime,
       source:{commit,dirty,lockSha256:createHash('sha256').update(await readFile(join(project,'package-lock.json'))).digest('hex')},
       runtime:{platform:process.platform,node:process.version,browser:browser.version(),rendering:'Chromium browser, synthetic Tauri IPC'},
-      features,themes:features.lightTheme?['dark','light']:['dark'],unavailableThemes:features.lightTheme?[]:[{theme:'light',reason:'Light Mode ist in diesem Release nicht implementiert.'}],results:[],
+      themes:['dark','light'],results:[],
     };
     await saveGallery(directory,manifest);
     server=await createServer({configFile:join(project,'vite.config.ts'),root:join(project,'src/frontend'),server:{host:'127.0.0.1',port:0,strictPort:false,hmr:false},logLevel:'error',clearScreen:false});
@@ -103,18 +101,14 @@ async function captureScreenshots(){
       await mkdir(join(directory,theme),{recursive:true});
       for(const scenario of cases){
         if(stopping)throw Error('Aufnahme abgebrochen.');
-        if(scenario.requires&&!features[scenario.requires]){
-          manifest.results.push({id:scenario.id,title:scenario.title,theme,status:'skipped',reason:`Funktion ${scenario.requires} ist in diesem Release nicht vorhanden.`});
-          continue;
-        }
         const viewport=scenario.viewport??{width:1280,height:1000};
         const context=await browser.newContext({viewport,colorScheme:theme,locale:'de-DE',timezoneId:'Europe/Berlin',deviceScaleFactor:1,reducedMotion:'reduce'});
         let page;
         try{
           page=await context.newPage();
-          const runtimeErrors=await openApp(page,{url,theme,features,scenario});
-          if(scenario.run)await scenario.run(page,features);
-          await verifyScenario(page,{scenario,features,theme,runtimeErrors});
+          const runtimeErrors=await openApp(page,{url,theme,scenario});
+          if(scenario.run)await scenario.run(page);
+          await verifyScenario(page,{scenario,theme,runtimeErrors});
           await page.evaluate(async()=>{await document.fonts.ready;await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));});
           const record={id:scenario.id,title:scenario.title,theme,viewport,error:Boolean(scenario.error),status:'captured',file:`${theme}/${scenario.id}.png`};
           await page.screenshot({path:join(directory,record.file),fullPage:true,animations:'disabled',caret:'hide'});

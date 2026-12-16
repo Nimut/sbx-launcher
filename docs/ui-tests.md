@@ -16,15 +16,13 @@ installieren; dafür sind gegebenenfalls Administratorrechte erforderlich.
 
 ## UI-Tests ausführen
 
-Die Tests setzen einen Quellstand mit der `settings.json`-Schnittstelle voraus. Vor der Ausführung wird geprüft,
-ob die Befehle `load_preferences`, `save_preferences` und `save_view_preferences` vorhanden sind. Ältere Quellstände
-führen zu einer Fehlermeldung.
-
 ```bash
 npm run test:ui
 ```
 
-Die UI-Tests prüfen den aktuellen Arbeitsstand jeweils im Dark und Light Mode.
+Die UI-Tests prüfen den aktuellen Arbeitsstand in Dark und Light Mode. Sie verwenden die Szenarien und
+Erwartungen desselben Quellstands wie die [Screenshots](screenshots.md). Fehlt eine erwartete Funktion,
+schlägt der zugehörige Test fehl.
 Sie starten und beenden ihren Vite-Server auf Port 1430 selbst. Sie prüfen insbesondere:
 
 - Filter, Suche und leere Zustände anhand der tatsächlich angezeigten Ergebnisse.
@@ -173,8 +171,8 @@ options: {failures: {inventory: 'timeout'}}
 Die eigentliche Fehlerantwort wird aus `errors.inventory.timeout` gelesen. Alle Szenarien verwenden dieselben zentralen
 Definitionen.
 
-Gemeinsame Erwartungen stehen in `assertions.mjs`; `support.mjs` stellt Browserstart-Vorbereitung und
-Quellstand-Erkennung bereit. Weitere Zustandswechsel und Fehlerprioritäten werden in `app.spec.mjs` geprüft.
+Gemeinsame Erwartungen stehen in `assertions.mjs`. Die Hilfsfunktionen in `support.mjs` öffnen die App mit den
+gewählten Beispieldaten und simulieren Fehler. Weitere Zustandswechsel und Fehlerprioritäten prüft `app.spec.mjs`.
 Für jedes neue Szenario muss festgelegt werden, welches Verhalten der Test prüfen soll.
 Neue Szenarien werden in beiden Themes ausgeführt.
 
