@@ -188,16 +188,6 @@
         "code": "SANDBOX_MISSING",
         "message": "",
         "sbxPath": "$sbxPath"
-      },
-      "versionUnsupported": {
-        "code": "SBX_VERSION_UNSUPPORTED",
-        "message": "Installierte SBX-CLI-Version: 0.34.0\nErforderliche Mindestversion: 0.35.0",
-        "sbxPath": "$sbxPath"
-      },
-      "versionUnknown": {
-        "code": "SBX_VERSION_UNKNOWN",
-        "message": "Die CLI-Version konnte nicht aus der SBX-Versionsausgabe ermittelt werden.",
-        "sbxPath": "$sbxPath"
       }
     },
     "plugin:clipboard-manager|write_text": {

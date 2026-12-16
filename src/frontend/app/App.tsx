@@ -153,8 +153,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     setBusy(true);setMessage('');setActionError(null);
     try{await task();}
     catch(e){
-      if(isSbxVersionUnsupported(e)||isSbxVersionUnknown(e))setError(appError(e));
-      else if(kind==='save'&&(isInvalidPreferences(e)||isPreferencesReadError(e)))setPreferencesError(appError(e));
+      if(kind==='save'&&(isInvalidPreferences(e)||isPreferencesReadError(e)))setPreferencesError(appError(e));
       else{
         const issue=keepFailureOrder(failure(kind,e),previous);
         if(issue.id==='sandbox-missing'&&sandbox){

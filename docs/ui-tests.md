@@ -29,10 +29,9 @@ Sie starten und beenden ihren Vite-Server auf Port 1430 selbst. Sie prüfen insb
 - Das erstmalige Anzeigen des Fensters nach geladenen Einstellungen, angewendetem Farbschema und der ersten
   Sandbox-Abfrage oder einer Fehlermeldung. Spätere Aktualisierungen öffnen das Fenster kein zweites Mal.
   Das Anzeigen gilt erst nach Bestätigung als erfolgreich. Anzeigefehler werden vom nativen Startcontroller behandelt.
-- Die Mindestversion SBX 0.35.0 und eine nicht ermittelbare CLI-Version: Das Fenster zeigt einen verständlichen
-  Fehler mit Aktualisierungs- bzw. Prüfhinweis. SBX-Daten werden bis zur erfolgreichen Wiederholung ausgeblendet.
-  Geladene Gruppen und ungespeicherte Eingaben bleiben erhalten. Versionsfehler beim Terminal- oder Shellstart
-  erscheinen ebenfalls zentral über der Liste.
+- Beim App-Start zeigt das Fenster einen Hinweis, wenn die SBX-Version unter 0.35.0 liegt oder sich nicht
+  ermitteln lässt. „Erneut prüfen“ wiederholt die Prüfung. Nach Erfolg erscheint die Sandbox-Liste.
+  Weitere Abfragen und Terminal- oder Shellstarts verwenden die bereits geprüfte CLI.
 - Bei SBX-Fehlern steht der ermittelte CLI-Pfad als eigene Zeile über den technischen Details. Lange Pfade brechen um.
   Die Zeile bleibt auch ohne weitere Diagnose sichtbar. Angezeigte Kopierbefehle behalten ihre kurze Form.
 - Auswahl und Status einer Sandbox, Tooltips und Screenreader-Beschriftung der Statuspunkte.

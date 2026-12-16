@@ -10,7 +10,7 @@ test('unsupported and unknown SBX versions produce actionable feedback independe
     for(const message of fixtureData.variants.errorDiagnostics){
       const cause={code,message};
       assert.equal(check(cause),true);
-      const feedback=failure('inventory',cause,{hasData:true});
+      const feedback=failure('inventory',cause);
       assert.equal(feedback.code,code);
       assert.equal(feedback.title,title);
       assert.ok(feedback.message.includes(`SBX ${appConfig.sbx.minimumVersion} oder neuer`));
