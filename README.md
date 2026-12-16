@@ -155,6 +155,30 @@ Jeder Windows-Build erzeugt seine eigenen EXEs.
 
 ## GitHub-Releases
 
+### Release vorbereiten
+
+Starte mit einem sauberen Git-Arbeitsbaum, installierten Abhängigkeiten und Chromium für Playwright.
+Gib die Art der Erhöhung oder die gewünschte höhere Version an.
+
+```bash
+bash scripts/prepare-release.sh patch
+bash scripts/prepare-release.sh minor
+bash scripts/prepare-release.sh major
+bash scripts/prepare-release.sh 0.5.0
+```
+
+Das Skript prüft die Versionsangaben und lehnt bereits lokal vorhandene Tags ab. Nach erfolgreichen
+Tests (`npm run test:all` und `cargo test --locked --workspace`) aktualisiert es die fünf Versionsdateien
+für npm, Cargo und Tauri und stellt sie im Git-Index bereit. Die letzte Ausgabezeile enthält die
+Commit-Nachricht `[RELEASE] Release SBX Launcher vX.Y.Z`.
+
+Prüfe die Änderungen mit `git diff --cached`. Commit, Tag und Push bleiben manuelle Schritte.
+
+Mit `bash scripts/tests/prepare-release.test.sh` kannst du die Release-Vorbereitung in einem
+temporären Git-Repository prüfen. Dabei werden die Anwendungstests simuliert.
+
+### Builds und Veröffentlichung
+
 UI-Ansichten und Fehlerzustände lassen sich mit `npm run screenshots` für den aktuellen Stand oder mit
 `npm run screenshots -- --ref v0.3.0` für einen angegebenen Release in das gitignorierte Verzeichnis
 `screenshots/` aufnehmen. Einrichtung, gemeinsame Fixtures und UI-Tests sind in der
