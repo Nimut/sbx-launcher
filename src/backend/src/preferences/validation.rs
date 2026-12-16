@@ -1,0 +1,100 @@
+use super::ViewSettings;
+use crate::{
+    error::{AppError, Result},
+    models::{valid_name, Settings},
+};
+use std::collections::BTreeSet;
+
+pub fn validate_settings(settings: &Settings) -> Result<()> {
+    if settings.groups.len() > 2_000 || settings.entries.len() > 10_000 {
+        return Err(AppError::validation("Zu viele Einträge"));
+    }
+    validate_groups(settings)?;
+    validate_group_hierarchy(settings)?;
+    validate_entries(settings)
+}
+
+fn valid_short_text(text: &str) -> bool {
+    text.len() <= 256 && !text.chars().any(char::is_control)
+}
+
+fn validate_group_name(name: &str) -> Result<()> {
+    if name.trim().is_empty() || !valid_short_text(name) {
+        return Err(AppError::validation("Ungültiger Gruppenname"));
+    }
+    Ok(())
+}
+
+fn validate_groups(settings: &Settings) -> Result<()> {
+    for group in &settings.groups {
+        validate_group_name(group)?;
+    }
+    for (id, name) in &settings.group_names {
+        if !settings.groups.contains(id) {
+            return Err(AppError::validation("Gruppe existiert nicht"));
+        }
+        validate_group_name(name)?;
+    }
+    Ok(())
+}
+
+fn validate_group_hierarchy(settings: &Settings) -> Result<()> {
+    let mut siblings = BTreeSet::new();
+    for id in &settings.groups {
+        let parent = settings.group_parents.get(id).map(String::as_str).unwrap_or("");
+        let name = settings.group_names.get(id).unwrap_or(id);
+        if !siblings.insert((parent, name)) {
+            return Err(AppError::validation(
+                "Gruppenname unter dieser übergeordneten Gruppe bereits vorhanden",
+            ));
+        }
+    }
+
+    for (group, parent) in &settings.group_parents {
+        if !settings.groups.contains(group) || !settings.groups.contains(parent) {
+            return Err(AppError::validation("Gruppe oder übergeordnete Gruppe existiert nicht"));
+        }
+        let mut current = group;
+        for _ in 0..settings.groups.len() {
+            let Some(parent) = settings.group_parents.get(current) else { break };
+            current = parent;
+        }
+        if settings.group_parents.contains_key(current) {
+            return Err(AppError::validation("Gruppenhierarchie enthält einen Zyklus"));
+        }
+    }
+    Ok(())
+}
+
+fn validate_entries(settings: &Settings) -> Result<()> {
+    for (name, entry) in &settings.entries {
+        if !valid_name(name)
+            || !valid_short_text(&entry.group)
+            || !valid_short_text(&entry.label)
+            || entry.note.len() > 16_000
+        {
+            return Err(AppError::validation("Ungültige Einstellungen"));
+        }
+        if !entry.group.is_empty() && !settings.groups.contains(&entry.group) {
+            return Err(AppError::validation("Gruppe existiert nicht"));
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn validate_view(view: &ViewSettings) -> Result<()> {
+    if let Some(sizes) = view.columns {
+        let layout = &crate::config::get()?.layout;
+        let minimum = &layout.minimum_sizes;
+        for (value, minimum) in [
+            (sizes.sidebar, minimum.sidebar),
+            (sizes.details, minimum.details),
+            (sizes.details_height, minimum.details_height),
+        ] {
+            if !(minimum..=layout.maximum_size).contains(&value) {
+                return Err(AppError::validation("Ungültige Spaltengrößen"));
+            }
+        }
+    }
+    Ok(())
+}
