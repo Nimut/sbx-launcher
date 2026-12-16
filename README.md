@@ -181,9 +181,9 @@ temporären Git-Repository prüfen. Dabei werden die Anwendungstests simuliert.
 
 ### Builds und Veröffentlichung
 
-UI-Ansichten und Fehlerzustände lassen sich mit `npm run screenshots` für den aktuellen Stand oder mit
-`npm run screenshots -- --ref v0.3.0` für einen angegebenen Release in das gitignorierte Verzeichnis
-`screenshots/` aufnehmen. Einrichtung, gemeinsame Fixtures und UI-Tests sind in der
+Mit `npm run screenshots` nimmst du UI-Ansichten und Fehlerzustände des aktuellen Arbeitsstands im gitignorierten
+Verzeichnis `screenshots/` auf. Für ältere Versionen wechsle zum gewünschten Tag oder Commit und verwende das
+dort enthaltene Werkzeug. Einrichtung, gemeinsame Fixtures und UI-Tests sind in der
 [Screenshot-Dokumentation](docs/screenshots.md) beschrieben.
 
 Bei Branch-Pushes und Pull Requests laufen die Frontend-, UI- und Rust-Tests samt Frontend-Buildprüfung.

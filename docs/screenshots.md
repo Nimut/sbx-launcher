@@ -1,7 +1,7 @@
 # Screenshot-Archiv
 
-Das Werkzeug nimmt die Ansichten des aktuellen Arbeitsstands oder eines angegebenen Git-Refs in Dark und Light Mode
-auf. Es erfasst auch Fehlerzustände und verwendet dieselben Szenarien und API-Antworten wie die
+Das Werkzeug nimmt die Ansichten des aktuellen Arbeitsstands in Dark und Light Mode auf.
+Es erfasst auch Fehlerzustände und verwendet dieselben Szenarien und API-Antworten wie die
 [UI-Tests](ui-tests.md).
 
 ## Einrichtung
@@ -25,29 +25,18 @@ Aktuellen Arbeitsstand aufnehmen:
 npm run screenshots
 ```
 
-Einen angegebenen Release/Git-Ref aufnehmen:
+Der Befehl verwendet die Anwendung, Tests und Beispieldaten im aktuellen Arbeitsverzeichnis. Auch lokale Änderungen
+fließen in die Aufnahme ein. Git liefert den Commit und den Status des Arbeitsverzeichnisses für das Protokoll.
 
-```bash
-npm run screenshots -- --ref v0.3.0
-```
-
-Unterstützt werden Quellstände mit `settings.json` und den Befehlen `load_preferences`, `save_preferences` und
-`save_view_preferences`. Ältere Quellstände werden vor der Installation ihrer Abhängigkeiten mit einer Fehlermeldung
-abgelehnt.
-
-Jeder Aufruf nimmt genau einen Quellstand auf. `--ref` akzeptiert einen lokal verfügbaren Tag, Branch oder Commit-Hash.
-
-Für einen angegebenen Git-Ref werden Git und `tar` benötigt. Das Werkzeug entpackt den Commit in ein temporäres
-Verzeichnis und installiert dessen festgeschriebene Abhängigkeiten mit `npm ci`. Anschließend werden der zugehörige
-Vite-Server und Chromium gestartet. Temporäre Quellen und Server werden wieder entfernt bzw. beendet. Ohne Argumente
-wird der Arbeitsstand aufgenommen; dessen Git-Status steht im Protokoll.
+Für eine ältere Version wechsle zum gewünschten Tag oder Commit, führe dort `npm ci` aus und verwende die
+Screenshot-Anleitung dieser Version. Das Werkzeug ist ab `v0.3.1` im Repository enthalten.
 
 ### Ablage
 
 ```text
 screenshots/
   index.html
-  v0.3.0/
+  v0.3.3/
     ZEITSTEMPEL-COMMIT/
       index.html
       manifest.json
@@ -69,7 +58,7 @@ Aufnahmen oder Galerien überschrieben. Ältere Laufordner behalten ihre bisheri
 `screenshots/index.html` bleibt die Übersicht aller vorhandenen Aufnahmen. Jeder neue Lauf erhält ein eigenes
 Verzeichnis; bestehende Bilder werden nicht überschrieben. Die HTML-Galerien lassen sich lokal im Browser öffnen.
 
-`manifest.json` nennt Version, Git-Ref und Commit, Beginn/Ende, Lockfile-Prüfsumme, Browser-/Node-Version,
+`manifest.json` nennt Version, Commit, Git-Status, Beginn/Ende, Lockfile-Prüfsumme, Browser-/Node-Version,
 Betriebssystem, Viewports sowie erstellte, fehlgeschlagene und nicht verfügbare Ansichten. Vorhandene technische Details
 erhalten ein zusätzliches Bild mit geöffnetem Details-Bereich.
 
@@ -88,7 +77,7 @@ führen zum Abbruch des Laufs.
 
 ## Aussagekraft
 
-Die Browser-Aufnahmen zeigen die React-Komponenten und Styles des gewählten Quellstands. Beispieldaten und
+Die Browser-Aufnahmen zeigen die React-Komponenten und Styles des aktuellen Arbeitsstands. Beispieldaten und
 simulierte Tauri-Antworten stammen aus den zentralen Fixtures. Vor der Aufnahme wird jede Ansicht mit den gemeinsamen
 Erwartungen der UI-Tests geprüft.
 

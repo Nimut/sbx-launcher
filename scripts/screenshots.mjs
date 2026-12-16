@@ -1,11 +1,10 @@
 import assert from 'node:assert/strict';
-import {execFileSync,spawn} from 'node:child_process';
+import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
-import {mkdir,mkdtemp,readFile,readdir,rm,writeFile} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
-import {createRequire} from 'node:module';
+import {mkdir,readFile,readdir,writeFile} from 'node:fs/promises';
 import {dirname,join,relative,sep} from 'node:path';
-import {fileURLToPath,pathToFileURL} from 'node:url';
+import {fileURLToPath} from 'node:url';
+import {createServer} from 'vite';
 import {chromium} from '@playwright/test';
 import {cases} from '../src/frontend/tests/ui/scenarios.mjs';
 import {fixtureTime} from '../src/frontend/tests/ui/fixtures.mjs';
@@ -15,15 +14,15 @@ import {verifyScenario} from '../src/frontend/tests/ui/assertions.mjs';
 const project=dirname(dirname(fileURLToPath(import.meta.url)));
 const output=join(project,'screenshots');
 const args=process.argv.slice(2);
-const refPosition=args.indexOf('--ref');
-const requestedRef=refPosition<0?null:args[refPosition+1];
 let stopping=false;
-if(args.includes('--help')){
-  console.log('npm run screenshots                    Aktueller Arbeitsstand\nnpm run screenshots -- --ref v0.3.0     Genau ein Release/Git-Ref\n\nAusgabe: screenshots/vVERSION/ZEITSTEMPEL-COMMIT/ (gitignoriert)');
+if(args.length===1&&args[0]==='--help'){
+  console.log('npm run screenshots    Aktuellen Arbeitsstand aufnehmen\n\nAusgabe: screenshots/vVERSION/ZEITSTEMPEL-COMMIT/ (gitignoriert)');
   process.exit(0);
 }
-const allowed=new Set(['--ref',...(requestedRef?[requestedRef]:[])]);
-if(args.some(arg=>!allowed.has(arg)) || (refPosition>=0&&(!requestedRef||requestedRef.startsWith('--'))))throw Error('Ungültige Argumente. Siehe npm run screenshots -- --help.');
+if(args.length){
+  console.error('Ungültige Argumente. Siehe npm run screenshots -- --help.');
+  process.exit(1);
+}
 const git=(...command)=>execFileSync('git',command,{cwd:project,encoding:'utf8',maxBuffer:64*1024*1024}).trim();
 const escape=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
 const localLink=path=>path.split(sep).join('/');
@@ -40,7 +39,7 @@ async function saveGallery(directory,manifest){
   }).join('');
   const unavailable=manifest.results.filter(result=>result.status==='skipped');
   const failed=manifest.results.filter(result=>result.status==='failed');
-  const page=documentHtml(`SBX Launcher ${manifest.version} – Screenshots`,`<p><a href="../../index.html">Alle Release-Läufe</a></p><h1>SBX Launcher ${escape(manifest.version)}</h1><p>${escape(manifest.source.ref??'Arbeitsstand')} · <code>${escape(manifest.source.commit)}</code> · ${escape(manifest.startedAt)}</p><div class="notice"><strong>Browser-Referenzbilder mit synthetischen Beispieldaten.</strong> Fehler werden über simulierte Tauri-Antworten ausgelöst. Diese Bilder dokumentieren die React-Oberfläche des angegebenen Quellstands. Betriebssystem: ${escape(manifest.runtime.platform)}. ${manifest.unavailableThemes.length?'Light Mode ist in dieser Version nicht implementiert.':''}</div>${sections}${unavailable.length?`<h2>Nicht verfügbare Ansichten</h2><ul>${unavailable.map(item=>`<li>${escape(item.theme)} / ${escape(item.title)}: ${escape(item.reason)}</li>`).join('')}</ul>`:''}${failed.length?`<h2>Fehlgeschlagene Aufnahmen</h2><ul>${failed.map(item=>`<li>${escape(item.theme)} / ${escape(item.title)}: ${escape(item.reason)}</li>`).join('')}</ul>`:''}<p><a href="manifest.json">Vollständiges Aufnahmeprotokoll</a></p>`);
+  const page=documentHtml(`SBX Launcher ${manifest.version} – Screenshots`,`<p><a href="../../index.html">Alle Release-Läufe</a></p><h1>SBX Launcher ${escape(manifest.version)}</h1><p>Arbeitsstand · <code>${escape(manifest.source.commit)}</code> · ${escape(manifest.startedAt)}</p><div class="notice"><strong>Browser-Referenzbilder mit synthetischen Beispieldaten.</strong> Fehler werden über simulierte Tauri-Antworten ausgelöst. Diese Bilder dokumentieren die React-Oberfläche des aktuellen Arbeitsstands. Betriebssystem: ${escape(manifest.runtime.platform)}. ${manifest.unavailableThemes.length?'Light Mode ist in dieser Version nicht implementiert.':''}</div>${sections}${unavailable.length?`<h2>Nicht verfügbare Ansichten</h2><ul>${unavailable.map(item=>`<li>${escape(item.theme)} / ${escape(item.title)}: ${escape(item.reason)}</li>`).join('')}</ul>`:''}${failed.length?`<h2>Fehlgeschlagene Aufnahmen</h2><ul>${failed.map(item=>`<li>${escape(item.theme)} / ${escape(item.title)}: ${escape(item.reason)}</li>`).join('')}</ul>`:''}<p><a href="manifest.json">Vollständiges Aufnahmeprotokoll</a></p>`);
   await writeFile(join(directory,'manifest.json'),JSON.stringify(manifest,null,2)+'\n');
   await writeFile(join(directory,'index.html'),page);
 }
@@ -64,45 +63,19 @@ async function saveIndex(){
   await writeFile(join(output,'index.html'),documentHtml('SBX Launcher – Screenshot-Archiv',`<h1>Screenshot-Archiv</h1><p class="notice">Release-Ansichten und gezielt simulierte Fehlerzustände. Jeder Lauf bleibt separat erhalten. Details zu Herkunft, nicht verfügbaren Ansichten und Prüfergebnissen stehen im jeweiligen Aufnahmeprotokoll.</p><table><thead><tr><th>Version</th><th>Quelle</th><th>Aufgenommen</th><th>Ansichten</th><th>Status</th></tr></thead><tbody>${runs.map(({manifest,directory})=>`<tr><td><a href="${escape(localLink(relative(output,join(directory,'index.html'))))}">v${escape(manifest.version)}</a></td><td>${escape(manifest.source.ref??'Arbeitsstand')}<br><small>${escape(manifest.source.commit.slice(0,12))}</small></td><td>${escape(manifest.startedAt)}</td><td>${manifest.results.filter(item=>item.status==='captured').length} Bilder<br><small>${escape(manifest.themes.join(', '))}</small></td><td>${escape(manifest.status)}</td></tr>`).join('')}</tbody></table>`));
 }
 
-async function run(command,commandArgs,cwd){
-  await new Promise((resolve,reject)=>{
-    const child=spawn(command,commandArgs,{cwd,stdio:['ignore','pipe','pipe']});
-    let tail='';
-    const remember=data=>{tail=(tail+data).slice(-6000);};
-    child.stdout.on('data',remember);child.stderr.on('data',remember);
-    child.on('error',reject);
-    child.on('close',code=>code===0?resolve():reject(Error(`${command} ${commandArgs.join(' ')} failed (${code}):\n${tail}`)));
-  });
-}
-
-async function sourceFor(ref){
-  if(!ref)return {directory:project,temporary:false,commit:git('rev-parse','HEAD'),ref:null,dirty:git('status','--porcelain=v1').split('\n').filter(Boolean)};
-  const commit=git('rev-parse','--verify','--end-of-options',`${ref}^{commit}`);
-  const directory=await mkdtemp(join(tmpdir(),'sbx-screenshot-release-'));
-  try{
-    const archive=execFileSync('git',['archive','--format=tar',commit],{cwd:project,maxBuffer:64*1024*1024});
-    execFileSync('tar',['-xf','-','-C',directory],{input:archive});
-    await inspectFeatures(directory);
-    const npm=process.env.npm_execpath;
-    if(!npm)throw Error('Historische Releases bitte über npm run screenshots starten (npm_execpath fehlt).');
-    console.log(`${ref}: Installiere die festgeschriebenen Release-Abhängigkeiten …`);
-    await run(process.execPath,[npm,'ci','--no-audit','--no-fund'],directory);
-    return {directory,temporary:true,commit,ref,dirty:[]};
-  }catch(error){await rm(directory,{recursive:true,force:true});throw error;}
-}
-
-async function captureRelease(ref){
-  const source=await sourceFor(ref);
+async function captureScreenshots(){
+  const commit=git('rev-parse','HEAD');
+  const dirty=git('status','--porcelain=v1').split('\n').filter(Boolean);
   let server,directory,manifest;
   try{
-    const features=await inspectFeatures(source.directory);
-    const config=JSON.parse(await readFile(join(source.directory,'src/backend/tauri.conf.json'),'utf8'));
+    const features=await inspectFeatures(project);
+    const config=JSON.parse(await readFile(join(project,'src/backend/tauri.conf.json'),'utf8'));
     assert.match(config.version,/^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/);
     const versionDirectory=join(output,`v${config.version}`);
     await mkdir(versionDirectory,{recursive:true});
     const startedAt=new Date().toISOString();
     const stamp=startedAt.replace(/[-:]/g,'').replace(/\.\d+Z$/,'Z');
-    directory=join(versionDirectory,`${stamp}-${source.commit.slice(0,12)}`);
+    directory=join(versionDirectory,`${stamp}-${commit.slice(0,12)}`);
     try{
       // Creating the directory exclusively also prevents concurrent runs from overwriting it.
       await mkdir(directory);
@@ -117,13 +90,12 @@ async function captureRelease(ref){
     }
     manifest={
       version:config.version,startedAt,status:'in-progress',fixtureTime,
-      source:{ref:source.ref,commit:source.commit,dirty:source.dirty,lockSha256:createHash('sha256').update(await readFile(join(source.directory,'package-lock.json'))).digest('hex')},
+      source:{commit,dirty,lockSha256:createHash('sha256').update(await readFile(join(project,'package-lock.json'))).digest('hex')},
       runtime:{platform:process.platform,node:process.version,browser:browser.version(),rendering:'Chromium browser, synthetic Tauri IPC'},
       features,themes:features.lightTheme?['dark','light']:['dark'],unavailableThemes:features.lightTheme?[]:[{theme:'light',reason:'Light Mode ist in diesem Release nicht implementiert.'}],results:[],
     };
     await saveGallery(directory,manifest);
-    const vite=await import(pathToFileURL(join(source.directory,'node_modules/vite/dist/node/index.js')).href);
-    server=await vite.createServer({configFile:join(source.directory,'vite.config.ts'),root:join(source.directory,'src/frontend'),server:{host:'127.0.0.1',port:0,strictPort:false,hmr:false},logLevel:'error',clearScreen:false});
+    server=await createServer({configFile:join(project,'vite.config.ts'),root:join(project,'src/frontend'),server:{host:'127.0.0.1',port:0,strictPort:false,hmr:false},logLevel:'error',clearScreen:false});
     await server.listen();
     const address=server.httpServer.address();
     const url=`http://127.0.0.1:${address.port}`;
@@ -156,7 +128,7 @@ async function captureRelease(ref){
           }
         }catch(error){
           manifest.results.push({id:scenario.id,title:scenario.title,theme,viewport,status:'failed',reason:String(error)});
-          console.error(`${ref??config.version} ${theme} ${scenario.id}: ${String(error).split('\n')[0]}`);
+          console.error(`${config.version} ${theme} ${scenario.id}: ${String(error).split('\n')[0]}`);
         }finally{await context.close();}
         await saveGallery(directory,manifest);
         console.log(`v${config.version} ${theme}: ${scenario.id} (${manifest.results.filter(result=>result.status==='captured').length} Bilder)`);
@@ -178,11 +150,6 @@ async function captureRelease(ref){
     throw error;
   }finally{
     if(server)await server.close();
-    createRequire(join(source.directory,'package.json'))('esbuild').stop();
-    if(source.temporary){
-      // Stop Vite's esbuild service before removing its executable on Windows.
-      await rm(source.directory,{recursive:true,force:true,maxRetries:5,retryDelay:200});
-    }
   }
 }
 
@@ -193,7 +160,7 @@ const stop=()=>{stopping=true;void browser?.close().catch(()=>{});};
 process.once('SIGINT',stop);
 process.once('SIGTERM',stop);
 try{
-  const manifest=await captureRelease(requestedRef);
+  const manifest=await captureScreenshots();
   if(manifest.status!=='complete')failed=true;
 }catch(error){failed=true;console.error(String(error));}
 finally{if(browser){await browser.close();await saveIndex();}process.removeListener('SIGINT',stop);process.removeListener('SIGTERM',stop);}
