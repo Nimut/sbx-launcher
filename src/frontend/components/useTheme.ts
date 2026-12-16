@@ -1,4 +1,4 @@
-import {useEffect,useLayoutEffect,useState} from 'react';
+import {useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {isTauri} from '@tauri-apps/api/core';
 import {setWindowTheme} from '../services/window';
 import type {Theme} from '../models/view';
@@ -6,9 +6,10 @@ import {saveViewPreferences} from '../services/sbxApi';
 import {applyTheme} from '../services/theme';
 import {failure,keepFailureOrder,type FeedbackError} from '../models/feedback';
 
-export default function useTheme(initialTheme:Theme, persist:boolean, initialStorageError:FeedbackError|null=null) {
+export default function useTheme(initialTheme:Theme, persist:boolean, initialThemeSave?:Promise<void>) {
   const [theme,setTheme] = useState(initialTheme);
-  const [storageError,setStorageError] = useState<FeedbackError|null>(initialStorageError);
+  const [storageError,setStorageError] = useState<FeedbackError|null>(null);
+  const latestSave = useRef(initialThemeSave);
   const [windowError,setWindowError] = useState<FeedbackError|null>(null);
   const [retryAttempt,setRetryAttempt] = useState(0);
   const [windowReady,setWindowReady] = useState(!isTauri());
@@ -29,14 +30,24 @@ export default function useTheme(initialTheme:Theme, persist:boolean, initialSto
     return ()=>{active=false;};
   },[theme,retryAttempt]);
 
+  function trackSave(save:Promise<void>) {
+    void save.then(()=>{
+      if (latestSave.current===save) setStorageError(null);
+    },error=>{
+      if (latestSave.current!==save) return;
+      const issue=failure('theme',error);
+      setStorageError(previous=>keepFailureOrder(issue,previous));
+    });
+  }
+
+  useEffect(()=>{
+    if (initialThemeSave) trackSave(initialThemeSave);
+  },[initialThemeSave]);
+
   function persistTheme(next:Theme) {
-    if (persist) {
-      void saveViewPreferences({theme:next}).then(()=>setStorageError(null))
-        .catch(error=>{
-          const issue=failure('theme',error);
-          setStorageError(previous=>keepFailureOrder(issue,previous));
-        });
-    }
+    if (!persist) return;
+    latestSave.current = saveViewPreferences({theme:next});
+    trackSave(latestSave.current);
   }
 
   function restoreTheme(saved:Theme|undefined) {

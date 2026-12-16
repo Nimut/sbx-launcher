@@ -13,7 +13,7 @@ pub(crate) struct AppConfig {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct StartupConfig {
-    pub show_timeout_ms: u64,
+    pub show_timeout_buffer_ms: u64,
 }
 
 #[derive(Deserialize)]

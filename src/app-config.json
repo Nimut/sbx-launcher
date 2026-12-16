@@ -1,6 +1,6 @@
 {
   "startup": {
-    "showTimeoutMs": 10000
+    "showTimeoutBufferMs": 5000
   },
   "sbx": {
     "minimumVersion": "0.35.0",

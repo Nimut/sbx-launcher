@@ -23,17 +23,17 @@ const statusFor=(status:string)=>{const s=status.toLowerCase();return s==='runni
 
 const buildNumber=import.meta.env.VITE_BUILD_NUMBER;
 
-type AppProps = {settings:Settings|null;initialView:ViewSettings;initialTheme:Theme;preferencesError?:AppError;initialThemeError?:FeedbackError};
+type AppProps = {settings:Settings|null;initialView:ViewSettings;initialTheme:Theme;preferencesError?:AppError;initialThemeSave?:Promise<void>};
 type ActionFailure = {error:FeedbackError;retry?:()=>void;sandbox?:string;commandKind?:'start'|'shell'};
 type OrganizationDraft = {entry:Entry;group:string};
 
-export default function App({settings:initialSettings,initialView,initialTheme,preferencesError:initialPreferencesError,initialThemeError}:AppProps){
+export default function App({settings:initialSettings,initialView,initialTheme,preferencesError:initialPreferencesError,initialThemeSave}:AppProps){
   const [preferencesLoaded,setPreferencesLoaded]=useState(initialSettings!==null);
   const [preferencesError,setPreferencesErrorValue]=useState<AppError|null>(initialPreferencesError??null);
   const [preferencesErrorSequence,setPreferencesErrorSequence]=useState(()=>initialPreferencesError?nextFailureSequence():0);
   const [recreateError,setRecreateError]=useState<FeedbackError|null>(null);
   const ready = preferencesLoaded&&!preferencesError;
-  const themeState=useTheme(initialTheme,ready,initialThemeError);
+  const themeState=useTheme(initialTheme,ready,initialThemeSave);
   const {theme,toggleTheme,errors:themeErrors}=themeState;
   const [items,setItems]=useState<Sandbox[]>([]),[settings,setSettings]=useState(initialSettings ?? emptySettings);
   const [filter,setFilter]=useState<Filter>({kind:'all'}),[search,setSearch]=useState(''),[selected,setSelected]=useState('');

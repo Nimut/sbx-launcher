@@ -1,24 +1,45 @@
 use std::sync::{Condvar, Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use crate::{config, error::{AppError, ErrorCode, Result}};
 
 #[derive(Default)]
-struct StartupWindow {
+pub(crate) struct StartupWindow {
     phase: Mutex<StartupPhase>,
     completed: Condvar,
 }
 
-#[derive(Default)]
 enum StartupPhase {
-    #[default]
-    Loading,
+    Loading { inventory_started: bool, query_budget: Duration },
     Shown,
     Failed(AppError),
 }
 
+impl Default for StartupPhase {
+    fn default() -> Self {
+        Self::Loading { inventory_started: false, query_budget: Duration::ZERO }
+    }
+}
+
 impl StartupWindow {
+    pub(crate) fn begin_inventory(&self) -> impl Fn(Duration) + '_ {
+        // Only the first inventory can extend startup, even if it fails before running SBX.
+        let initial = self.phase.lock().is_ok_and(|mut phase| {
+            let StartupPhase::Loading { inventory_started, .. } = &mut *phase else { return false; };
+            if *inventory_started { return false; }
+            *inventory_started = true;
+            true
+        });
+        move |timeout| {
+            if !initial { return; }
+            let Ok(mut phase) = self.phase.lock() else { return; };
+            if let StartupPhase::Loading { query_budget, .. } = &mut *phase {
+                *query_budget = query_budget.saturating_add(timeout);
+            }
+        }
+    }
+
     fn can_focus(&self) -> bool {
         // The UI thread may be handling a second launch while reveal waits for it.
         self.phase.try_lock().is_ok_and(|phase| matches!(*phase, StartupPhase::Shown))
@@ -29,7 +50,7 @@ impl StartupWindow {
         match &*phase {
             StartupPhase::Shown => return Ok(()),
             StartupPhase::Failed(error) => return Err(error.clone()),
-            StartupPhase::Loading => (),
+            StartupPhase::Loading { .. } => (),
         }
         let result = if visible() { Ok(()) } else { show() };
         *phase = match &result {
@@ -40,25 +61,30 @@ impl StartupWindow {
         result
     }
 
-    fn wait(&self, timeout: Duration) -> Result<Option<AppError>> {
+    fn wait(&self, buffer: Duration) -> Result<Option<AppError>> {
         let phase = self.phase.lock().map_err(|error| show_error(error.to_string()))?;
-        self.wait_locked(phase, timeout)
+        self.wait_locked(phase, buffer)
     }
 
-    fn wait_locked(&self, phase: MutexGuard<'_, StartupPhase>, timeout: Duration) -> Result<Option<AppError>> {
-        let (mut phase, _) = self.completed.wait_timeout_while(phase, timeout,
-            |phase| matches!(phase, StartupPhase::Loading))
-            .map_err(|error| show_error(error.to_string()))?;
-        match &*phase {
-            StartupPhase::Shown => Ok(None),
-            StartupPhase::Failed(error) => Ok(Some(error.clone())),
-            StartupPhase::Loading => {
-                let error = AppError::new(ErrorCode::StartupTimeout,
-                    "Das Frontend hat vor Ablauf des Startzeitlimits keine fertige Ansicht angezeigt.");
+    fn wait_locked(&self, mut phase: MutexGuard<'_, StartupPhase>, buffer: Duration) -> Result<Option<AppError>> {
+        let started = Instant::now();
+        loop {
+            let timeout = match &*phase {
+                StartupPhase::Shown => return Ok(None),
+                StartupPhase::Failed(error) => return Ok(Some(error.clone())),
+                StartupPhase::Loading { query_budget, .. } => buffer.saturating_add(*query_budget),
+            };
+            let remaining = timeout.saturating_sub(started.elapsed());
+            if remaining.is_zero() {
+                let error = AppError::new(ErrorCode::StartupTimeout, format!(
+                    "Das Frontend hat innerhalb von {} Sekunden keine fertige Ansicht angezeigt.", timeout.as_secs_f64()));
                 *phase = StartupPhase::Failed(error.clone());
                 self.completed.notify_all();
-                Ok(Some(error))
+                return Ok(Some(error));
             }
+            // Extensions only move the deadline later. Recheck the budget on every wakeup.
+            (phase, _) = self.completed.wait_timeout(phase, remaining)
+                .map_err(|error| show_error(error.to_string()))?;
         }
     }
 }
@@ -94,18 +120,16 @@ pub(crate) fn show(app: &AppHandle) -> Result<()> {
 }
 
 pub(crate) fn install(app: &tauri::App) -> Result<()> {
-    let timeout = Duration::from_millis(config::get()?.startup.show_timeout_ms);
+    let buffer = Duration::from_millis(config::get()?.startup.show_timeout_buffer_ms);
     app.manage(StartupWindow::default());
     let app = app.handle().clone();
     std::thread::Builder::new().name("startup-window".into()).spawn(move || {
-        let issue = app.state::<StartupWindow>().wait(timeout).unwrap_or_else(|error| Some(error));
+        let issue = app.state::<StartupWindow>().wait(buffer).unwrap_or_else(|error| Some(error));
         if let Some(error) = issue {
             let (title, reason, code) = if error.code == ErrorCode::StartupTimeout {
-                ("Startzeit überschritten", format!(
-                    "Die Oberfläche konnte nicht innerhalb von {} Sekunden gestartet werden.", timeout.as_secs_f64()),
-                    "STARTUP_TIMEOUT")
+                ("Startzeit überschritten", "Die Oberfläche konnte nicht rechtzeitig gestartet werden.", "STARTUP_TIMEOUT")
             } else {
-                ("Fenster konnte nicht angezeigt werden", "Das Hauptfenster konnte nicht angezeigt werden.".into(),
+                ("Fenster konnte nicht angezeigt werden", "Das Hauptfenster konnte nicht angezeigt werden.",
                     "WINDOW_SHOW_FAILED")
             };
             handle_dialog(
@@ -133,19 +157,73 @@ mod tests {
     use super::*;
     use std::sync::{Arc, Barrier, mpsc, atomic::{AtomicUsize, Ordering}};
 
-    fn waiting_watchdog(state: Arc<StartupWindow>) -> mpsc::Receiver<Option<AppError>> {
+    fn waiting_watchdog(state: Arc<StartupWindow>, buffer: Duration) -> mpsc::Receiver<Option<AppError>> {
         let (entered, waiting) = mpsc::channel();
         let (completed, outcome) = mpsc::channel();
         std::thread::spawn(move || {
             let phase = state.phase.lock().unwrap();
             entered.send(()).unwrap();
-            let result = state.wait_locked(phase, Duration::from_secs(10)).unwrap();
+            let result = state.wait_locked(phase, buffer).unwrap();
             let _ = completed.send(result);
         });
         waiting.recv_timeout(Duration::from_secs(2)).unwrap();
         // The worker still owns the mutex until it atomically starts waiting.
         // A subsequent reveal therefore cannot race ahead of the condvar wait.
         outcome
+    }
+
+    #[test]
+    fn only_queries_from_the_first_inventory_extend_startup() {
+        let state = StartupWindow::default();
+        let initial = state.begin_inventory();
+        let refresh = state.begin_inventory();
+        let budget = || match *state.phase.lock().unwrap() {
+            StartupPhase::Loading { query_budget, .. } => query_budget,
+            _ => panic!("expected startup to be pending"),
+        };
+        assert_eq!(budget(), Duration::ZERO);
+        initial(Duration::from_secs(5));
+        initial(Duration::from_secs(5));
+        assert_eq!(budget(), Duration::from_secs(10));
+        initial(Duration::from_secs(8));
+        refresh(Duration::from_secs(5));
+        assert_eq!(budget(), Duration::from_secs(18));
+        state.reveal(|| false, || Ok(())).unwrap();
+        initial(Duration::from_secs(5));
+        assert!(state.wait(Duration::ZERO).unwrap().is_none());
+    }
+
+    #[test]
+    fn a_running_watchdog_honors_extensions_past_the_original_deadline() {
+        let state = Arc::new(StartupWindow::default());
+        let initial = state.begin_inventory();
+        let outcome = waiting_watchdog(state.clone(), Duration::from_millis(100));
+        initial(Duration::from_secs(5));
+        assert!(matches!(outcome.recv_timeout(Duration::from_millis(200)), Err(mpsc::RecvTimeoutError::Timeout)));
+        state.reveal(|| false, || Ok(())).unwrap();
+        assert!(outcome.recv_timeout(Duration::from_secs(2)).unwrap().is_none());
+    }
+
+    #[test]
+    fn timeout_reports_the_buffer_and_all_started_queries() {
+        let state = StartupWindow::default();
+        let initial = state.begin_inventory();
+        initial(Duration::from_millis(10));
+        initial(Duration::from_millis(20));
+        let error = state.wait(Duration::from_millis(10)).unwrap().unwrap();
+        assert_eq!(error.code, ErrorCode::StartupTimeout);
+        assert!(error.message.contains("0.04 Sekunden"));
+        initial(Duration::from_secs(5));
+        assert_eq!(state.wait(Duration::ZERO).unwrap().unwrap().message, error.message);
+    }
+
+    #[test]
+    fn retry_after_failed_resolution_cannot_extend_startup() {
+        let state = StartupWindow::default();
+        let _initial = state.begin_inventory();
+        let retry = state.begin_inventory();
+        retry(Duration::from_secs(5));
+        assert_eq!(state.wait(Duration::ZERO).unwrap().unwrap().code, ErrorCode::StartupTimeout);
     }
 
     #[test]
@@ -180,7 +258,7 @@ mod tests {
     #[test]
     fn waiting_watchdog_is_woken_by_successful_display_and_duplicate_requests_are_ignored() {
         let state = Arc::new(StartupWindow::default());
-        let outcome = waiting_watchdog(state.clone());
+        let outcome = waiting_watchdog(state.clone(), Duration::from_secs(10));
         state.reveal(|| false, || Ok(())).unwrap();
         assert!(outcome.recv_timeout(Duration::from_secs(2)).unwrap().is_none());
         state.reveal(|| panic!("already shown"), || panic!("duplicate show")).unwrap();
@@ -189,7 +267,7 @@ mod tests {
     #[test]
     fn waiting_watchdog_is_woken_immediately_by_display_failure_and_keeps_its_code() {
         let state = Arc::new(StartupWindow::default());
-        let outcome = waiting_watchdog(state.clone());
+        let outcome = waiting_watchdog(state.clone(), Duration::from_secs(10));
         let error = state.reveal(|| false, || Err(show_error("diagnostic"))).unwrap_err();
         assert_eq!(error.code, ErrorCode::WindowShowFailed);
         assert_eq!(outcome.recv_timeout(Duration::from_secs(2)).unwrap().unwrap().code, ErrorCode::WindowShowFailed);

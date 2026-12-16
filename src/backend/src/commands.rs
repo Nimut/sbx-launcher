@@ -1,4 +1,5 @@
-use crate::{error::{AppError, ErrorCode, Result}, models::{Sandbox, Settings}, preferences::{self, Preferences, ViewSettings}, sbx, terminal::Action};
+use tauri::Manager;
+use crate::{error::{AppError, ErrorCode, Result}, models::{Sandbox, Settings}, preferences::{self, Preferences, ViewSettings}, sbx, startup::StartupWindow, terminal::Action};
 
 #[tauri::command]
 pub async fn show_main_window(app: tauri::AppHandle) -> Result<()> {
@@ -7,8 +8,12 @@ pub async fn show_main_window(app: tauri::AppHandle) -> Result<()> {
 }
 
 #[tauri::command]
-pub async fn inventory() -> Result<Vec<Sandbox>> {
-    tauri::async_runtime::spawn_blocking(sbx::list_sandboxes).await.map_err(|e| AppError::internal(e.to_string()))?
+pub async fn inventory(app: tauri::AppHandle) -> Result<Vec<Sandbox>> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let startup = app.state::<StartupWindow>();
+        let (_, items) = sbx::list_sandboxes(startup.begin_inventory())?;
+        Ok(items)
+    }).await.map_err(|e| AppError::internal(e.to_string()))?
 }
 #[tauri::command]
 pub async fn load_preferences() -> Result<Preferences> {
@@ -35,8 +40,8 @@ pub async fn launch_sandbox(name: String, kind: String) -> Result<()> {
     tauri::async_runtime::spawn_blocking(move || {
         let action = match kind.as_str() { "start" => Action::Start, "shell" => Action::Shell, _ => return Err(AppError::new(ErrorCode::InvalidAction, "Unbekannte Aktion")) };
         action.args(&name)?;
-        let executable = sbx::sbx_executable()?;
-        if !sbx::list_sandboxes_using(&executable)?.iter().any(|x| x.name == name) {
+        let (executable, items) = sbx::list_sandboxes(|_| {})?;
+        if !items.iter().any(|x| x.name == name) {
             return Err(AppError::new(ErrorCode::SandboxMissing, "Sandbox existiert nicht mehr. Bitte aktualisieren.")
                 .with_sbx_path(&executable));
         }

@@ -19,7 +19,7 @@ export async function inspectFeatures(directory){
     typedInventoryErrors:(await readFile(join(directory,'src/frontend/models/feedback.ts'),'utf8')).includes("errorCode(cause)==='SBX_UNAVAILABLE'"),
     windowTheme:existsSync(themeFile)&&(await readFile(themeFile,'utf8')).includes('setTheme'),
     compactStatuses:app.includes('compact=false'),detailHeader:app.includes('detail-name'),
-    initialThemeError:app.includes('initialThemeError'),
+    initialThemeError:app.includes('initialThemeError')||app.includes('initialThemeSave'),
     deferredWindow:app.includes('useStartupWindow'),
     minimumSbxVersion:app.includes('isSbxVersionUnsupported'),
     hideUnavailableSbx:app.includes('isSbxUnavailable'),

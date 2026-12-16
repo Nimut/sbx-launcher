@@ -1,7 +1,7 @@
 import {test,expect} from '@playwright/test';
 import {fileURLToPath} from 'node:url';
 import {fixtureData,installFixtures} from './fixtures.mjs';
-import {inspectFeatures,openApp} from './support.mjs';
+import {inspectFeatures,openApp,setFailures} from './support.mjs';
 import {assertHealthyPage} from './assertions.mjs';
 
 const root=fileURLToPath(new URL('../../../../',import.meta.url));
@@ -55,19 +55,11 @@ test('Startfenster bleibt während Einstellungen und Sandbox-Abfrage verborgen u
   await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
 });
 
-test('Startfenster wartet auch auf das erstmalige Speichern der Darstellung und anschließend auf die Sandbox-Daten',async({page,baseURL},testInfo)=>{
-  const runtimeErrors=[];
-  page.on('pageerror',error=>runtimeErrors.push(String(error)));
-  await page.addInitScript(installFixtures,{theme:testInfo.project.name,features,fixtures:fixtureData,
-    options:{noSavedTheme:true,viewSaving:true,loading:true}});
-  await page.goto(baseURL,{waitUntil:'networkidle'});
+test('Erstmaliges Speichern des Themes blockiert weder Sandbox-Abfrage noch Fensteranzeige',async({page,baseURL},testInfo)=>{
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,
+    scenario:{loading:true,options:{noSavedTheme:true,viewSaving:true,loading:true}}});
   await page.waitForFunction(()=>typeof window.__SBX_SCREENSHOTS__.finishViewSaving==='function');
-  await expect(page.locator('.app')).toHaveCount(0);
-  await assertHidden(page);
-  expect(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.calls.filter(command=>command==='inventory'))).toEqual([]);
-  await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishViewSaving());
   await page.waitForFunction(()=>typeof window.__SBX_SCREENSHOTS__.finishLoading==='function');
-  await expect(page.locator('.app')).toBeVisible();
   await assertHidden(page);
   await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishLoading());
   const shown=await firstShow(page);
@@ -75,7 +67,32 @@ test('Startfenster wartet auch auf das erstmalige Speichern der Darstellung und 
   expect(shown.errors).toEqual([]);
   expect(shown.loading).toBe(false);
   expect(shown.theme).toBe(testInfo.project.name);
-  await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
+  expect(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.view.theme)).toBeUndefined();
+
+  const theme=testInfo.project.name==='dark'?'light':'dark';
+  await page.getByRole('button',{name:'Dunkle Ansicht',exact:true}).click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme',theme);
+  await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishViewSaving());
+  await expect.poll(()=>page.evaluate(()=>window.__SBX_SCREENSHOTS__.view.theme)).toBe(theme);
+  expect(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.requests.filter(r=>r.command==='save_view_preferences')
+    .map(r=>r.args.view.theme))).toEqual([testInfo.project.name,theme]);
+  expect((await state(page)).shows).toHaveLength(1);
+  await assertHealthyPage(page,{features,theme,runtimeErrors});
+});
+
+test('Verspäteter Theme-Speicherfehler bleibt nach der Fensteranzeige wiederholbar',async({page,baseURL},testInfo)=>{
+  const theme=testInfo.project.name;
+  const runtimeErrors=await openApp(page,{url:baseURL,theme,features,
+    scenario:{options:{noSavedTheme:true,viewSaving:true,failures:{viewSave:true}}}});
+  expect((await firstShow(page)).errors).toEqual([]);
+  await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishViewSaving());
+  await expect(page.locator('#theme-feedback .feedback-title')).toHaveText('Darstellung nicht gespeichert');
+  await setFailures(page,{viewSave:false});
+  await page.locator('#theme-feedback .retry').click();
+  await expect(page.locator('#theme-feedback')).toHaveCount(0);
+  expect(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.view.theme)).toBe(theme);
+  expect((await state(page)).shows).toHaveLength(1);
+  await assertHealthyPage(page,{features,theme,runtimeErrors});
 });
 
 test('Startfenster bleibt bei ausstehender Schriftinitialisierung verborgen und zeigt danach die fertige Ansicht einmal',async({page,baseURL},testInfo)=>{

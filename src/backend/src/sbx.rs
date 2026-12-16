@@ -33,10 +33,6 @@ pub fn parse_list(text: &str) -> Result<Vec<Sandbox>> {
     Ok(result.into_values().collect())
 }
 
-pub fn sbx_executable() -> Result<std::path::PathBuf> {
-    crate::version::verified_executable(resolve_executable, query)
-}
-
 #[cfg(windows)]
 fn resolve_executable() -> Result<std::path::PathBuf> {
     let path = std::env::var_os("PATH").unwrap_or_default();
@@ -69,17 +65,19 @@ fn resolve_executable() -> Result<std::path::PathBuf> {
 }
 
 // A bounded background process. Drain stdout/stderr concurrently to avoid pipe deadlocks.
-fn query(executable: &std::path::Path, args: &[&str]) -> Result<String> {
+fn query(executable: &std::path::Path, args: &[&str], on_start: &dyn Fn(Duration)) -> Result<String> {
     let timeout = Duration::from_millis(crate::config::get()?.sbx.query_timeout_ms);
-    query_in_directory(executable, args, &data_dir()?, timeout)
+    query_in_directory(executable, args, &data_dir()?, timeout, on_start)
 }
 
-fn query_in_directory(executable: &std::path::Path, args: &[&str], directory: &std::path::Path, timeout: Duration) -> Result<String> {
+fn query_in_directory(executable: &std::path::Path, args: &[&str], directory: &std::path::Path, timeout: Duration,
+    on_start: &dyn Fn(Duration)) -> Result<String> {
     use std::io::Read;
     let mut cmd = Command::new(executable);
     cmd.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).current_dir(directory);
     #[cfg(windows)] { use std::os::windows::process::CommandExt; cmd.creation_flags(0x08000000); }
     let mut child = cmd.spawn().map_err(|e| AppError::new(ErrorCode::SbxUnavailable, format!("sbx konnte nicht gestartet werden (Installation/PATH prüfen): {e}")))?;
+    on_start(timeout);
     let out = child.stdout.take().ok_or_else(|| AppError::internal("stdout fehlt"))?;
     let err = child.stderr.take().ok_or_else(|| AppError::internal("stderr fehlt"))?;
     fn drain(mut r: impl Read + Send + 'static) -> std::thread::JoinHandle<std::io::Result<Vec<u8>>> {
@@ -111,13 +109,11 @@ fn query_in_directory(executable: &std::path::Path, args: &[&str], directory: &s
     String::from_utf8(out).map_err(|e| AppError::invalid_response(e.to_string()))
 }
 
-pub fn list_sandboxes() -> Result<Vec<Sandbox>> {
-    let executable = sbx_executable()?;
-    list_sandboxes_using(&executable)
-}
-
-pub fn list_sandboxes_using(executable: &std::path::Path) -> Result<Vec<Sandbox>> {
-    list_with_query(executable, |args| query(executable, args))
+pub fn list_sandboxes(on_start: impl Fn(Duration)) -> Result<(std::path::PathBuf, Vec<Sandbox>)> {
+    let run = |path: &std::path::Path, args: &[&str]| query(path, args, &on_start);
+    let executable = crate::version::verified_executable(resolve_executable, run)?;
+    let items = list_with_query(&executable, |args| run(&executable, args))?;
+    Ok((executable, items))
 }
 
 fn list_with_query(executable: &std::path::Path, mut query: impl FnMut(&[&str]) -> Result<String>) -> Result<Vec<Sandbox>> {
@@ -196,11 +192,25 @@ mod inventory_error_tests {
 
     #[cfg(unix)]
     #[test]
+    fn only_spawned_queries_report_their_timeout_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let timeout = Duration::from_secs(2);
+        let reported = std::cell::RefCell::new(Vec::new());
+        let on_start = |duration| reported.borrow_mut().push(duration);
+        let error = query_in_directory(&dir.path().join("missing"), &[], dir.path(), timeout, &on_start).unwrap_err();
+        assert_eq!(error.code, ErrorCode::SbxUnavailable);
+        assert!(reported.borrow().is_empty());
+        query_in_directory(std::path::Path::new("/bin/sh"), &["-c", "exit 0"], dir.path(), timeout, &on_start).unwrap();
+        assert_eq!(reported.into_inner(), [timeout]);
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn a_stalled_process_is_terminated_when_the_query_deadline_expires() {
         let dir = tempfile::tempdir().unwrap();
         let started = Instant::now();
         let error = query_in_directory(std::path::Path::new("/bin/sh"), &["-c", "exec sleep 30"],
-            dir.path(), Duration::from_millis(100)).unwrap_err();
+            dir.path(), Duration::from_millis(100), &|_| {}).unwrap_err();
         assert_eq!(error.code, ErrorCode::CommandTimeout);
         assert!(started.elapsed() < Duration::from_secs(2));
     }

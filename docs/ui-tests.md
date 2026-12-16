@@ -178,10 +178,16 @@ Neue Szenarien werden in beiden Themes ausgeführt.
 
 ## Native Startabsicherung
 
-Ein nativer Wächter startet beim Erstellen des Hauptfensters. `startup.showTimeoutMs` in `src/app-config.json` legt
-das Zeitlimit fest, standardmäßig zehn Sekunden. Bei erfolgreichem Anzeigen wird der Wächter beendet.
+Ein nativer Wächter startet beim Erstellen des Hauptfensters. Die Grundzeit `startup.showTimeoutBufferMs`
+in `src/app-config.json` beträgt fünf Sekunden für Einstellungen, Prozessstarts und Fensteraufbau.
+Beim ersten Aufruf von `inventory` verlängert jeder gestartete SBX-Prozess die Frist einmal um sein
+Zeitlimit `sbx.queryTimeoutMs`. Mit den Standardwerten steigt die Frist beim Start von `sbx version`
+auf zehn Sekunden und bei `sbx ls --json` auf insgesamt 15 Sekunden ab Beginn der Wartezeit.
+Übersprungene Abfragen, fehlgeschlagene Prozessstarts, spätere Aktualisierungen und Wiederholungen
+verlängern die Frist nicht. Bei erfolgreichem Anzeigen wird der Wächter sofort beendet.
+
 Im regulären Start erscheint das Hauptfenster mit geladenen Daten oder einer darstellbaren Fehlermeldung und fertigem
-Layout. Nach zehn Sekunden ohne Bestätigung öffnet der Wächter einen nativen Systemdialog mit `STARTUP_TIMEOUT`.
+Layout. Läuft das Zeitlimit ohne Bestätigung ab, öffnet der Wächter einen nativen Systemdialog mit `STARTUP_TIMEOUT`.
 Ein fehlgeschlagener Anzeigeversuch löst den Dialog sofort mit `WINDOW_SHOW_FAILED` aus.
 Titel und Meldung richten sich nach dem Fehlercode. Der Meldungstext enthält technische Details.
 
@@ -193,8 +199,10 @@ ausgelöst wurde. Dateizugriffe für Einstellungen laufen außerhalb des UI-Thre
 Die Rust-Tests prüfen normalen Start, Zeitlimit, Anzeigefehler, konkurrierende und verspätete Meldungen sowie die
 Auswahl zwischen Neustart und Beenden. Die UI-Tests prüfen den regulären Start, ausstehende Bestätigungen und den
 Umgang des Frontends mit einem fehlgeschlagenen Anzeigeaufruf in beiden Themes.
-Verzögertes erstmaliges Speichern der Darstellung und ausstehende Schriftinitialisierung halten das Fenster ebenfalls
-bis zur fertigen Ansicht verborgen. Die Rust-Tests synchronisieren konkurrierende Aufrufe und prüfen, dass ein bereits
+Das erstmalige Speichern der Systemdarstellung läuft parallel zur Sandbox-Abfrage und blockiert die Fensteranzeige
+nicht. Ein zwischenzeitlicher Themewechsel bleibt erhalten. Auch nach der Anzeige kann ein fehlgeschlagener
+Speichervorgang wiederholt werden. Auf die Schriftinitialisierung wartet das Fenster weiterhin.
+Die Rust-Tests synchronisieren konkurrierende Aufrufe und prüfen, dass ein bereits
 wartender Wächter bei Erfolg oder Anzeigefehler vor seinem Zeitlimit benachrichtigt wird.
 
 ### Erneuter Start der Desktop-App
