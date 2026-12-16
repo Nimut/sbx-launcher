@@ -30,12 +30,6 @@ pub struct Settings {
     pub group_names: BTreeMap<String, String>,
 }
 
-impl Settings {
-    pub fn entry(&self, name: &str) -> Entry {
-        self.entries.get(name).cloned().unwrap_or_default()
-    }
-}
-
 // Only documented local sandbox names are accepted as command arguments.
 pub fn valid_name(name: &str) -> bool {
     (2..=63).contains(&name.len()) && name.split('.').all(|part| {

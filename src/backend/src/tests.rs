@@ -11,7 +11,12 @@ use crate::{error::ErrorCode, models::*, preferences::*, sbx::*, terminal::Actio
     s.entries.insert("my-project".into(), Entry { group: "Missing".into(), ..Default::default() });
     assert!(validate_settings(&s).is_err());
 }
-#[test] fn commands() { assert_eq!(Action::Start.text("my.project").unwrap(),"sbx run --name my.project"); assert_eq!(Action::Shell.text("my.project").unwrap(),"sbx exec -it my.project bash"); }
+#[test]
+fn start_and_shell_arguments() {
+    assert_eq!(Action::Start.args("my.project").unwrap(), ["run", "--name", "my.project"]);
+    assert_eq!(Action::Shell.args("my.project").unwrap(), ["exec", "-it", "my.project", "bash"]);
+}
+
 #[test]
 fn invalid_sandbox_names_have_a_stable_error_code() {
     assert_eq!(Action::Start.args("invalid;name").unwrap_err().code, ErrorCode::InvalidSandboxName);
@@ -45,10 +50,13 @@ fn invalid_save_input_is_distinct_from_corrupt_saved_preferences() {
     let tmp = tempfile::tempdir().unwrap(); let mut settings = Settings::default();
     settings.groups.insert("Work".into());
     settings.entries.insert("my-project".into(), Entry { group: "Work".into(), note: "Lokale Notiz".into(), favorite: true, ..Default::default() });
-    save_settings(tmp.path(), settings.clone()).unwrap(); save_settings(tmp.path(), settings.clone()).unwrap();
-    let loaded = load_preferences(tmp.path()).unwrap().settings; assert!(loaded.entry("my-project").favorite);
-    assert_eq!(loaded.entry("my-project").note, "Lokale Notiz");
-    assert_eq!(loaded.entry("my-project").group, "Work");
+    save_settings(tmp.path(), settings.clone()).unwrap();
+    save_settings(tmp.path(), settings).unwrap();
+    let loaded = load_preferences(tmp.path()).unwrap().settings;
+    let entry = &loaded.entries["my-project"];
+    assert!(entry.favorite);
+    assert_eq!(entry.note, "Lokale Notiz");
+    assert_eq!(entry.group, "Work");
 }
 
 #[test]
@@ -213,10 +221,11 @@ fn legacy_group_ids_and_metadata_load_unchanged_without_rewriting_the_file() {
     let loaded = load_preferences(dir.path()).unwrap();
     assert_eq!(std::fs::read(&file).unwrap(), original);
     assert!(loaded.settings.group_names.is_empty());
-    assert_eq!(loaded.settings.entry("my-project").group, "Infra");
-    assert!(loaded.settings.entry("my-project").favorite);
-    assert_eq!(loaded.settings.entry("my-project").label, "Project");
-    assert_eq!(loaded.settings.entry("my-project").note, "Remember this");
+    let entry = &loaded.settings.entries["my-project"];
+    assert_eq!(entry.group, "Infra");
+    assert!(entry.favorite);
+    assert_eq!(entry.label, "Project");
+    assert_eq!(entry.note, "Remember this");
     save_view(dir.path(), ViewSettings { theme: Some(Theme::Dark), columns: None }).unwrap();
     let saved = load_preferences(dir.path()).unwrap();
     assert_eq!(serde_json::to_value(saved.settings).unwrap(), serde_json::to_value(loaded.settings).unwrap());

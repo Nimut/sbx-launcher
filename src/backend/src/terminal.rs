@@ -31,7 +31,6 @@ impl Action {
             Self::Shell => vec!["exec".into(), "-it".into(), name.into(), "bash".into()],
         })
     }
-    pub fn text(self, name: &str) -> Result<String> { Ok(format!("sbx {}", self.args(name)?.join(" "))) }
     pub fn launch(self, executable: &Path, name: &str) -> Result<()> {
         let args = self.args(name)?;
         #[cfg(windows)] {
