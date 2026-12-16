@@ -1,6 +1,6 @@
 use serde_json::Value;
 use std::{collections::BTreeMap, process::{Command, Stdio}, time::{Duration, Instant}};
-use crate::{models::{Result, Sandbox, valid_name}, preferences::data_dir, error::{AppError, ErrorCode}};
+use crate::{models::{Result, Sandbox, valid_name}, paths, error::{AppError, ErrorCode}};
 
 // Only machine-readable codes influence classification. Plain CLI diagnostics
 // remain available as details of COMMAND_FAILED regardless of their wording.
@@ -67,7 +67,7 @@ fn resolve_executable() -> Result<std::path::PathBuf> {
 // A bounded background process. Drain stdout/stderr concurrently to avoid pipe deadlocks.
 fn query(executable: &std::path::Path, args: &[&str], on_start: &dyn Fn(Duration)) -> Result<String> {
     let timeout = Duration::from_millis(crate::config::get()?.sbx.query_timeout_ms);
-    query_in_directory(executable, args, &data_dir()?, timeout, on_start)
+    query_in_directory(executable, args, &paths::data_dir()?, timeout, on_start)
 }
 
 fn query_in_directory(executable: &std::path::Path, args: &[&str], directory: &std::path::Path, timeout: Duration,

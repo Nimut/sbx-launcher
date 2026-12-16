@@ -3,6 +3,7 @@ mod commands;
 mod config;
 mod error;
 mod models;
+mod paths;
 mod preferences;
 mod sbx;
 mod startup;

@@ -1,5 +1,5 @@
 use tauri::Manager;
-use crate::{error::{AppError, ErrorCode, Result}, models::{Sandbox, Settings}, preferences::{self, Preferences, ViewSettings}, sbx, startup::StartupWindow, terminal::Action};
+use crate::{error::{AppError, ErrorCode, Result}, models::{Sandbox, Settings}, paths, preferences::{self, Preferences, ViewSettings}, sbx, startup::StartupWindow, terminal::Action};
 
 #[tauri::command]
 pub async fn show_main_window(app: tauri::AppHandle) -> Result<()> {
@@ -17,22 +17,22 @@ pub async fn inventory(app: tauri::AppHandle) -> Result<Vec<Sandbox>> {
 }
 #[tauri::command]
 pub async fn load_preferences() -> Result<Preferences> {
-    tauri::async_runtime::spawn_blocking(|| preferences::load_preferences(&preferences::data_dir()?))
+    tauri::async_runtime::spawn_blocking(|| preferences::load_preferences(&paths::data_dir()?))
         .await.map_err(|error| AppError::internal(error.to_string()))?
 }
 #[tauri::command]
 pub async fn save_preferences(settings: Settings) -> Result<()> {
-    tauri::async_runtime::spawn_blocking(move || preferences::save_settings(&preferences::data_dir()?, settings))
+    tauri::async_runtime::spawn_blocking(move || preferences::save_settings(&paths::data_dir()?, settings))
         .await.map_err(|error| AppError::internal(error.to_string()))?
 }
 #[tauri::command]
 pub async fn save_view_preferences(view: ViewSettings) -> Result<()> {
-    tauri::async_runtime::spawn_blocking(move || preferences::save_view(&preferences::data_dir()?, view))
+    tauri::async_runtime::spawn_blocking(move || preferences::save_view(&paths::data_dir()?, view))
         .await.map_err(|error| AppError::internal(error.to_string()))?
 }
 #[tauri::command]
 pub async fn recreate_preferences(settings: Settings, view: ViewSettings) -> Result<()> {
-    tauri::async_runtime::spawn_blocking(move || preferences::recreate_preferences(&preferences::data_dir()?, settings, view))
+    tauri::async_runtime::spawn_blocking(move || preferences::recreate_preferences(&paths::data_dir()?, settings, view))
         .await.map_err(|error| AppError::internal(error.to_string()))?
 }
 #[tauri::command]

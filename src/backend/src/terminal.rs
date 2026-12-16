@@ -1,7 +1,7 @@
 use crate::{models::{Result, valid_name}, error::{AppError, ErrorCode}};
 use std::path::Path;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
-use crate::preferences::data_dir;
+use crate::paths;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 use std::process::Command;
 
@@ -36,11 +36,11 @@ impl Action {
         let args = self.args(name)?;
         #[cfg(windows)] {
             // Fixed commands and validated names only. No project paths, no arbitrary shell strings.
-            launch_windows(executable, name, &args, &data_dir()?, |command| command.spawn().map(|_| ()))
+            launch_windows(executable, name, &args, &paths::data_dir()?, |command| command.spawn().map(|_| ()))
         }
         #[cfg(target_os = "linux")]
         {
-            let dir = data_dir()?;
+            let dir = paths::data_dir()?;
             let terminals = [
                 ("gnome-terminal", "--"),
                 ("kgx", "--"),
@@ -73,7 +73,7 @@ end run
 "#;
             let output = Command::new("/usr/bin/osascript")
                 .args(["-e", OPEN_TERMINAL, "--"])
-                .arg(data_dir()?)
+                .arg(paths::data_dir()?)
                 .arg(executable)
                 .args(args)
                 .output()

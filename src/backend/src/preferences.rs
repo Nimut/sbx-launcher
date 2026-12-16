@@ -1,18 +1,6 @@
 use serde::{Deserialize, Serialize};
-use std::{fs, io::Write, path::{Path, PathBuf}, sync::Mutex};
+use std::{fs, io::Write, path::Path, sync::Mutex};
 use crate::{models::{Result, Settings, valid_name}, error::{AppError, ErrorCode}};
-
-pub fn data_dir() -> Result<PathBuf> {
-    #[cfg(windows)]
-    let base = std::env::var_os("LOCALAPPDATA");
-    #[cfg(target_os = "macos")]
-    let base = std::env::var_os("HOME").map(|home| PathBuf::from(home).join("Library/Application Support").into_os_string());
-    #[cfg(not(any(windows, target_os = "macos")))]
-    let base = std::env::var_os("XDG_DATA_HOME").or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".local/share").into_os_string()));
-    let dir = PathBuf::from(base.ok_or_else(|| AppError::new(ErrorCode::DataDirectoryUnavailable, "Benutzer-Datenverzeichnis nicht gefunden"))?).join("SBX-Launcher");
-    fs::create_dir_all(&dir).map_err(|e| AppError::new(ErrorCode::DataDirectoryUnavailable, e.to_string()))?;
-    Ok(dir)
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
