@@ -138,6 +138,7 @@ Interne Vorgaben für Rust und Frontend stehen gemeinsam in `src/app-config.json
 | `sbx.minimumVersion` | Benötigte SBX-Version. |
 | `sbx.queryTimeoutMs` | Zeitlimit einer CLI-Abfrage in Millisekunden. |
 | `sbx.refreshIntervalMs` | Intervall der automatischen Listenaktualisierung in Millisekunden. |
+| `inputLimits` | Maximale Eingabelängen für Gruppenname, Anzeigename und Notizen in UTF-16-Codeeinheiten. |
 | `layout.defaultSizes` | Standardbreiten von Seitenleiste und Details sowie Höhe der Detailansicht in Pixeln. |
 | `layout.minimumSizes` | Mindestgrößen der veränderbaren Bereiche in Pixeln. |
 | `layout.maximumSize` | Obergrenze für gespeicherte Bereichsgrößen in Pixeln. |

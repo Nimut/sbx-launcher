@@ -7,6 +7,11 @@
     "queryTimeoutMs": 5000,
     "refreshIntervalMs": 30000
   },
+  "inputLimits": {
+    "groupName": 80,
+    "displayName": 100,
+    "note": 4000
+  },
   "layout": {
     "defaultSizes": {
       "sidebar": 220,

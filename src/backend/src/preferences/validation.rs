@@ -5,6 +5,10 @@ use crate::{
 };
 use std::collections::BTreeSet;
 
+const MAX_GROUP_NAME_BYTES: usize = 240;
+const MAX_DISPLAY_NAME_BYTES: usize = 300;
+const MAX_NOTE_BYTES: usize = 12_000;
+
 pub fn validate_settings(settings: &Settings) -> Result<()> {
     if settings.groups.len() > 2_000 || settings.entries.len() > 10_000 {
         return Err(AppError::validation("Zu viele Einträge"));
@@ -14,8 +18,8 @@ pub fn validate_settings(settings: &Settings) -> Result<()> {
     validate_entries(settings)
 }
 
-fn valid_short_text(text: &str) -> bool {
-    text.len() <= 256 && !text.chars().any(char::is_control)
+fn valid_short_text(text: &str, max_bytes: usize) -> bool {
+    text.len() <= max_bytes && !text.chars().any(char::is_control)
 }
 
 fn valid_group_id(id: &str) -> bool {
@@ -33,7 +37,7 @@ fn validate_groups(settings: &Settings) -> Result<()> {
         if !valid_group_id(id) {
             return Err(AppError::validation("Ungültige Gruppen-ID"));
         }
-        if name.trim().is_empty() || !valid_short_text(name) {
+        if name.trim().is_empty() || !valid_short_text(name, MAX_GROUP_NAME_BYTES) {
             return Err(AppError::validation("Ungültiger Gruppenname"));
         }
     }
@@ -70,8 +74,8 @@ fn validate_group_hierarchy(settings: &Settings) -> Result<()> {
 fn validate_entries(settings: &Settings) -> Result<()> {
     for (name, entry) in &settings.entries {
         if !valid_name(name)
-            || !valid_short_text(&entry.label)
-            || entry.note.len() > 16_000
+            || !valid_short_text(&entry.label, MAX_DISPLAY_NAME_BYTES)
+            || entry.note.len() > MAX_NOTE_BYTES
         {
             return Err(AppError::validation("Ungültige Einstellungen"));
         }

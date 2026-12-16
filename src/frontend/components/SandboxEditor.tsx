@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {Check} from 'lucide-react';
+import appConfig from '../../app-config.json' with {type:'json'};
 import type {Entry, Group, Row} from '../models/sandbox';
 import type {FeedbackError} from '../models/feedback';
 import Feedback from './Feedback';
@@ -20,10 +21,10 @@ export default function Editor({row,groups,disabled,draft,error,onDraftChange,on
   const dirty=entry.label!==row.label||entry.group!==row.group||entry.favorite!==row.favorite||entry.note!==row.note;
   return <form ref={formRef} className="editor" onSubmit={e=>{e.preventDefault();onSave(entry);}}>
     <h3>Organisation</h3>
-    <label>Anzeigename<input value={entry.label} maxLength={100} placeholder={row.name} onChange={e=>update({...entry,label:e.target.value})}/></label>
+    <label>Anzeigename<input value={entry.label} maxLength={appConfig.inputLimits.displayName} placeholder={row.name} onChange={e=>update({...entry,label:e.target.value})}/></label>
     <label>Gruppe<select value={entry.group} onChange={e=>update({...entry,group:e.target.value})}><option value="">Ohne Gruppe</option>{groups.map(g=><option key={g.id} value={g.id}>{g.path}</option>)}</select></label>
     <label className="check"><input type="checkbox" checked={entry.favorite} onChange={e=>update({...entry,favorite:e.target.checked})}/> Favorit</label>
-    <label>Notizen<textarea rows={4} maxLength={4000} value={entry.note} onChange={e=>update({...entry,note:e.target.value})}/></label>
+    <label>Notizen<textarea rows={4} maxLength={appConfig.inputLimits.note} value={entry.note} onChange={e=>update({...entry,note:e.target.value})}/></label>
     {error&&<Feedback id={`organization-feedback-${row.name}`} error={error} onRetry={()=>onSave(entry)} disabled={disabled}/>}
     <button type="submit" className="primary" disabled={!dirty||disabled}><Check size={16}/> Speichern</button>
     {dirty&&<span className="muted tiny">Ungespeicherte Änderungen</span>}

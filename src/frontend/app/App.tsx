@@ -333,7 +333,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
         cancelGroupForm();
         addGroupButton.current?.focus();
       }}>
-      <input ref={groupNameInput} autoFocus value={newGroup} disabled={busy} maxLength={80}
+      <input ref={groupNameInput} autoFocus value={newGroup} disabled={busy} maxLength={appConfig.inputLimits.groupName}
         aria-invalid={groupCreateError?.id==='group-name'||undefined}
         aria-describedby={groupCreateError?.id==='group-name'?'group-create-feedback':undefined}
         onChange={event=>{

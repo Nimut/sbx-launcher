@@ -77,6 +77,32 @@ fn invalid_save_input_is_distinct_from_corrupt_saved_preferences() {
 }
 
 #[test]
+fn maximum_frontend_text_inputs_survive_saving_and_loading() {
+    let config: serde_json::Value = serde_json::from_str(include_str!("../../app-config.json")).unwrap();
+    // One UTF-16 code unit in the editor, three UTF-8 bytes on disk.
+    let input = |field: &str| "界".repeat(config["inputLimits"][field].as_u64().unwrap() as usize);
+    let group_name = input("groupName");
+    let label = input("displayName");
+    let note = input("note");
+
+    let mut settings = settings_with_groups(&[(WEB, &group_name)]);
+    settings.entries.insert("my-project".into(), Entry {
+        group: WEB.into(),
+        label: label.clone(),
+        note: note.clone(),
+        ..Default::default()
+    });
+
+    let dir = tempfile::tempdir().unwrap();
+    save_settings(dir.path(), settings).unwrap();
+    let loaded = load_preferences(dir.path()).unwrap().settings;
+    assert_eq!(loaded.group_names[WEB], group_name);
+    let entry = &loaded.entries["my-project"];
+    assert_eq!(entry.label, label);
+    assert_eq!(entry.note, note);
+}
+
+#[test]
 fn subgroup_settings_roundtrip_and_validate_parents() {
     let tmp = tempfile::tempdir().unwrap();
     let mut settings = settings_with_groups(&[(WEB, "Web"), (WEB_BACKEND, "Backend"), (WEB_API, "API")]);
