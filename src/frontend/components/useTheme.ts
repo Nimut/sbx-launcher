@@ -39,6 +39,10 @@ export default function useTheme(initialTheme:Theme, persist:boolean, initialSto
     }
   }
 
+  function restoreTheme(saved:Theme|undefined) {
+    if (saved && !storageError) setTheme(saved);
+  }
+
   function toggleTheme() {
     const next = theme==='dark' ? 'light' : 'dark';
     setTheme(next);
@@ -53,5 +57,5 @@ export default function useTheme(initialTheme:Theme, persist:boolean, initialSto
     if (windowError) setRetryAttempt(attempt=>attempt+1);
   }
 
-  return {theme,toggleTheme,retryStorage,retryWindow,windowReady,errors:[storageError,windowError].filter((error):error is FeedbackError=>error!==null)};
+  return {theme,restoreTheme,toggleTheme,retryStorage,retryWindow,windowReady,errors:[storageError,windowError].filter((error):error is FeedbackError=>error!==null)};
 }

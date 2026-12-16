@@ -99,7 +99,9 @@ Sie starten und beenden ihren Vite-Server auf Port 1430 selbst. Sie prüfen insb
   Ein Schreibfehler bleibt sichtbar und kann erneut versucht werden.
 - Nicht lesbare Einstellungen blenden beim Start alle Daten aus. Nach erfolgreichem Laden bleiben bei einem Lesefehler
   die Daten sichtbar, ausgegraut und für Maus und Tastatur gesperrt. „Erneut prüfen“ gibt sie nach erfolgreichem Laden
-  frei.
+  frei. Dabei werden das gespeicherte Farbschema und die Spaltengrößen ohne Schreibzugriff übernommen.
+  Ist das Speichern eines dieser Werte zuvor fehlgeschlagen, bleibt die lokale Änderung für einen erneuten
+  Speicherversuch erhalten. Der jeweils andere Wert wird aus der Datei geladen.
 - Fehler beim Speichern einer Sandbox erscheinen im Bereich „Organisation“. Eingaben bleiben beim Wechsel der Sandbox
   erhalten. „Erneut versuchen“ speichert den aktuellen Formularstand und übernimmt bereits gespeicherte andere
   Änderungen.

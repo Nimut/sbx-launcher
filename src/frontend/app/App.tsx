@@ -197,7 +197,9 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     if(busy)return;
     setBusy(true);setRecreateError(null);
     try{
-      const {view:_,...loaded}=await api.loadPreferences();
+      const {view,...loaded}=await api.loadPreferences();
+      themeState.restoreTheme(view.theme);
+      columns.restoreSizes(view.columns);
       setSettings(loaded);setPreferencesLoaded(true);setPreferencesError(null);setMessage('Einstellungen geladen.');
     }catch(e){setPreferencesError(appError(e,'PREFERENCES_READ'));}
     finally{setBusy(false);}

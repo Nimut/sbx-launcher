@@ -61,6 +61,18 @@ export default function useResizableColumns(sidebar:boolean,initial:ColumnSizes|
     return ()=>observer.disconnect();
   },[sidebar]);
 
+  function setSizes(sizes:ColumnSizes) {
+    latest.current = sizes;
+    setPreferred(sizes);
+  }
+
+  function restoreSizes(saved:ColumnSizes|undefined) {
+    if (!saved || error) return;
+    drag.current = null;
+    setResizing(null);
+    setSizes(saved);
+  }
+
   function saveSizes() {
     if (persist) {
       void saveViewPreferences({columns:latest.current}).then(()=>setError(null))
@@ -87,9 +99,8 @@ export default function useResizableColumns(sidebar:boolean,initial:ColumnSizes|
     const max = horizontal ? nextLimits.bodyHeight-minimumListHeight
       : detailsBelow ? nextLimits.available+handleWidth : nextLimits.available-otherWidth;
     const next = Math.round(Math.max(min,Math.min(value,max,maximumSize)));
-    latest.current = horizontal ? {...latest.current,detailsHeight:next}
-      : detailsBelow ? {...latest.current,sidebar:next} : {...latest.current,...widths,[side]:next};
-    setPreferred(latest.current);
+    setSizes(horizontal ? {...latest.current,detailsHeight:next}
+      : detailsBelow ? {...latest.current,sidebar:next} : {...latest.current,...widths,[side]:next});
     if (!drag.current) saveSizes();
   }
 
@@ -143,5 +154,5 @@ export default function useResizableColumns(sidebar:boolean,initial:ColumnSizes|
   const style = {
     '--sidebar-width':`${widths.sidebar}px`,'--details-width':`${widths.details}px`,'--details-height':`${detailsHeight}px`,
   } as CSSProperties;
-  return {appRef,mainRef,style,resizing,error,retry:saveSizes,detailsBelow,handleProps,sizes:preferred};
+  return {appRef,mainRef,style,resizing,error,retry:saveSizes,restoreSizes,detailsBelow,handleProps,sizes:preferred};
 }

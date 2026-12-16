@@ -1161,6 +1161,30 @@ test('Erneut prüfen lädt manuell korrigierte Einstellungen ohne Neuerstellen u
   await assertHealthyPage(page,{features,theme:testInfo.project.name,runtimeErrors});
 });
 
+test('Erneut prüfen stellt nach einem Lesefehler beim Start das gespeicherte Theme und die Spaltengrößen wieder her',async({page,baseURL},testInfo)=>{
+  const theme=testInfo.project.name==='dark'?'light':'dark';
+  const columns={sidebar:250,details:360,detailsHeight:310};
+  const runtimeErrors=await openApp(page,{url:baseURL,theme,features,scenario:{options:{failures:{preferences:'read'}}}});
+  await expect(page.locator('html')).toHaveAttribute('data-theme',testInfo.project.name);
+  await page.evaluate(columns=>{window.__SBX_SCREENSHOTS__.view.columns=columns;},columns);
+  await setFailures(page,{preferences:null});
+  await page.locator('#preferences-feedback .retry').click();
+  await expect(page.locator('#preferences-feedback')).toHaveCount(0);
+  await expect(page.locator('html')).toHaveAttribute('data-theme',theme);
+  await expect(page.getByRole('button',{name:'Dunkle Ansicht'})).toHaveAttribute('aria-pressed',String(theme==='dark'));
+  const sidebar=page.getByRole('separator',{name:'Breite der Seitenleiste'});
+  await expect(sidebar).toHaveAttribute('aria-valuenow',String(columns.sidebar));
+  await expect(page.getByRole('separator',{name:'Breite der Detailansicht'})).toHaveAttribute('aria-valuenow',String(columns.details));
+  await expect(page.locator('.app')).toHaveCSS('--details-height',columns.detailsHeight+'px');
+  const requests=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.requests);
+  expect(requests.filter(request=>request.command==='plugin:window|set_theme').map(request=>request.args.value))
+    .toEqual([testInfo.project.name,theme]);
+  expect(requests.filter(request=>request.command==='save_view_preferences')).toEqual([]);
+  await sidebar.press('ArrowRight');
+  await expect.poll(()=>page.evaluate(()=>window.__SBX_SCREENSHOTS__.view)).toEqual({theme,columns:{...columns,sidebar:columns.sidebar+10}});
+  await assertHealthyPage(page,{features,theme,runtimeErrors});
+});
+
 test('Neuerstellte Einstellungen beheben einen unabhängigen SBX-Fehler nicht',async({page,baseURL},testInfo)=>{
   const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features,scenario:{options:{failures:{preferences:'invalid',inventory:'missing'}}}});
   await expect(page.locator('#preferences-feedback')).toBeVisible();
@@ -1245,20 +1269,28 @@ for(const trigger of ['theme','columns']){
   test(`Lesefehler bei ${trigger} sperrt vorhandene Daten und erhält den ausstehenden Speichervorgang`,async({page,baseURL},testInfo)=>{
     const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,features});
     await setFailures(page,{preferences:'read'});
-    let theme=testInfo.project.name;
+    const theme=testInfo.project.name==='dark'?'light':'dark';
+    const {view,...settings}=fixtureData.responses.load_preferences;
+    const columns={...view.columns,sidebar:view.columns.sidebar+(trigger==='theme'?30:10)};
     if(trigger==='theme'){
       await page.getByRole('button',{name:'Dunkle Ansicht',exact:true}).click();
-      theme=theme==='dark'?'light':'dark';
     }else{
       await page.getByRole('separator',{name:'Breite der Seitenleiste',exact:true}).focus();
       await page.keyboard.press('ArrowRight');
     }
     await assertPreferencesUnreadable(page,{hasSnapshot:true});
     await expect(page.locator('#theme-feedback,#columns-feedback')).toHaveCount(0);
+    const corrected=trigger==='theme'?{columns}:{theme};
+    await page.evaluate(patch=>{
+      const state=window.__SBX_SCREENSHOTS__;
+      state.view={...state.view,...patch};
+    },corrected);
     await setFailures(page,{preferences:null});
     await page.locator('#preferences-feedback .retry').click();
     await expect(page.locator('#preferences-feedback')).toHaveCount(0);
     await expect(page.locator('.list')).toHaveJSProperty('inert',false);
+    await expect(page.locator('html')).toHaveAttribute('data-theme',theme);
+    await expect(page.getByRole('separator',{name:'Breite der Seitenleiste'})).toHaveAttribute('aria-valuenow',String(columns.sidebar));
     const pending=page.locator(trigger==='theme'?'#theme-feedback':'#columns-feedback');
     await expect(pending).toBeVisible();
     await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
@@ -1266,10 +1298,8 @@ for(const trigger of ['theme','columns']){
     await expect(pending).toHaveCount(0);
     await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
     const state=await page.evaluate(()=>({view:window.__SBX_SCREENSHOTS__.view,settings:window.__SBX_SCREENSHOTS__.settings}));
-    const {view,...settings}=fixtureData.responses.load_preferences;
     expect(state.settings).toEqual(settings);
-    if(trigger==='theme')expect(state.view.theme).toBe(theme);
-    else expect(state.view.columns.sidebar).toBe(view.columns.sidebar+10);
+    expect(state.view).toEqual({theme,columns});
     await assertHealthyPage(page,{features,theme,runtimeErrors});
   });
 }
