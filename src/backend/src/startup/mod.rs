@@ -1,3 +1,5 @@
+mod messages;
+
 use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
@@ -126,19 +128,12 @@ pub(crate) fn install(app: &tauri::App) -> Result<()> {
     std::thread::Builder::new().name("startup-window".into()).spawn(move || {
         let issue = app.state::<StartupWindow>().wait(buffer).unwrap_or_else(|error| Some(error));
         if let Some(error) = issue {
-            let (title, reason, code) = if error.code == ErrorCode::StartupTimeout {
-                ("Startzeit überschritten", "Die Oberfläche konnte nicht rechtzeitig gestartet werden.", "STARTUP_TIMEOUT")
-            } else {
-                ("Fenster konnte nicht angezeigt werden", "Das Hauptfenster konnte nicht angezeigt werden.",
-                    "WINDOW_SHOW_FAILED")
-            };
+            let text = messages::dialog(&error);
             handle_dialog(
-                || app.dialog().message(format!(
-                    "{reason} Starte SBX Launcher neu. Wenn der Fehler erneut auftritt, prüfe die technischen Details.\n\n\
-                     Technische Details ({code}):\n{}", error.message))
-                    .title(format!("SBX Launcher – {title}"))
+                || app.dialog().message(text.message)
+                    .title(text.title)
                     .kind(MessageDialogKind::Error)
-                    .buttons(MessageDialogButtons::OkCancelCustom("Neu starten".into(), "Beenden".into()))
+                    .buttons(MessageDialogButtons::OkCancelCustom(text.restart.into(), text.quit.into()))
                     .blocking_show(),
                 || app.restart(),
                 || app.exit(1),
