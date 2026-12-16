@@ -29,8 +29,8 @@ jobs:
               bin/*.app.tar.gz
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: npm
@@ -62,7 +62,7 @@ jobs:
             commit=$(git rev-parse --short=12 HEAD)
             VITE_BUILD_NUMBER="$commit" bash scripts/build.sh "$PLATFORM"
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.artifact }}-${{ inputs.mode }}
           path: ${{ matrix.packages }}

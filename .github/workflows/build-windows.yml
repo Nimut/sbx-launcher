@@ -15,8 +15,8 @@ jobs:
   windows:
     runs-on: windows-2022
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: '22'
           cache: npm
@@ -58,7 +58,7 @@ jobs:
           Copy-Item target/release/bundle/nsis/*.exe release/
           Copy-Item README.md, LICENSE release/
           Get-FileHash release/*.exe -Algorithm SHA256 | ForEach-Object { "$($_.Hash)  $(Split-Path $_.Path -Leaf)" } | Set-Content release/SHA256.txt
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: inputs.mode == 'manual' || inputs.mode == 'release'
         with:
           name: SBX-Launcher-Windows-x64-${{ inputs.mode }}
