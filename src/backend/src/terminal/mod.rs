@@ -1,11 +1,18 @@
+#[cfg(any(target_os = "linux", test))]
+mod linux;
 #[cfg(any(windows, test))]
 mod windows;
+
+#[cfg(target_os = "linux")]
+use linux as platform;
+#[cfg(windows)]
+use windows as platform;
 
 use crate::{models::{Result, valid_name}, error::{AppError, ErrorCode}};
 use std::path::Path;
 #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
 use crate::paths;
-#[cfg(any(target_os = "linux", target_os = "macos"))]
+#[cfg(target_os = "macos")]
 use std::process::Command;
 
 #[derive(Clone, Copy)]
@@ -20,28 +27,10 @@ impl Action {
     }
     pub fn launch(self, executable: &Path, name: &str) -> Result<()> {
         let args = self.args(name)?;
-        #[cfg(windows)] {
-            // Fixed commands and validated names only. No project paths, no arbitrary shell strings.
-            windows::launch(executable, name, &args, &paths::data_dir()?)
-        }
-        #[cfg(target_os = "linux")]
+        #[cfg(any(windows, target_os = "linux"))]
         {
-            let dir = paths::data_dir()?;
-            let terminals = [
-                ("gnome-terminal", "--"),
-                ("kgx", "--"),
-                ("konsole", "-e"),
-                ("xfce4-terminal", "-x"),
-                ("xterm", "-e"),
-            ];
-            for (terminal, flag) in terminals {
-                match Command::new(terminal).arg(flag).arg(executable).args(&args).current_dir(&dir).spawn() {
-                    Ok(_) => return Ok(()),
-                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
-                    Err(error) => return Err(AppError::new(ErrorCode::TerminalStartFailed, format!("Terminalstart mit {terminal} fehlgeschlagen: {error}"))),
-                }
-            }
-            Err(AppError::new(ErrorCode::TerminalUnavailable, "Kein unterstütztes Terminal gefunden (GNOME Terminal, GNOME Console, Konsole, Xfce Terminal oder xterm)."))
+            // Fixed commands and validated names only. No project paths, no arbitrary shell strings.
+            platform::launch(executable, name, &args, &paths::data_dir()?)
         }
         #[cfg(target_os = "macos")]
         {
