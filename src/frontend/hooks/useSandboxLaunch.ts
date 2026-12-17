@@ -5,17 +5,17 @@ import {launch} from '../services/sbxApi';
 
 type Options = {
   disabled:boolean;
-  setBusy:(busy:boolean)=>void;
   setMessage:(message:string)=>void;
   isMissing:(sandbox:string)=>boolean;
   rememberMissing:(sandbox:string,issue:FeedbackError)=>void;
 };
 
-export default function useSandboxLaunch({disabled,setBusy,setMessage,isMissing,rememberMissing}:Options) {
+export default function useSandboxLaunch(kind:CommandKind,{disabled,setMessage,isMissing,rememberMissing}:Options) {
+  const [busy,setBusy] = useState(false);
   const [error,setError] = useState<CommandFailure|null>(null);
 
-  async function start(sandbox:string,kind:CommandKind) {
-    if(disabled||isMissing(sandbox))return;
+  async function start(sandbox:string) {
+    if(busy||disabled||isMissing(sandbox))return;
     setBusy(true);
     setMessage('');
     setError(null);
@@ -33,8 +33,8 @@ export default function useSandboxLaunch({disabled,setBusy,setMessage,isMissing,
   }
 
   function retry() {
-    if(error)void start(error.sandbox,error.commandKind);
+    if(error)void start(error.sandbox);
   }
 
-  return {start,error,retry};
+  return {start,error,retry,busy};
 }

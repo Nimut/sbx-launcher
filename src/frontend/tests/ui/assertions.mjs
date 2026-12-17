@@ -205,8 +205,8 @@ export async function assertGroupCreateFailure(page,{inSidebar=true}={}){
   for(const selector of ['#sidebar','.list','.search','#details'])await expect(page.locator(selector)).toHaveJSProperty('inert',false);
 }
 
-async function assertLaunchFailure(page,{title,message}){
-  const feedback=page.locator('#details #launch-feedback');
+async function assertLaunchFailure(page,{id,title,message}){
+  const feedback=page.locator(`#details #${id}`);
   await expect(feedback).toBeVisible();
   await expect(feedback.locator('.feedback-title')).toHaveText(title);
   await expect(feedback.locator('.feedback-message')).toHaveText(message);
@@ -231,12 +231,12 @@ async function assertLaunchFailure(page,{title,message}){
 }
 
 export const assertTerminalFailure=page=>assertLaunchFailure(page,{
-  title:'Terminalstart fehlgeschlagen',
+  id:'launch-feedback',title:'Terminalstart fehlgeschlagen',
   message:'Die Sandbox konnte nicht im Terminal geöffnet werden. Prüfe, ob SBX und ein unterstütztes Terminal verfügbar sind. Versuche es anschließend erneut.',
 });
 
 export const assertShellFailure=page=>assertLaunchFailure(page,{
-  title:'Shellstart fehlgeschlagen',
+  id:'shell-feedback',title:'Shellstart fehlgeschlagen',
   message:'Die Linux-Shell konnte nicht geöffnet werden. Prüfe, ob SBX und ein unterstütztes Terminal verfügbar sind. Versuche es anschließend erneut.',
 });
 

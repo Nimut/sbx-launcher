@@ -5,15 +5,15 @@ import {copy as copyText} from '../services/sbxApi';
 
 type Options = {
   disabled:boolean;
-  setBusy:(busy:boolean)=>void;
   setMessage:(message:string)=>void;
 };
 
-export default function useSandboxClipboard({disabled,setBusy,setMessage}:Options) {
+export default function useSandboxClipboard({disabled,setMessage}:Options) {
+  const [busy,setBusy] = useState(false);
   const [error,setError] = useState<CommandFailure|null>(null);
 
   async function copy(sandbox:string,kind:CommandKind,text:string) {
-    if(disabled)return;
+    if(busy||disabled)return;
     setBusy(true);
     setMessage('');
     setError(null);
@@ -29,5 +29,5 @@ export default function useSandboxClipboard({disabled,setBusy,setMessage}:Option
     }
   }
 
-  return {copy,error};
+  return {copy,error,busy};
 }

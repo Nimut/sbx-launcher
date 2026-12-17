@@ -49,7 +49,7 @@ for(const button of ['Öffnen','Linux-Shell']){
     const commands=await page.locator('.command input').evaluateAll(inputs=>inputs.map(input=>input.value));
     await setFailures(page,{launch:true});
     await page.getByRole('button',{name:button,exact:true}).click();
-    await assertPath(page.locator('#launch-feedback'),fixtureData.errors.launch_sandbox.unavailable.sbxPath);
+    await assertPath(page.locator(button==='Öffnen'?'#launch-feedback':'#shell-feedback'),fixtureData.errors.launch_sandbox.unavailable.sbxPath);
     expect(await page.locator('.command input').evaluateAll(inputs=>inputs.map(input=>input.value))).toEqual(commands);
     await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
   });

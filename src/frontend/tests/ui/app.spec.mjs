@@ -182,15 +182,64 @@ for(const changedGroup of [false,true]){
   });
 }
 
+for(const first of ['start','shell']){
+  const second=first==='start'?'shell':'start';
+  const labels={start:'Öffnen',shell:'Linux-Shell'};
+  test(`Während „${labels[first]}“ läuft, lässt sich „${labels[second]}“ unabhängig starten`,async({page,baseURL},testInfo)=>{
+    const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name});
+    await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
+    await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.launching={start:true,shell:true};});
+    const button=kind=>page.getByRole('button',{name:labels[kind],exact:true});
+    await button(first).click();
+    await expect(button(first)).toBeDisabled();
+    await expect(button(second)).toBeEnabled();
+    await button(second).click();
+    await expect(button(second)).toBeDisabled();
+    await expect(button(first)).toBeDisabled();
+    await page.evaluate(kind=>window.__SBX_SCREENSHOTS__.finishLaunch[kind](),second);
+    await expect(button(second)).toBeEnabled();
+    await expect(button(first)).toBeDisabled();
+    await expect(footer(page)).toHaveText('Vorgang wird ausgeführt …');
+    await page.evaluate(kind=>window.__SBX_SCREENSHOTS__.finishLaunch[kind](),first);
+    await expect(button(first)).toBeEnabled();
+    const launches=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.requests.filter(r=>r.command==='launch_sandbox').map(r=>r.args));
+    expect(launches).toEqual([{name:'web-portal',kind:first},{name:'web-portal',kind:second}]);
+    await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
+  });
+}
+
+test('Terminal- und Shellfehler lassen sich nach parallelen Starts einzeln wiederholen',async({page,baseURL},testInfo)=>{
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name});
+  await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
+  await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.launching={start:true,shell:true};});
+  await page.getByRole('button',{name:'Öffnen',exact:true}).click();
+  await page.getByRole('button',{name:'Linux-Shell',exact:true}).click();
+  await setFailures(page,{launch:true});
+  await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishLaunch.shell());
+  await expect(page.locator('#shell-feedback')).toBeVisible();
+  await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishLaunch.start());
+  await expect(footer(page)).toHaveText('Terminalstart fehlgeschlagen · Shellstart fehlgeschlagen');
+  await setFailures(page,{launch:false});
+  await page.locator('#details #launch-feedback .retry').click();
+  await expect(page.locator('#launch-feedback')).toHaveCount(0);
+  await assertShellFailure(page);
+  await page.locator('.sandbox').filter({hasText:'launcher-dev'}).click();
+  await page.locator('.main #shell-feedback .retry').click();
+  await expect(page.locator('#shell-feedback')).toHaveCount(0);
+  const launches=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.requests.filter(r=>r.command==='launch_sandbox').map(r=>r.args));
+  expect(launches).toEqual(['start','shell','start','shell'].map(kind=>({name:'web-portal',kind})));
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
+});
+
 test('Docker-Fehler bleibt nach Abschluss eines bereits angeforderten Terminalstarts sichtbar und verschwindet nach Wiederholung',async({page,baseURL},testInfo)=>{
   const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name});
-  await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.busy=true;});
+  await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.launching.start=true;});
   await page.getByRole('button',{name:'Öffnen',exact:true}).click();
   await expect(footer(page)).toHaveText('Vorgang wird ausgeführt …');
   await setFailures(page,{inventory:'daemon'});
   await page.getByRole('button',{name:'Aktualisieren',exact:true}).click();
   await assertDockerUnavailable(page,{hasSnapshot:true});
-  await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishAction());
+  await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishLaunch.start());
   await expect(page.locator('.launch-buttons .primary')).toBeDisabled();
   await expect(footer(page)).toHaveText('Docker nicht erreichbar');
   await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
@@ -238,13 +287,13 @@ for(const trigger of ['Öffnen','Doppelklick']){
     await assertTerminalFailure(page);
     await expect(note).toHaveValue(draft);
     await setFailures(page,{launch:false});
-    await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.busy=true;});
+    await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.launching.start=true;});
     await page.locator('#launch-feedback .retry').click();
     await expect(page.locator('#launch-feedback')).toHaveCount(0);
     await expect(footer(page)).toHaveText('Vorgang wird ausgeführt …');
     await expect(page.getByRole('button',{name:'Öffnen',exact:true})).toBeDisabled();
     await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
-    await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishAction());
+    await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishLaunch.start());
     await expect(footer(page)).toHaveText('Terminalstart angefordert.');
     await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
     await expect(page.locator('footer .feedback-error-icon')).toHaveCount(0);
@@ -269,12 +318,12 @@ test('Ein erfolgreicher zweiter Doppelklick entfernt den Terminalfehler und zeig
   await sandbox.dblclick();
   await assertTerminalFailure(page);
   await setFailures(page,{launch:false});
-  await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.busy=true;});
+  await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.launching.start=true;});
   await sandbox.dblclick();
   await expect(page.locator('#launch-feedback')).toHaveCount(0);
   await expect(footer(page)).toHaveText('Vorgang wird ausgeführt …');
   await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
-  await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishAction());
+  await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishLaunch.start());
   await expect(page.locator('#launch-feedback')).toHaveCount(0);
   await expect(footer(page)).toHaveText('Terminalstart angefordert.');
   await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
@@ -318,28 +367,28 @@ for(const retry of ['Erneut versuchen','Linux-Shell']){
     await note.fill(draft);
     await page.getByRole('button',{name:'Linux-Shell',exact:true}).click();
     await assertShellFailure(page);
-    await expect(page.locator('#launch-feedback details')).not.toHaveAttribute('open');
-    await page.locator('#launch-feedback summary').click();
-    await expect(page.locator('#launch-feedback pre')).toBeVisible();
-    await expect(page.locator('#launch-feedback pre')).toHaveText(fixtureData.errors.launch_sandbox.unavailable.message);
+    await expect(page.locator('#shell-feedback details')).not.toHaveAttribute('open');
+    await page.locator('#shell-feedback summary').click();
+    await expect(page.locator('#shell-feedback pre')).toBeVisible();
+    await expect(page.locator('#shell-feedback pre')).toHaveText(fixtureData.errors.launch_sandbox.unavailable.message);
     await page.getByRole('button',{name:'Aktualisieren',exact:true}).click();
     await assertShellFailure(page);
     await expect(note).toHaveValue(draft);
-    const button=retry==='Erneut versuchen'?page.locator('#launch-feedback .retry'):page.getByRole('button',{name:'Linux-Shell',exact:true});
+    const button=retry==='Erneut versuchen'?page.locator('#shell-feedback .retry'):page.getByRole('button',{name:'Linux-Shell',exact:true});
     await button.click();
     await assertShellFailure(page);
     await setFailures(page,{launch:false});
-    await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.busy=true;});
+    await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.launching.shell=true;});
     await button.click();
-    await expect(page.locator('#launch-feedback')).toHaveCount(0);
+    await expect(page.locator('#shell-feedback')).toHaveCount(0);
     await expect(footer(page)).toHaveText('Vorgang wird ausgeführt …');
     await expect(page.getByRole('button',{name:'Linux-Shell',exact:true})).toBeDisabled();
     await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
-    await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishAction());
+    await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishLaunch.shell());
     await expect(footer(page)).toHaveText('Shellstart angefordert.');
     await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
     await expect(page.locator('footer .feedback-error-icon')).toHaveCount(0);
-    await expect(page.locator('#launch-feedback')).toHaveCount(0);
+    await expect(page.locator('#shell-feedback')).toHaveCount(0);
     await expect(note).toHaveValue(draft);
     const state=await page.evaluate(()=>({
       launches:window.__SBX_SCREENSHOTS__.requests.filter(request=>request.command==='launch_sandbox').map(request=>request.args),
@@ -361,14 +410,14 @@ test('Shellfehler bleibt beim Auswahlwechsel sichtbar und die Wiederholung öffn
   await assertShellFailure(page);
   await page.locator('.sandbox').filter({hasText:'launcher-dev'}).click();
   await expect(page.locator('.sandbox.selected')).toContainText('launcher-dev');
-  await expect(page.locator('.main #launch-feedback')).toBeVisible();
+  await expect(page.locator('.main #shell-feedback')).toBeVisible();
   await expect(footer(page)).toHaveText('Shellstart fehlgeschlagen');
   await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
   await assertShellFailure(page);
   await page.locator('.sandbox').filter({hasText:'launcher-dev'}).click();
   await setFailures(page,{launch:false});
-  await page.locator('.main #launch-feedback .retry').click();
-  await expect(page.locator('#launch-feedback')).toHaveCount(0);
+  await page.locator('.main #shell-feedback .retry').click();
+  await expect(page.locator('#shell-feedback')).toHaveCount(0);
   await expect(page.locator('.sandbox.selected')).toContainText('launcher-dev');
   await expect(footer(page)).toHaveText('Shellstart angefordert.');
   await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
@@ -2087,6 +2136,67 @@ test('Escape und Fokusverlust brechen die Löschbestätigung einer Gruppe ohne S
   }
   await expect(remove).not.toBeFocused();
   expect(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.calls.filter(command=>command==='delete_group'))).toHaveLength(0);
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
+});
+
+test('Während einer Gruppenlöschung bleiben Start und Kopieren unabhängig bedienbar',async({page,baseURL},testInfo)=>{
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name});
+  await page.getByRole('button',{name:'Web › Backend',exact:true}).click();
+  await page.getByRole('button',{name:'Gruppen bearbeiten',exact:true}).click();
+  await page.evaluate(()=>{Object.assign(window.__SBX_SCREENSHOTS__,{saving:true,launching:{start:true},copying:true});});
+  await confirmGroupDeletion(page,'Web › Backend');
+  await page.waitForFunction(()=>typeof window.__SBX_SCREENSHOTS__.finishSaving==='function');
+  const open=page.getByRole('button',{name:'Öffnen',exact:true});
+  const shell=page.getByRole('button',{name:'Linux-Shell',exact:true});
+  const copy=page.getByRole('button',{name:'Startbefehl kopieren',exact:true});
+  const add=page.getByRole('button',{name:'Neue Gruppe',exact:true});
+  await expect(add).toBeDisabled();
+  await expect(open).toBeEnabled();
+  await expect(shell).toBeEnabled();
+  await page.locator('.sandbox.selected').dblclick();
+  await expect(open).toBeDisabled();
+  await expect(shell).toBeEnabled();
+  await page.locator('.sandbox.selected').dblclick();
+  await copy.click();
+  await expect(copy).toBeDisabled();
+  await expect(page.getByRole('button',{name:'Shell-Befehl kopieren',exact:true})).toBeDisabled();
+  await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishLaunch.start());
+  await expect(open).toBeEnabled();
+  await expect(copy).toBeDisabled();
+  await expect(add).toBeDisabled();
+  await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishSaving());
+  await expect(add).toBeEnabled();
+  await expect(copy).toBeDisabled();
+  await expect(footer(page)).toHaveText('Vorgang wird ausgeführt …');
+  await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishCopying());
+  await expect(footer(page)).toHaveText('Kopiert.');
+  const requests=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.requests);
+  expect(requests.filter(writesOrganization)).toEqual([{command:'delete_group',args:{groupId:groupIds.Backend}}]);
+  expect(requests.filter(r=>r.command==='launch_sandbox').map(r=>r.args)).toEqual([{name:'api-service',kind:'start'}]);
+  expect(requests.filter(r=>r.command==='plugin:clipboard-manager|write_text').map(r=>r.args.text)).toEqual(['sbx run --name api-service']);
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
+});
+
+test('Eine ausstehende Kopie und ein Shellstart lassen das Speichern von Notizen zu',async({page,baseURL},testInfo)=>{
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name});
+  await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
+  await page.evaluate(()=>{Object.assign(window.__SBX_SCREENSHOTS__,{copying:true,launching:{shell:true}});});
+  const copy=page.getByRole('button',{name:'Shell-Befehl kopieren',exact:true});
+  const shell=page.getByRole('button',{name:'Linux-Shell',exact:true});
+  await copy.click();
+  await expect(copy).toBeDisabled();
+  await shell.click();
+  await expect(shell).toBeDisabled();
+  const note='Notiz während des Shellstarts';
+  await page.getByRole('textbox',{name:'Notizen',exact:true}).fill(note);
+  await page.locator('.editor button[type="submit"]').click();
+  await expect.poll(()=>page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings.entries['web-portal'].note)).toBe(note);
+  await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishCopying());
+  await expect(copy).toBeEnabled();
+  await expect(shell).toBeDisabled();
+  await expect(footer(page)).toHaveText('Vorgang wird ausgeführt …');
+  await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishLaunch.shell());
+  await expect(footer(page)).toHaveText('Shellstart angefordert.');
   await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 

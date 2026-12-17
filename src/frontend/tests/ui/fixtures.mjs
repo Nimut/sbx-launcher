@@ -37,7 +37,7 @@ export function installFixtures({theme,fixtures,options={}}) {
     preferencesLoading:options.preferencesLoading??false,windowApplying:options.windowApplying??false,
     windowVisible:false,windowShowing:options.windowShowing??false,
     viewSaving:options.viewSaving??false,fontsLoading:options.fontsLoading??false,
-    windowShows:[],busy:false,calls:[],requests:[],unexpected:[]};
+    windowShows:[],launching:{},finishLaunch:{},calls:[],requests:[],unexpected:[]};
   window.__SBX_SCREENSHOTS__=state;
   if(state.fontsLoading){
     const ready=new Promise(resolve=>{state.finishFontsLoading=()=>{state.fontsLoading=false;resolve(document.fonts);};});
@@ -114,7 +114,9 @@ export function installFixtures({theme,fixtures,options={}}) {
       return fixtures.responses.recreate_preferences;
     }
     if(command==='launch_sandbox'){
-      if(state.busy)return new Promise(resolve=>{state.finishAction=()=>{state.busy=false;resolve(fixtures.responses[command]);};});
+      if(state.launching[args.kind])await new Promise(resolve=>{
+        state.finishLaunch[args.kind]=()=>{state.launching[args.kind]=false;resolve();};
+      });
       if(state.failures.launch)reject(fixtures.errors.launch_sandbox[state.failures.launch===true?'unavailable':state.failures.launch]);
       return fixtures.responses[command];
     }
