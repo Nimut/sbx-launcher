@@ -206,7 +206,7 @@ export async function assertGroupCreateFailure(page,{inSidebar=true}={}){
 }
 
 async function assertLaunchFailure(page,{title,message}){
-  const feedback=page.locator('#details #action-feedback');
+  const feedback=page.locator('#details #launch-feedback');
   await expect(feedback).toBeVisible();
   await expect(feedback.locator('.feedback-title')).toHaveText(title);
   await expect(feedback.locator('.feedback-message')).toHaveText(message);
@@ -267,13 +267,14 @@ export async function assertMissingSandbox(page,{name='web-portal',inDetails=tru
 }
 
 export async function assertClipboardFailure(page,{kind='start',inDetails=true,focused=true}={}){
-  const feedback=page.locator('#action-feedback');
+  const feedback=page.locator('#clipboard-feedback');
   await expect(feedback).toBeVisible();
   await expect(feedback).toHaveClass(/compact-feedback/);
   await expect(feedback.locator('.retry,.feedback-actions')).toHaveCount(0);
   await expect(feedback.locator('summary')).toHaveText('Details');
   await expect(feedback.locator('pre')).toHaveText(fixtureData.errors['plugin:clipboard-manager|write_text'].message);
   if(inDetails){
+    await expect(page.locator('.details #clipboard-feedback')).toBeVisible();
     await expect(feedback.locator('.feedback-message')).toHaveText('Kopieren fehlgeschlagen. Bitte manuell kopieren.');
     const position=await feedback.evaluate(element=>({
       top:element.getBoundingClientRect().top,bottom:element.getBoundingClientRect().bottom,
@@ -284,11 +285,11 @@ export async function assertClipboardFailure(page,{kind='start',inDetails=true,f
     assert.ok(position.buttons<=position.top&&position.bottom<=position.commands,'Clipboard feedback must precede the command list');
     if(!await feedback.locator('details').evaluate(element=>element.open))assert.ok(position.height<=78,'Clipboard feedback must remain compact');
     const input=page.getByRole('textbox',{name:kind==='shell'?'Shell-Befehl':'Startbefehl',exact:true});
-    await expect(input).toHaveAttribute('aria-describedby','action-feedback');
+    await expect(input).toHaveAttribute('aria-describedby','clipboard-feedback');
     if(focused)await expect(input).toBeFocused();
     assert.equal(await input.evaluate(element=>element.selectionStart===0&&element.selectionEnd===element.value.length),true,'The failed command must be selected for manual copying');
   }else{
-    await expect(page.locator('.main #action-feedback')).toBeVisible();
+    await expect(page.locator('.main #clipboard-feedback')).toBeVisible();
     await expect(feedback.locator('.feedback-title')).toContainText(`web-portal (${kind==='shell'?'Shell-Befehl':'Startbefehl'})`);
     const position=await feedback.evaluate(element=>({bottom:element.getBoundingClientRect().bottom,list:document.querySelector('.list').getBoundingClientRect().top}));
     assert.ok(position.bottom<=position.list,'Clipboard feedback must precede the sandbox list after a selection change');
@@ -370,9 +371,9 @@ export async function assertCombinedFailures(page,{remaining=['inventory','colum
   await expect(cards).toHaveCount(remaining.length);
   await expect.poll(()=>cards.evaluateAll(elements=>elements.map(element=>element.id))).toEqual(remaining.map(id=>`${id}-feedback`));
   const titles={inventory:inventory==='timeout'?'Zeitlimit überschritten':'Docker nicht erreichbar',
-    columns:'Spaltengrößen nicht gespeichert',theme:'Darstellung nicht gespeichert',window:'Fensterrahmen nicht angepasst',action:'Terminalstart fehlgeschlagen'};
+    columns:'Spaltengrößen nicht gespeichert',theme:'Darstellung nicht gespeichert',window:'Fensterrahmen nicht angepasst',launch:'Terminalstart fehlgeschlagen'};
   const details={inventory:fixtureData.errors.inventory[inventory].message,columns:fixtureData.errors.save_view_preferences.message,
-    theme:fixtureData.errors.save_view_preferences.message,window:fixtureData.errors['plugin:window|set_theme'].message,action:fixtureData.errors.launch_sandbox.unavailable.message};
+    theme:fixtureData.errors.save_view_preferences.message,window:fixtureData.errors['plugin:window|set_theme'].message,launch:fixtureData.errors.launch_sandbox.unavailable.message};
   for(const id of remaining){
     const card=page.locator(`#${id}-feedback`);
     await expect(card).toBeVisible();
@@ -621,7 +622,6 @@ export async function verifyScenario(page,{scenario,theme,runtimeErrors}){
         await expect(page.locator('.editor button')).toBeDisabled();
       }
     }
-    if([11,12,14].includes(errorNumber))await expect(page.locator('.details #action-feedback')).toBeVisible();
     if(errorNumber===11)await assertTerminalFailure(page);
     if(errorNumber===12)await assertShellFailure(page);
     if([14,27].includes(errorNumber))await assertClipboardFailure(page,{kind:errorNumber===27?'shell':'start'});

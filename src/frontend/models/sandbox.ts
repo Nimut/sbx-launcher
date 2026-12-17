@@ -1,3 +1,4 @@
+export type CommandKind = 'start'|'shell';
 export type Sandbox = {name:string; agent:string; status:string};
 export type Entry = {group:string; favorite:boolean; label:string; note:string};
 export type Settings = {groups:string[]; entries:Record<string,Entry>; groupParents?:Record<string,string>; groupNames:Record<string,string>};
@@ -13,7 +14,7 @@ export function settingsFromSnapshot(items:Sandbox[],settings:Settings):Settings
   ])};
 }
 export const validName = (name:string) => name.length>=2 && name.length<=63 && name.toLowerCase()!=='default' && name.split('.').every(p=>/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/i.test(p));
-export function command(name:string, kind:'start'|'shell'='start'):string {
+export function command(name:string, kind:CommandKind='start'):string {
   if(!validName(name)) throw Error('Ungültiger Sandbox-Name');
   return kind==='start'?`sbx run --name ${name}`:`sbx exec -it ${name} bash`;
 }

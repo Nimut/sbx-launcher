@@ -1,7 +1,7 @@
 import {useEffect,useRef} from 'react';
 import {Copy} from 'lucide-react';
 import type {FeedbackError} from '../models/feedback';
-import {command} from '../models/sandbox';
+import {command,type CommandKind} from '../models/sandbox';
 
 const labels={
   start:{label:'Startbefehl',copyLabel:'Startbefehl kopieren'},
@@ -10,7 +10,7 @@ const labels={
 
 type CommandFieldProps = {
   sandbox:string;
-  kind:keyof typeof labels;
+  kind:CommandKind;
   disabled:boolean;
   suspended:boolean;
   copyError?:FeedbackError;
@@ -32,7 +32,7 @@ export default function CommandField({sandbox,kind,disabled,suspended,copyError,
   return <>
     <label className="command-label">{label}</label>
     <div className="command">
-      <input ref={inputRef} readOnly aria-label={label} aria-describedby={copyError?'action-feedback':undefined}
+      <input ref={inputRef} readOnly aria-label={label} aria-describedby={copyError?'clipboard-feedback':undefined}
         value={value} onFocus={event=>event.target.select()}/>
       <button title={copyLabel} aria-label={copyLabel} disabled={disabled} onClick={()=>onCopy(value)}>
         <Copy size={16}/>

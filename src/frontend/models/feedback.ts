@@ -1,3 +1,4 @@
+import type {CommandKind} from './sandbox.ts';
 import {appError,errorCode,errorDetails,type ErrorCode} from './errors.ts';
 import appConfig from '../../app-config.json' with {type:'json'};
 const {minimumVersion}=appConfig.sbx;
@@ -5,6 +6,8 @@ export {errorDetails} from './errors.ts';
 
 export type FailureKind = 'inventory' | 'preferences' | 'recreate' | 'organization' | 'group-create' | 'group-delete' | 'save' | 'terminal' | 'shell' | 'sandbox-missing' | 'clipboard' | 'theme' | 'window' | 'columns' | 'group-name';
 export type FeedbackError = {id:FailureKind;code:ErrorCode;title:string;message:string;details?:string;sbxPath?:string;sequence:number};
+
+export type CommandFailure = FeedbackError & {sandbox:string;commandKind:CommandKind};
 
 let failureSequence=0;
 export function nextFailureSequence():number {return ++failureSequence;}

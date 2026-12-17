@@ -1,7 +1,7 @@
 import {invoke} from '@tauri-apps/api/core';
 import {writeText} from '@tauri-apps/plugin-clipboard-manager';
 import {appError,type ErrorCode} from '../models/errors';
-import type {Entry,Sandbox,Settings} from '../models/sandbox';
+import type {CommandKind,Entry,Sandbox,Settings} from '../models/sandbox';
 import type {ViewChanges,ViewSettings} from '../models/view';
 
 type Preferences = Settings & {view:ViewSettings};
@@ -21,7 +21,7 @@ export function saveViewPreferences(view:ViewChanges):Promise<void> {
 export const updateSandboxEntry=(name:string,changes:Partial<Entry>)=>call<Settings>('update_sandbox_entry','PREFERENCES_WRITE',{name,changes});
 export const createGroup=(name:string,parent:string)=>call<Settings>('create_group','PREFERENCES_WRITE',parent?{name,parent}:{name});
 export const deleteGroup=(groupId:string)=>call<Settings>('delete_group','PREFERENCES_WRITE',{groupId});
-export const launch=(name:string,kind:'start'|'shell')=>call<void>('launch_sandbox','TERMINAL_START_FAILED',{name,kind});
+export const launch=(name:string,kind:CommandKind)=>call<void>('launch_sandbox','TERMINAL_START_FAILED',{name,kind});
 export async function copy(value:string):Promise<void> {
   try{await writeText(value);}
   catch(cause){throw appError(cause,'CLIPBOARD_WRITE_FAILED');}

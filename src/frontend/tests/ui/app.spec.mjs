@@ -212,8 +212,8 @@ test('Terminalfehler bleibt nach erfolgreicher Hintergrundaktualisierung sichtba
   await expect(footer(page)).toHaveText('Terminalstart fehlgeschlagen');
   await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
   await setFailures(page,{launch:false});
-  await page.locator('#action-feedback .retry').click();
-  await expect(page.locator('#action-feedback')).toHaveCount(0);
+  await page.locator('#launch-feedback .retry').click();
+  await expect(page.locator('#launch-feedback')).toHaveCount(0);
   await expect(footer(page)).toHaveText('Terminalstart angefordert.');
   await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
   await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
@@ -230,17 +230,17 @@ for(const trigger of ['Öffnen','Doppelklick']){
     if(trigger==='Öffnen')await page.getByRole('button',{name:'Öffnen',exact:true}).click();
     else await page.locator('.sandbox.selected').dblclick();
     await assertTerminalFailure(page);
-    await expect(page.locator('#action-feedback details')).not.toHaveAttribute('open');
-    await page.locator('#action-feedback summary').click();
-    await expect(page.locator('#action-feedback pre')).toBeVisible();
-    await expect(page.locator('#action-feedback pre')).toHaveText(fixtureData.errors.launch_sandbox.unavailable.message);
-    await page.locator('#action-feedback .retry').click();
+    await expect(page.locator('#launch-feedback details')).not.toHaveAttribute('open');
+    await page.locator('#launch-feedback summary').click();
+    await expect(page.locator('#launch-feedback pre')).toBeVisible();
+    await expect(page.locator('#launch-feedback pre')).toHaveText(fixtureData.errors.launch_sandbox.unavailable.message);
+    await page.locator('#launch-feedback .retry').click();
     await assertTerminalFailure(page);
     await expect(note).toHaveValue(draft);
     await setFailures(page,{launch:false});
     await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.busy=true;});
-    await page.locator('#action-feedback .retry').click();
-    await expect(page.locator('#action-feedback')).toHaveCount(0);
+    await page.locator('#launch-feedback .retry').click();
+    await expect(page.locator('#launch-feedback')).toHaveCount(0);
     await expect(footer(page)).toHaveText('Vorgang wird ausgeführt …');
     await expect(page.getByRole('button',{name:'Öffnen',exact:true})).toBeDisabled();
     await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
@@ -271,11 +271,11 @@ test('Ein erfolgreicher zweiter Doppelklick entfernt den Terminalfehler und zeig
   await setFailures(page,{launch:false});
   await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.busy=true;});
   await sandbox.dblclick();
-  await expect(page.locator('#action-feedback')).toHaveCount(0);
+  await expect(page.locator('#launch-feedback')).toHaveCount(0);
   await expect(footer(page)).toHaveText('Vorgang wird ausgeführt …');
   await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
   await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishAction());
-  await expect(page.locator('#action-feedback')).toHaveCount(0);
+  await expect(page.locator('#launch-feedback')).toHaveCount(0);
   await expect(footer(page)).toHaveText('Terminalstart angefordert.');
   await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
   await expect(page.locator('footer .feedback-error-icon')).toHaveCount(0);
@@ -291,15 +291,15 @@ test('Terminalfehler bleibt beim Auswahlwechsel sichtbar und die Wiederholung st
   await assertTerminalFailure(page);
   await page.locator('.sandbox').filter({hasText:'launcher-dev'}).click();
   await expect(page.locator('.sandbox.selected')).toContainText('launcher-dev');
-  await expect(page.locator('.main #action-feedback')).toBeVisible();
+  await expect(page.locator('.main #launch-feedback')).toBeVisible();
   await expect(page.getByRole('button',{name:'Öffnen',exact:true})).toBeEnabled();
   await expect(footer(page)).toHaveText('Terminalstart fehlgeschlagen');
   await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
   await assertTerminalFailure(page);
   await page.locator('.sandbox').filter({hasText:'launcher-dev'}).click();
   await setFailures(page,{launch:false});
-  await page.locator('.main #action-feedback .retry').click();
-  await expect(page.locator('#action-feedback')).toHaveCount(0);
+  await page.locator('.main #launch-feedback .retry').click();
+  await expect(page.locator('#launch-feedback')).toHaveCount(0);
   await expect(page.locator('.sandbox.selected')).toContainText('launcher-dev');
   await expect(footer(page)).toHaveText('Terminalstart angefordert.');
   await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
@@ -318,20 +318,20 @@ for(const retry of ['Erneut versuchen','Linux-Shell']){
     await note.fill(draft);
     await page.getByRole('button',{name:'Linux-Shell',exact:true}).click();
     await assertShellFailure(page);
-    await expect(page.locator('#action-feedback details')).not.toHaveAttribute('open');
-    await page.locator('#action-feedback summary').click();
-    await expect(page.locator('#action-feedback pre')).toBeVisible();
-    await expect(page.locator('#action-feedback pre')).toHaveText(fixtureData.errors.launch_sandbox.unavailable.message);
+    await expect(page.locator('#launch-feedback details')).not.toHaveAttribute('open');
+    await page.locator('#launch-feedback summary').click();
+    await expect(page.locator('#launch-feedback pre')).toBeVisible();
+    await expect(page.locator('#launch-feedback pre')).toHaveText(fixtureData.errors.launch_sandbox.unavailable.message);
     await page.getByRole('button',{name:'Aktualisieren',exact:true}).click();
     await assertShellFailure(page);
     await expect(note).toHaveValue(draft);
-    const button=retry==='Erneut versuchen'?page.locator('#action-feedback .retry'):page.getByRole('button',{name:'Linux-Shell',exact:true});
+    const button=retry==='Erneut versuchen'?page.locator('#launch-feedback .retry'):page.getByRole('button',{name:'Linux-Shell',exact:true});
     await button.click();
     await assertShellFailure(page);
     await setFailures(page,{launch:false});
     await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.busy=true;});
     await button.click();
-    await expect(page.locator('#action-feedback')).toHaveCount(0);
+    await expect(page.locator('#launch-feedback')).toHaveCount(0);
     await expect(footer(page)).toHaveText('Vorgang wird ausgeführt …');
     await expect(page.getByRole('button',{name:'Linux-Shell',exact:true})).toBeDisabled();
     await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
@@ -339,7 +339,7 @@ for(const retry of ['Erneut versuchen','Linux-Shell']){
     await expect(footer(page)).toHaveText('Shellstart angefordert.');
     await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
     await expect(page.locator('footer .feedback-error-icon')).toHaveCount(0);
-    await expect(page.locator('#action-feedback')).toHaveCount(0);
+    await expect(page.locator('#launch-feedback')).toHaveCount(0);
     await expect(note).toHaveValue(draft);
     const state=await page.evaluate(()=>({
       launches:window.__SBX_SCREENSHOTS__.requests.filter(request=>request.command==='launch_sandbox').map(request=>request.args),
@@ -361,14 +361,14 @@ test('Shellfehler bleibt beim Auswahlwechsel sichtbar und die Wiederholung öffn
   await assertShellFailure(page);
   await page.locator('.sandbox').filter({hasText:'launcher-dev'}).click();
   await expect(page.locator('.sandbox.selected')).toContainText('launcher-dev');
-  await expect(page.locator('.main #action-feedback')).toBeVisible();
+  await expect(page.locator('.main #launch-feedback')).toBeVisible();
   await expect(footer(page)).toHaveText('Shellstart fehlgeschlagen');
   await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
   await assertShellFailure(page);
   await page.locator('.sandbox').filter({hasText:'launcher-dev'}).click();
   await setFailures(page,{launch:false});
-  await page.locator('.main #action-feedback .retry').click();
-  await expect(page.locator('#action-feedback')).toHaveCount(0);
+  await page.locator('.main #launch-feedback .retry').click();
+  await expect(page.locator('#launch-feedback')).toHaveCount(0);
   await expect(page.locator('.sandbox.selected')).toContainText('launcher-dev');
   await expect(footer(page)).toHaveText('Shellstart angefordert.');
   await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
@@ -509,6 +509,41 @@ test('Entfernte Sandbox bleibt nach einer bereits vor dem Startfehler begonnenen
   await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
+for(const first of ['Start','Kopieren']){
+  test(`Start- und Kopierfehler bleiben unabhängig, wenn zuerst ${first} gelingt`,async({page,baseURL},testInfo)=>{
+    const scenario=scenarioById('error-11-terminal-start');
+    const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario});
+    await scenario.run(page);
+    const launch=page.locator('#launch-feedback');
+    const copy=page.getByRole('button',{name:'Shell-Befehl kopieren',exact:true});
+    await setFailures(page,{clipboard:true});
+    await copy.click();
+    await assertClipboardFailure(page,{kind:'shell'});
+    await expect(launch.locator('.retry')).toBeEnabled();
+    await expect(footer(page)).toHaveText('Kopieren fehlgeschlagen · Terminalstart fehlgeschlagen');
+    await setFailures(page,{clipboard:false,launch:false});
+    if(first==='Start'){
+      await page.locator('.sandbox').filter({hasText:'launcher-dev'}).click();
+      await assertClipboardFailure(page,{kind:'shell',inDetails:false});
+      await page.locator('.main #launch-feedback .retry').click();
+      await expect(launch).toHaveCount(0);
+      await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
+      await assertClipboardFailure(page,{kind:'shell'});
+      await copy.click();
+    }else{
+      await copy.click();
+      await expect(page.locator('#clipboard-feedback')).toHaveCount(0);
+      await assertTerminalFailure(page);
+      await launch.locator('.retry').click();
+    }
+    await expect(page.locator('#launch-feedback,#clipboard-feedback')).toHaveCount(0);
+    await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
+    const launches=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.requests.filter(r=>r.command==='launch_sandbox').map(r=>r.args));
+    expect(launches).toEqual(Array(2).fill({name:'web-portal',kind:'start'}));
+    await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
+  });
+}
+
 for(const kind of ['start','shell']){
   const field=kind==='shell'?'Shell-Befehl':'Startbefehl';
   const expectedCommand=kind==='shell'?'sbx exec -it web-portal bash':'sbx run --name web-portal';
@@ -522,7 +557,7 @@ for(const kind of ['start','shell']){
     const button=page.getByRole('button',{name:`${field} kopieren`,exact:true});
     await button.click();
     await assertClipboardFailure(page,{kind});
-    const feedback=page.locator('#action-feedback');
+    const feedback=page.locator('#clipboard-feedback');
     await expect(feedback.locator('details')).not.toHaveAttribute('open');
     await feedback.locator('summary').click();
     await expect(feedback.locator('pre')).toBeVisible();
@@ -565,7 +600,7 @@ for(const kind of ['start','shell']){
     await assertClipboardFailure(page,{kind});
     await setFailures(page,{clipboard:false});
     await page.getByRole('button',{name:`${field} kopieren`,exact:true}).click();
-    await expect(page.locator('#action-feedback')).toHaveCount(0);
+    await expect(page.locator('#clipboard-feedback')).toHaveCount(0);
     await expect(footer(page)).toHaveText('Kopiert.');
     await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
     await page.locator('.sandbox').filter({hasText:'launcher-dev'}).click();
@@ -1070,24 +1105,24 @@ test('Mehrfachfehler: Ein sichtbarer Terminalfehler behält seine Position auch 
   await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
   await setFailures(page,{launch:true});
   await page.getByRole('button',{name:'Öffnen',exact:true}).click();
-  await expect(page.locator('#action-feedback')).toBeVisible();
+  await expect(page.locator('#launch-feedback')).toBeVisible();
   await setFailures(page,{viewSave:true});
   await page.getByRole('separator',{name:'Breite der Seitenleiste',exact:true}).focus();
   await page.keyboard.press('ArrowRight');
   await page.locator('.sandbox').filter({hasText:'launcher-dev'}).click();
-  await assertCombinedFailures(page,{remaining:['columns','action','window']});
+  await assertCombinedFailures(page,{remaining:['columns','launch','window']});
   await setFailures(page,{inventory:'missing'});
   await page.getByRole('button',{name:'Aktualisieren',exact:true}).click();
-  await expect(page.locator('#action-feedback .retry')).toBeDisabled();
+  await expect(page.locator('#launch-feedback .retry')).toBeDisabled();
   await setFailures(page,{inventory:null});
   await page.locator('#inventory-feedback .retry').click();
   await expect(page.locator('#inventory-feedback')).toHaveCount(0);
-  await page.locator('#action-feedback .retry').click();
-  await assertCombinedFailures(page,{remaining:['columns','action','window']});
+  await page.locator('#launch-feedback .retry').click();
+  await assertCombinedFailures(page,{remaining:['columns','launch','window']});
   const launches=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.requests.filter(request=>request.command==='launch_sandbox').map(request=>request.args));
   expect(launches).toEqual([{name:'web-portal',kind:'start'},{name:'web-portal',kind:'start'}]);
   await setFailures(page,{launch:false});
-  await page.locator('#action-feedback .retry').click();
+  await page.locator('#launch-feedback .retry').click();
   await assertCombinedFailures(page,{remaining:['columns','window']});
   await setFailures(page,{viewSave:false,windowTheme:false});
   await page.locator('#columns-feedback .retry').click();
