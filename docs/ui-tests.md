@@ -61,7 +61,7 @@ Sie starten und beenden ihren Vite-Server auf Port 1430 selbst. Sie prüfen insb
 - Mehrere Fehler erscheinen untereinander. Neu hinzukommende Fehler stehen ganz oben. Bereits sichtbare Fehler
   behalten bei erneut fehlgeschlagenen Versuchen ihre Position. Jede Wiederholung führt die zugehörige Aktion aus.
   Gelöste Fehler verschwinden einzeln; verbleibende Fehler bleiben sichtbar.
-  Ausgeblendete oder gesperrte Daten werden nach Behebung des blockierenden Fehlers wieder nutzbar. Der Erfolgsstatus
+  Ausgeblendete oder gesperrte Daten werden erst nach Behebung aller blockierenden Fehler wieder nutzbar. Der Erfolgsstatus
   erscheint nach Behebung aller aktiven Fehler. Eingaben und gespeicherte Einstellungen bleiben erhalten.
 - Fehler beim Speichern der Seitenleisten- und Detailbreite sowie der Detailhöhe erscheinen oberhalb der Sandbox-Liste.
   Die eingestellten Größen bleiben aktiv und die App bedienbar. Hinweise zum Schreibzugriff, technische Details und
@@ -79,12 +79,12 @@ Sie starten und beenden ihren Vite-Server auf Port 1430 selbst. Sie prüfen insb
 - Kopierfehler erscheinen als kompakter Hinweis oberhalb der Befehlsfelder. Der betroffene Befehl wird für das manuelle
   Kopieren markiert. Technische Details lassen sich aufklappen. Gruppen, Liste und Details bleiben bedienbar.
   Das Kopiersymbol wiederholt den Versuch. Erfolgreiches Kopieren entfernt den Hinweis und zeigt den grünen Status.
-- Bei fehlendem SBX oder nicht erreichbarem Docker bleiben die Seitenleisten sichtbar. Gruppen, Sandboxes und die Suche
-  werden ausgeblendet.
-- Ein Timeout vor der ersten erfolgreichen Abfrage blendet die Daten aus. Nach einer erfolgreichen Abfrage werden sie
-  bei einem späteren Timeout ausgegraut und für Maus und Tastatur gesperrt. Die Fehlerbox bleibt bedienbar.
-- Eine ungültige SBX-Antwort blendet die Daten vor der ersten erfolgreichen Abfrage aus. Bereits geladene Daten werden
-  ausgegraut und für Maus und Tastatur gesperrt. Eine erfolgreiche erneute Abfrage gibt sie wieder frei.
+- Während die erste Abfrage läuft, bleiben geladene Gruppen und die Suche auch bei einem Theme-Speicherfehler bedienbar.
+- Fehlt SBX, ist Docker nicht erreichbar, läuft die Abfrage ins Zeitlimit oder ist die Antwort ungültig, bleiben
+  Gruppen, Sandboxes, Suche und Details bis zur ersten erfolgreichen Abfrage ausgeblendet. Bereits geladene Daten
+  bleiben sichtbar, sind aber ausgegraut und für Maus und Tastatur gesperrt. Die Fehlerboxen bleiben bedienbar.
+- Treten ein Docker-Fehler und ein Lesefehler der Einstellungen gemeinsam auf, bleibt die Sperre in beiden
+  Reihenfolgen bestehen, bis beide Prüfungen erfolgreich waren.
 - Auswahl und ungespeicherte Eingaben bleiben nach einer erfolgreichen erneuten Abfrage erhalten.
 - Nach einem Listenfehler bleibt die automatische Aktualisierung bis zur erfolgreichen manuellen Wiederholung
   pausiert. Die Tests prüfen dies beim Start und nach geladenen Daten mit vorgespulter Browserzeit.

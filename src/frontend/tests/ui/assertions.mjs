@@ -64,8 +64,9 @@ async function assertDataUnavailable(page,feedbackId='inventory-feedback'){
   await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
 }
 
-export async function assertSbxUnavailable(page){
-  await assertDataUnavailable(page);
+export async function assertSbxUnavailable(page,{hasSnapshot=false}={}){
+  if(hasSnapshot)await assertDataSuspended(page);
+  else await assertDataUnavailable(page);
   await expect(page.locator('#inventory-feedback .feedback-message')).toContainText('SBX installiert');
   await expect(page.locator('#inventory-feedback pre')).toHaveText(fixtureData.errors.inventory.missing.message);
 }
@@ -78,8 +79,9 @@ export async function assertSbxVersionFailure(page,variant){
   await expect(feedback.locator('pre')).toHaveText(fixtureData.errors.inventory[variant].message);
 }
 
-export async function assertDockerUnavailable(page,variant='daemon'){
-  await assertDataUnavailable(page);
+export async function assertDockerUnavailable(page,{hasSnapshot=false,variant='daemon'}={}){
+  if(hasSnapshot)await assertDataSuspended(page);
+  else await assertDataUnavailable(page);
   await expect(page.locator('#inventory-feedback .feedback-title')).toHaveText('Docker nicht erreichbar');
   await expect(page.locator('#inventory-feedback .feedback-message')).toHaveText('Prüfe, ob Docker läuft und die Verbindung verfügbar ist. Versuche es anschließend erneut.');
   await expect(page.locator('#inventory-feedback pre')).toHaveText(fixtureData.errors.inventory[variant].message);
@@ -104,7 +106,7 @@ async function assertInventoryQueryFailure(page,{hasSnapshot,variant,title,messa
   await assertDataSuspended(page);
 }
 
-async function assertDataSuspended(page){
+export async function assertDataSuspended(page){
   for(const selector of ['#sidebar','.list','.search','#details','.sidebar-resizer','.details-resizer']){
     const region=page.locator(selector);
     if(selector==='.list'&&await region.locator(':scope > *').count()===0)await expect(region).toBeAttached();
@@ -398,7 +400,7 @@ export async function assertCombinedFailures(page,{remaining=['inventory','colum
     await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
   }
   if(remaining.includes('inventory')){
-    if(inventory==='daemon')await assertDockerUnavailable(page);
+    if(inventory==='daemon')await assertDockerUnavailable(page,{hasSnapshot:true});
     else await assertDataSuspended(page);
   }else{
     for(const selector of ['#sidebar','.list','.search','#details'])await expect(page.locator(selector)).toHaveJSProperty('inert',false);
@@ -519,6 +521,8 @@ export async function verifyScenario(page,{scenario,theme,runtimeErrors}){
     }
     case 24:await expect(page.locator('.details h2')).toHaveText(fixtureData.variants.longNames.label);break;
     case 25:
+      await expect(page.getByRole('button',{name:'Web',exact:true})).toBeEnabled();
+      await expect(search).toBeEditable();
       await expect(page.locator('p.empty')).toHaveText('Sandboxes werden geladen …');await expect(rows).toHaveCount(0);
       await expect(status).toHaveText('Sandboxes werden aktualisiert …');
       await expect(page.locator('.feedback-success-icon')).toHaveCount(0);
@@ -575,13 +579,12 @@ export async function verifyScenario(page,{scenario,theme,runtimeErrors}){
     const expectedTitle=expectedTitles[errorNumber];
     if(expectedTitle)await expect(status).toContainText(expectedTitle);
     if([31,32].includes(errorNumber))await assertSbxVersionFailure(page,errorNumber===31?'versionUnsupported':'versionUnknown');
-    if([1,2,3,4,5].includes(errorNumber)){
+    if([1,2,3,4].includes(errorNumber)){
       await expect(page.locator('#inventory-feedback')).toBeVisible();
-      const variant=errorNumber===5?'daemon':scenario.options.failures.inventory;
+      const variant=scenario.options.failures.inventory;
       await expect(page.locator('#inventory-feedback pre')).toHaveText(fixtureData.errors.inventory[variant].message);
-      await expect(rows).toHaveCount(errorNumber===5?inventory.length:0);
-      if(errorNumber===5)await expect(search).toBeHidden();
-      else await expect(search).toHaveCount(0);
+      await expect(rows).toHaveCount(0);
+      await expect(search).toHaveCount(0);
     }
     if([6,7].includes(errorNumber)){
       await expect(page.locator('#preferences-feedback')).toBeVisible();
@@ -628,8 +631,9 @@ export async function verifyScenario(page,{scenario,theme,runtimeErrors}){
     if(errorNumber===13)await assertMissingSandbox(page);
     if(errorNumber===18)await assertCombinedFailures(page);
     if(errorNumber===29)await assertCombinedFailures(page,{remaining:['theme','inventory','columns','window']});
-    if([1,22].includes(errorNumber))await assertSbxUnavailable(page);
-    if([4,5].includes(errorNumber))await assertDockerUnavailable(page);
+    if([5,22].includes(errorNumber))await expect(page.locator('.sandbox:visible')).toHaveCount(inventory.length);
+    if([1,22].includes(errorNumber))await assertSbxUnavailable(page,{hasSnapshot:errorNumber===22});
+    if([4,5].includes(errorNumber))await assertDockerUnavailable(page,{hasSnapshot:errorNumber===5});
     if([2,23].includes(errorNumber))await assertInventoryTimeout(page,{hasSnapshot:errorNumber===23});
     if([3,24].includes(errorNumber))await assertInvalidInventoryResponse(page,{hasSnapshot:errorNumber===24});
     if([7,20,26].includes(errorNumber))await assertPreferencesUnreadable(page,{hasSnapshot:errorNumber===26});

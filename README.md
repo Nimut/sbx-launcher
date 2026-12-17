@@ -69,6 +69,9 @@ wie GNOME Terminal, GNOME Console, Konsole, Xfce Terminal oder xterm benötigt.
 Der Status wird alle 30 Sekunden aktualisiert. Über **Aktualisieren** kannst du die Liste jederzeit neu laden.
 SBX-Abfragen haben ein Zeitlimit von fünf Sekunden. Bei einem Fehler erscheint eine Meldung; die automatische
 Aktualisierung pausiert. Prüfe die Ursache und starte die Abfrage über **Erneut prüfen** oder **Aktualisieren** erneut.
+Schlägt die erste Abfrage fehl, blendet der Launcher Gruppen, Sandboxes und Details bis zur erfolgreichen Prüfung aus.
+Bei einem späteren Fehler bleiben die zuletzt geladenen Daten und ungespeicherte Eingaben sichtbar. Die Bearbeitung
+und das Öffnen von Sandboxes sind gesperrt, bis die Abfrage erfolgreich ist und die Einstellungen wieder lesbar sind.
 Nach einer erfolgreichen Abfrage läuft die automatische Aktualisierung weiter.
 
 Die Suche berücksichtigt unter anderem Anzeigenamen, Gruppenpfade und Notizen. Anzeigenamen, Favoriten und Notizen

@@ -13,7 +13,7 @@ import useResizableColumns from '../hooks/useResizableColumns';
 import useTheme from '../hooks/useTheme';
 import useStartupWindow from '../hooks/useStartupWindow';
 import Feedback,{type FeedbackAction} from '../components/Feedback';
-import {failure,keepFailureOrder,nextFailureSequence,isSbxUnavailable,isSbxVersionUnsupported,isSbxVersionUnknown,isDockerUnavailable,isInventoryTimeout,isInvalidInventoryResponse,isInvalidPreferences,isPreferencesReadError,type FailureKind,type FeedbackError} from '../models/feedback';
+import {failure,keepFailureOrder,nextFailureSequence,isInvalidPreferences,isPreferencesReadError,type FailureKind,type FeedbackError} from '../models/feedback';
 import {appError,errorCode,type AppError} from '../models/errors';
 import type {Theme,ViewSettings} from '../models/view';
 
@@ -69,11 +69,10 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     items,loading,refreshing,updatedAt,error,refresh,
     missingSandboxErrors,rememberMissing,isMissing,
   }=useInventory(onInventoryRefreshed);
-  const inventoryUnusable=isInventoryTimeout(error)||isInvalidInventoryResponse(error)||errorCode(error)==='COMMAND_FAILED'||errorCode(error)==='INTERNAL'||errorCode(error)==='DATA_DIRECTORY_UNAVAILABLE';
   const preferencesUnreadable=isPreferencesReadError(preferencesError);
-  const sbxUnavailable=isSbxUnavailable(error)||isSbxVersionUnsupported(error)||isSbxVersionUnknown(error)||isDockerUnavailable(error)||(inventoryUnusable&&updatedAt===null)||(preferencesUnreadable&&!preferencesLoaded);
-  const inventorySuspended=((inventoryUnusable&&updatedAt!==null)||(preferencesUnreadable&&preferencesLoaded))&&!sbxUnavailable;
-  const inventoryBlocked=sbxUnavailable||inventorySuspended;
+  const inventoryBlocked=error!==null||preferencesUnreadable;
+  const sbxUnavailable=(error!==null&&updatedAt===null)||(preferencesUnreadable&&!preferencesLoaded);
+  const inventorySuspended=inventoryBlocked&&!sbxUnavailable;
   const columns=useResizableColumns(sidebar,initialView.columns,ready);
   const groupCreateInSidebar=sidebar&&!inventoryBlocked;
   useEffect(()=>{
@@ -351,7 +350,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
       description:'Bereits geladene Gruppen, Favoriten, Anzeigenamen und Hinweise sowie die aktuelle Darstellung werden übernommen.',
     }:undefined});
   if(recreateError)notices.push({id:'preferences-create-feedback',error:recreateError});
-  if(error)notices.push({id:'inventory-feedback',error:failure('inventory',error,{hasData:updatedAt!==null,sequence:error.sequence}),onRetry:refresh,retryLabel:inventoryBlocked?'Erneut prüfen':undefined});
+  if(error)notices.push({id:'inventory-feedback',error:failure('inventory',error,{hasData:updatedAt!==null,sequence:error.sequence}),onRetry:refresh,retryLabel:'Erneut prüfen'});
   if(columns.error&&!(preferencesError&&errorCode(columns.error)===preferencesError.code))notices.push({id:'columns-feedback',error:columns.error,onRetry:columns.retry});
   for(const entry of themeErrors)if(!(preferencesError&&entry.code===preferencesError.code))notices.push({id:`${entry.id}-feedback`,error:entry,onRetry:entry.id==='theme'?themeState.retryStorage:themeState.retryWindow});
   const actionInDetails=Boolean(!sbxUnavailable&&actionError?.sandbox&&actionError.sandbox===row?.name);
@@ -433,7 +432,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     {sidebar&&<div className="column-resizer sidebar-resizer" {...columns.handleProps('sidebar')} inert={inventorySuspended||undefined} aria-disabled={inventorySuspended||undefined}/>}
     <main ref={columns.mainRef} className="main"><div className="heading"><div><h1>{sbxUnavailable?'Alle Sandboxes':filterTitle}</h1><p>{visible.length} / {rows.length}</p></div></div>
       {(!(error&&!rows.length)||inventorySuspended)&&<div className="search" inert={inventorySuspended||undefined} aria-disabled={inventorySuspended||undefined}><Search size={18}/><input aria-label="Sandboxes suchen" placeholder="Suchen …" value={search} onChange={e=>updateSearch(e.target.value)}/>{search&&<button onClick={()=>updateSearch('')} className="icon-btn" title="Suche löschen" aria-label="Suche löschen">×</button>}</div>}
-      {notices.filter(notice=>!notice.id.startsWith('group-delete-feedback-')&&(notice.id!=='action-feedback'||!actionInDetails)&&!(organizationInDetails&&notice.id===`organization-feedback-${row?.name}`)&&!(missingInDetails&&notice.id===missingFeedbackId(row!.name))&&!(groupCreateInSidebar&&notice.id==='group-create-feedback')).map(notice=><Feedback key={notice.id} {...notice} disabled={notice.id==='inventory-feedback'||notice.id.startsWith('sandbox-missing-feedback-')?refreshing:busy||(notice.id.startsWith('organization-feedback-')&&(!ready||inventoryBlocked))||(notice.id==='group-create-feedback'&&(!ready||inventoryBlocked||parentGroup===null||!newGroup.trim()))}/>)}
+      {notices.filter(notice=>!notice.id.startsWith('group-delete-feedback-')&&(notice.id!=='action-feedback'||!actionInDetails)&&!(organizationInDetails&&notice.id===`organization-feedback-${row?.name}`)&&!(missingInDetails&&notice.id===missingFeedbackId(row!.name))&&!(groupCreateInSidebar&&notice.id==='group-create-feedback')).map(notice=><Feedback key={notice.id} {...notice} disabled={notice.id==='inventory-feedback'||notice.id.startsWith('sandbox-missing-feedback-')?refreshing:busy||(notice.id==='action-feedback'&&inventoryBlocked)||(notice.id.startsWith('organization-feedback-')&&(!ready||inventoryBlocked))||(notice.id==='group-create-feedback'&&(!ready||inventoryBlocked||parentGroup===null||!newGroup.trim()))}/>)}
       {loading&&<p className="empty">Sandboxes werden geladen …</p>}
       {!loading&&!sections.length&&!error&&<div className="empty"><Box size={30}/><h3>{search?'Keine Treffer':'Keine Sandboxes'}</h3></div>}
       <div className="list" inert={inventorySuspended||undefined} aria-disabled={inventorySuspended||undefined}>{sections.map(section=>renderSection(section,0))}</div>

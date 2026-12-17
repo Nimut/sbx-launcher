@@ -156,6 +156,8 @@ test('Startfenster zeigt einen Theme-Speicherfehler auch vor Abschluss der Sandb
   expect(shown.errors).toContain('Darstellung nicht gespeichert');
   expect(shown.theme).toBe(testInfo.project.name);
   await expect(page.locator('#theme-feedback')).toBeVisible();
+  await expect(page.getByRole('button',{name:'Web',exact:true})).toBeEnabled();
+  await expect(page.getByRole('textbox',{name:'Sandboxes suchen'})).toBeEditable();
   await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 

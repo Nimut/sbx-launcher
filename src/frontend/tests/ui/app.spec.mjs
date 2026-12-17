@@ -2,7 +2,7 @@ import {test,expect} from '@playwright/test';
 import {cases} from './scenarios.mjs';
 import {fixtureData,groupIds} from './fixtures.mjs';
 import {openApp,setFailures} from './support.mjs';
-import {assertHealthyPage,assertSbxUnavailable,assertDockerUnavailable,assertInventoryTimeout,assertInvalidInventoryResponse,assertPreferencesUnreadable,assertOrganizationFailure,assertGroupCreateFailure,assertGroupDeleteFailure,assertGroupNameConflict,assertTerminalFailure,assertShellFailure,assertMissingSandbox,assertClipboardFailure,assertThemeWriteFailure,assertWindowFrameFailure,assertColumnWriteFailure,assertCombinedFailures,verifyScenario} from './assertions.mjs';
+import {assertHealthyPage,assertDataSuspended,assertSbxUnavailable,assertDockerUnavailable,assertInventoryTimeout,assertInvalidInventoryResponse,assertPreferencesUnreadable,assertOrganizationFailure,assertGroupCreateFailure,assertGroupDeleteFailure,assertGroupNameConflict,assertTerminalFailure,assertShellFailure,assertMissingSandbox,assertClipboardFailure,assertThemeWriteFailure,assertWindowFrameFailure,assertColumnWriteFailure,assertCombinedFailures,verifyScenario} from './assertions.mjs';
 
 const scenarioById=id=>cases.find(scenario=>scenario.id===id);
 const footer=page=>page.locator('footer [role="status"]');
@@ -41,7 +41,7 @@ test('SBX-Fehlercode bestimmt das Sperren geladener Daten unabhängig vom techni
   await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
-test('SBX-Fehlercode ohne technische Details blendet geladene Daten bis zur erfolgreichen Prüfung aus',async({page,baseURL},testInfo)=>{
+test('SBX-Fehlercode ohne technische Details sperrt geladene Daten bis zur erfolgreichen Prüfung',async({page,baseURL},testInfo)=>{
   const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name});
   await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
   const before=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings);
@@ -51,9 +51,8 @@ test('SBX-Fehlercode ohne technische Details blendet geladene Daten bis zur erfo
   await expect(feedback).toBeVisible();
   await expect(feedback.locator('.feedback-message')).toContainText('SBX installiert und über den PATH erreichbar');
   await expect(feedback.locator('details')).toHaveCount(0);
-  await expect(page.locator('.sandbox:visible,.sidebar-group:visible')).toHaveCount(0);
-  await expect(page.locator('.detail-top')).toBeHidden();
-  await expect(page.locator('.search')).toBeHidden();
+  await assertDataSuspended(page);
+  await expect(page.locator('.sandbox.selected')).toBeVisible();
   await expect(page.locator('footer .feedback-error-icon')).toBeVisible();
   await setFailures(page,{inventory:null});
   await feedback.locator('.retry').click();
@@ -81,43 +80,17 @@ test('Docker-Fehler bleibt nach Abschluss eines bereits angeforderten Terminalst
   await expect(footer(page)).toHaveText('Vorgang wird ausgeführt …');
   await setFailures(page,{inventory:'daemon'});
   await page.getByRole('button',{name:'Aktualisieren',exact:true}).click();
-  await assertDockerUnavailable(page);
+  await assertDockerUnavailable(page,{hasSnapshot:true});
   await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishAction());
-  await expect(page.locator('.launch-buttons .primary')).toBeEnabled();
+  await expect(page.locator('.launch-buttons .primary')).toBeDisabled();
   await expect(footer(page)).toHaveText('Docker nicht erreichbar');
   await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
   await setFailures(page,{inventory:null});
   await page.locator('#inventory-feedback .retry').click();
   await expect(page.locator('#inventory-feedback')).toHaveCount(0);
+  await expect(page.locator('.launch-buttons .primary')).toBeEnabled();
   await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
   await expect(page.locator('.sandbox')).toHaveCount(fixtureData.responses.inventory.length);
-  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
-});
-
-test('Docker nicht erreichbar: Daten und ungespeicherte Eingaben bleiben bis zur erfolgreichen Prüfung ausgeblendet',async({page,baseURL},testInfo)=>{
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name});
-  await page.getByRole('button',{name:'Web',exact:true}).click();
-  await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
-  const draft=fixtureData.responses.load_preferences.entries['web-portal'].note+'\nNoch nicht gespeichert.';
-  await page.getByRole('textbox',{name:'Notizen',exact:true}).fill(draft);
-  await setFailures(page,{inventory:'daemon'});
-  await page.getByRole('button',{name:'Aktualisieren',exact:true}).click();
-  await assertDockerUnavailable(page);
-  await expect(page.locator('.editor textarea')).toHaveValue(draft);
-  await page.locator('#inventory-feedback summary').click();
-  await expect(page.locator('#inventory-feedback pre')).toBeVisible();
-  await page.locator('#inventory-feedback .retry').click();
-  await assertDockerUnavailable(page);
-  await setFailures(page,{inventory:null});
-  await page.locator('#inventory-feedback .retry').click();
-  await expect(page.locator('#inventory-feedback')).toHaveCount(0);
-  await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
-  await expect(page.locator('.main h1')).toHaveText('Web');
-  await expect(page.getByRole('button',{name:'Web',exact:true})).toBeVisible();
-  await expect(page.locator('.sandbox.selected')).toContainText('web-portal');
-  await expect(page.getByRole('textbox',{name:'Notizen',exact:true})).toHaveValue(draft);
-  const writes=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.calls.filter(command=>command==='save_preferences'));
-  expect(writes).toEqual([]);
   await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
@@ -901,10 +874,16 @@ test('Mehrfachfehler: Sichtbare Fehler behalten bei fehlgeschlagenen Wiederholun
   await page.locator('#columns-feedback .retry').click();
   remaining=['inventory','window'];
   await assertCombinedFailures(page,{remaining});
+  await setFailures(page,{inventory:false});
+  await page.locator('#inventory-feedback .retry').click();
+  await assertCombinedFailures(page,{remaining:['window']});
   await setFailures(page,{viewSave:true});
   await page.getByRole('separator',{name:'Breite der Seitenleiste',exact:true}).focus();
   await page.keyboard.press('ArrowRight');
-  remaining=['columns','inventory','window'];
+  await assertCombinedFailures(page,{remaining:['columns','window']});
+  await setFailures(page,{inventory:'daemon'});
+  await page.getByRole('button',{name:'Aktualisieren',exact:true}).click();
+  remaining=['inventory','columns','window'];
   await assertCombinedFailures(page,{remaining});
   await page.locator('#window-feedback .retry').click();
   await assertCombinedFailures(page,{remaining});
@@ -928,6 +907,12 @@ test('Mehrfachfehler: Ein sichtbarer Terminalfehler behält seine Position auch 
   await page.keyboard.press('ArrowRight');
   await page.locator('.sandbox').filter({hasText:'launcher-dev'}).click();
   await assertCombinedFailures(page,{remaining:['columns','action','window']});
+  await setFailures(page,{inventory:'missing'});
+  await page.getByRole('button',{name:'Aktualisieren',exact:true}).click();
+  await expect(page.locator('#action-feedback .retry')).toBeDisabled();
+  await setFailures(page,{inventory:null});
+  await page.locator('#inventory-feedback .retry').click();
+  await expect(page.locator('#inventory-feedback')).toHaveCount(0);
   await page.locator('#action-feedback .retry').click();
   await assertCombinedFailures(page,{remaining:['columns','action','window']});
   const launches=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.requests.filter(request=>request.command==='launch_sandbox').map(request=>request.args));
@@ -943,6 +928,34 @@ test('Mehrfachfehler: Ein sichtbarer Terminalfehler behält seine Position auch 
   await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
+for(const [first,second] of [['inventory','preferences'],['preferences','inventory']]){
+  test(`Daten bleiben nach erfolgreicher Prüfung von ${first} bis zur Prüfung von ${second} gesperrt`,async({page,baseURL},testInfo)=>{
+    const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name});
+    const draft='Noch nicht gespeicherte Notiz';
+    await page.getByRole('textbox',{name:'Notizen',exact:true}).fill(draft);
+    await setFailures(page,{preferences:'read',inventory:'daemon'});
+    await page.locator('.editor button').click();
+    await expect(page.locator('#preferences-feedback')).toBeVisible();
+    await page.getByRole('button',{name:'Aktualisieren',exact:true}).click();
+    await expect(page.locator('#inventory-feedback')).toBeVisible();
+    await assertDataSuspended(page);
+
+    await setFailures(page,{[first]:null});
+    await page.locator(`#${first}-feedback .retry`).click();
+    await expect(page.locator(`#${first}-feedback`)).toHaveCount(0);
+    await assertDataSuspended(page);
+    await expect(page.locator('.editor textarea')).toHaveValue(draft);
+
+    await setFailures(page,{[second]:null});
+    await page.locator(`#${second}-feedback .retry`).click();
+    await expect(page.locator(`#${second}-feedback`)).toHaveCount(0);
+    await expect(page.locator('.list')).toHaveJSProperty('inert',false);
+    await expect(page.getByRole('textbox',{name:'Notizen',exact:true})).toHaveValue(draft);
+    await expect(page.locator('.editor button')).toBeEnabled();
+    await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
+  });
+}
+
 test('Nicht lesbare Einstellungen bleiben nach erfolgreicher Sandbox-Abfrage ausgeblendet und werden nicht überschrieben',async({page,baseURL},testInfo)=>{
   const scenario=scenarioById('error-07-preferences-unreadable');
   const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario});
@@ -952,34 +965,6 @@ test('Nicht lesbare Einstellungen bleiben nach erfolgreicher Sandbox-Abfrage aus
   await expect(page.locator('.editor')).toHaveCount(0);
   await expect(page.getByRole('button',{name:'Neue Gruppe',exact:true,includeHidden:true})).toBeDisabled();
   const writes=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.calls.filter(command=>command==='save_preferences'||command==='save_view_preferences'));
-  expect(writes).toEqual([]);
-  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
-});
-
-test('SBX fehlt nach dem Laden: Daten werden ausgeblendet und nach Wiederholung mit ungespeicherten Eingaben angezeigt',async({page,baseURL},testInfo)=>{
-  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name});
-  await page.getByRole('button',{name:'Web',exact:true}).click();
-  await page.locator('.sandbox').filter({hasText:'web-portal'}).click();
-  const draft=fixtureData.responses.load_preferences.entries['web-portal'].note+'\nNoch nicht gespeichert.';
-  await page.getByRole('textbox',{name:'Notizen',exact:true}).fill(draft);
-  await setFailures(page,{inventory:'missing'});
-  await page.getByRole('button',{name:'Aktualisieren',exact:true}).click();
-  await assertSbxUnavailable(page);
-  await expect(page.locator('.editor textarea')).toHaveValue(draft);
-  await expect(page.getByRole('button',{name:'Alle Sandboxes',exact:true})).toBeDisabled();
-  await page.locator('#inventory-feedback .retry').click();
-  await assertSbxUnavailable(page);
-  await setFailures(page,{inventory:null});
-  await page.locator('#inventory-feedback .retry').click();
-  await expect(page.locator('#inventory-feedback')).toHaveCount(0);
-  await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
-  await expect(page.locator('.main h1')).toHaveText('Web');
-  await expect(page.getByRole('button',{name:'Web',exact:true})).toBeVisible();
-  await expect(page.locator('.sandbox.selected')).toContainText('web-portal');
-  await expect(page.locator('.editor')).toBeVisible();
-  await expect(page.getByRole('textbox',{name:'Notizen',exact:true})).toHaveValue(draft);
-  await expect(page.locator('.heading p')).toBeVisible();
-  const writes=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.calls.filter(command=>command==='save_preferences'));
   expect(writes).toEqual([]);
   await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
@@ -1002,8 +987,9 @@ for(const variant of ['timeout','invalid']){
   });
 }
 
-for(const variant of ['timeout','invalid']){
-  const assertFailure=variant.startsWith('invalid')?assertInvalidInventoryResponse:assertInventoryTimeout;
+for(const [variant,assertFailure] of Object.entries({
+  missing:assertSbxUnavailable,daemon:assertDockerUnavailable,timeout:assertInventoryTimeout,invalid:assertInvalidInventoryResponse,
+})){
   test(`Späterer Abfragefehler (${variant}) sperrt geladene Daten für Maus und Tastatur und erhält Eingaben bis zur erfolgreichen Prüfung`,async({page,baseURL},testInfo)=>{
     const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name});
     await page.getByRole('button',{name:'Web',exact:true}).click();
