@@ -8,9 +8,9 @@ import * as api from '../services/sbxApi';
 import {command,createGroup,deleteGroup,emptySettings,filterRows,groupHierarchy,groupNameExists,groupSections,moveSandbox,rowsFrom,settingsFromSnapshot,type Entry,type Filter,type GroupSection,type Row,type Sandbox,type Settings} from '../models/sandbox';
 
 import SandboxEditor from '../components/SandboxEditor';
-import useResizableColumns from '../components/useResizableColumns';
-import useTheme from '../components/useTheme';
-import useStartupWindow from '../components/useStartupWindow';
+import useResizableColumns from '../hooks/useResizableColumns';
+import useTheme from '../hooks/useTheme';
+import useStartupWindow from '../hooks/useStartupWindow';
 import Feedback,{type FeedbackAction} from '../components/Feedback';
 import {failure,keepFailureOrder,nextFailureSequence,isSbxUnavailable,isSbxVersionUnsupported,isSbxVersionUnknown,isDockerUnavailable,isInventoryTimeout,isInvalidInventoryResponse,isInvalidPreferences,isPreferencesReadError,type FailureKind,type FeedbackError} from '../models/feedback';
 import {appError,errorCode,type AppError} from '../models/errors';
