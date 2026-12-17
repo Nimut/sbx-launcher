@@ -3,7 +3,7 @@ import {Fragment,useCallback,useEffect,useMemo,useRef,useState,type DragEvent} f
 import {Box,Layers,Star,Folder,FolderPlus,Search,Terminal,ArrowUpRight,Pencil,Trash2,AlertCircle,CheckCircle2} from 'lucide-react';
 import {version} from '../../backend/tauri.conf.json';
 import * as api from '../services/sbxApi';
-import {deleteGroup,filterRows,firstVisibleSandbox,groupHierarchy,groupSections,moveSandbox,rowsFrom,sandboxTitle,type Filter,type Row,type Settings} from '../models/sandbox';
+import {filterRows,firstVisibleSandbox,groupHierarchy,groupSections,moveSandbox,rowsFrom,sandboxTitle,type Filter,type Row,type Settings} from '../models/sandbox';
 
 import CommandField from '../components/CommandField';
 import GroupCreationForm from '../components/GroupCreationForm';
@@ -12,6 +12,7 @@ import SandboxList from '../components/SandboxList';
 import SandboxStatus from '../components/SandboxStatus';
 import Toolbar from '../components/Toolbar';
 import useGroupCreation from '../hooks/useGroupCreation';
+import useGroupDeletion from '../hooks/useGroupDeletion';
 import useInventory from '../hooks/useInventory';
 import usePreferences from '../hooks/usePreferences';
 import useResizableColumns from '../hooks/useResizableColumns';
@@ -43,13 +44,10 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   const [collapsed,setCollapsed]=useState<Record<string,boolean>>({});
   const [actionError,setActionError]=useState<ActionFailure|null>(null);
   const [selectFirstAfterRefresh,setSelectFirstAfterRefresh]=useState(false);
-  const [groupDeleteErrors,setGroupDeleteErrors]=useState(()=>new Map<string,FeedbackError>());
-  const groupDeleteFocus=useRef<string|null>(null);
   const [searchCollapsed,setSearchCollapsed]=useState<Record<string,boolean>>({});
   const addGroupButton=useRef<HTMLButtonElement>(null);
   const groupNameInput=useRef<HTMLInputElement>(null);
   const [editingGroups,setEditingGroups]=useState(false);
-  const [groupToDelete,setGroupToDelete]=useState<string|null>(null);
   const [draggedSandbox,setDraggedSandbox]=useState<Row|null>(null);
   const [dropTarget,setDropTarget]=useState<string|null>(null);
   const [sidebar,setSidebar]=useState(true);
@@ -71,6 +69,9 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   const organization=useSandboxOrganization(editing);
   const groupCreation=useGroupCreation(editing);
   const {parent:parentGroup,error:groupCreateError,nameConflict}=groupCreation;
+  const groups=useMemo(()=>groupHierarchy(settings),[settings]);
+  const groupDeletion=useGroupDeletion({...editing,groups,setFilter,setCollapsed,setSearchCollapsed});
+  const {pendingId:groupToDelete,errors:groupDeleteErrors,lastFailedId}=groupDeletion;
   const columns=useResizableColumns(sidebar,initialView.columns,ready,reportReadError);
   const groupCreateInSidebar=sidebar&&!inventoryBlocked;
   useEffect(()=>{
@@ -80,12 +81,11 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     }
   },[groupCreateError,groupCreateInSidebar,nameConflict]);
   useEffect(()=>{
-    if(groupDeleteFocus.current&&sidebar){
-      columns.appRef.current?.querySelector(`[id="${groupDeleteFeedbackId(groupDeleteFocus.current)}"]`)?.scrollIntoView({block:'nearest',inline:'nearest'});
+    if(lastFailedId&&sidebar){
+      columns.appRef.current?.querySelector(`[id="${groupDeleteFeedbackId(lastFailedId)}"]`)?.scrollIntoView({block:'nearest',inline:'nearest'});
     }
-  },[groupDeleteErrors,sidebar]);
+  },[groupDeleteErrors,lastFailedId,sidebar]);
   const rows=useMemo(()=>rowsFrom(items,settings),[items,settings]);
-  const groups=useMemo(()=>groupHierarchy(settings),[settings]);
   const visible=useMemo(()=>filterRows(rows,filter,search,groups),[rows,filter,search,groups]);
   const counts=useMemo(()=>{
     const totals=new Map<string,number>();
@@ -129,37 +129,8 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     columns.restoreSizes(view.columns);
   }
   function toggleGroupForm(){
-    if(parentGroup===null)setGroupToDelete(null);
+    if(parentGroup===null)groupDeletion.cancel();
     groupCreation.toggle(filter);
-  }
-  async function removeGroup(groupId:string){
-    if(busy||!ready||inventoryBlocked)return;
-    setGroupToDelete(null);
-    if(!groups.has(groupId)){
-      setGroupDeleteErrors(current=>new Map([...current].filter(([id])=>groups.has(id))));
-      return;
-    }
-    const parent=groups.get(groupId)?.ancestors.at(-1);
-    const next=deleteGroup(settings,groupId);
-    const remaining=new Set(next.groups);
-    function keepRemaining(current:Record<string,boolean>){
-      return Object.fromEntries(Object.entries(current).filter(([group])=>group===''||remaining.has(group)));
-    }
-    setBusy(true);setMessage('');
-    try{
-      if(!await preferences.save(next))return;
-      setGroupDeleteErrors(current=>new Map([...current].filter(([id])=>remaining.has(id))));
-      setFilter(current=>current.kind==='group'&&!remaining.has(current.group)
-        ? parent&&remaining.has(parent) ? {kind:'group',group:parent} : {kind:'all'}
-        : current);
-      setCollapsed(keepRemaining);
-      setSearchCollapsed(keepRemaining);
-    }catch(e){
-      const issue=failure('group-delete',e);
-      groupDeleteFocus.current=groupId;
-      setGroupDeleteErrors(current=>new Map(current).set(groupId,keepFailureOrder({...issue,title:`${issue.title}: ${groupLabel(groupId)}`},current.get(groupId))));
-    }
-    finally{setBusy(false);}
   }
   function startSandboxDrag(event:DragEvent<HTMLButtonElement>, sandbox:Row){
     event.dataTransfer.effectAllowed='move';
@@ -202,7 +173,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     setSearch(value);
     setSearchCollapsed({});
   }
-  function nav(f:Filter){setFilter(f);updateSearch('');if(!groupCreateError&&!busy)groupCreation.cancel();setGroupToDelete(null);}
+  function nav(f:Filter){setFilter(f);updateSearch('');if(!groupCreateError&&!busy)groupCreation.cancel();groupDeletion.cancel();}
   const groupFormProps={
     inputRef:groupNameInput,name:groupCreation.name,busy,canSave:groupCreation.canSave,nameConflict,
     onNameChange:groupCreation.changeName,onSave:groupCreation.save,
@@ -234,7 +205,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     error:missingInDetails&&row?.name===name?issue:{...issue,title:`${issue.title}: ${name}`},
     onRetry:refresh,retryLabel:'Liste aktualisieren'});
   if(groupCreateError)notices.push({id:'group-create-feedback',error:groupCreateError,onRetry:nameConflict?undefined:groupCreation.save});
-  for(const [groupId,issue] of groupDeleteErrors)notices.push({id:groupDeleteFeedbackId(groupId),error:issue,onRetry:()=>void removeGroup(groupId)});
+  for(const [groupId,issue] of groupDeleteErrors)notices.push({id:groupDeleteFeedbackId(groupId),error:issue,onRetry:()=>void groupDeletion.retry(groupId)});
   const organizationInDetails=Boolean(!inventoryHidden&&row&&preferencesLoaded);
   for(const [name,error] of organization.errors){
     notices.push({id:`organization-feedback-${name}`,
@@ -261,7 +232,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
           <button className="icon-btn" title={editingGroups?'Bearbeitung beenden':'Gruppen bearbeiten'}
             aria-label="Gruppen bearbeiten" aria-pressed={editingGroups}
             disabled={!ready||busy||(!editingGroups&&!groups.size)}
-            onClick={()=>{setEditingGroups(!editingGroups);setGroupToDelete(null);}}><Pencil size={16}/></button>
+            onClick={()=>{setEditingGroups(!editingGroups);groupDeletion.cancel();}}><Pencil size={16}/></button>
           <button ref={addGroupButton} className="icon-btn" title="Neue Gruppe" aria-label="Neue Gruppe" aria-expanded={parentGroup!==null}
             disabled={!ready||busy} onClick={toggleGroupForm}><FolderPlus size={17}/></button>
         </div>
@@ -281,15 +252,9 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
             aria-label={groupToDelete===g.id?`Löschen von ${g.path} und allen Untergruppen bestätigen`:`Gruppe ${g.path} löschen`}
             data-confirm-delete={groupToDelete===g.id||undefined}
             disabled={!ready||busy}
-            onBlur={()=>setGroupToDelete(current=>current===g.id?null:current)}
-            onKeyDown={event=>{if(event.key==='Escape')setGroupToDelete(null);}}
-            onClick={()=>{
-              if(groupToDelete===g.id)removeGroup(g.id);
-              else {
-                groupCreation.cancel();
-                setGroupToDelete(g.id);
-              }
-            }}><Trash2 size={15}/></button>}
+            onBlur={()=>groupDeletion.cancel(g.id)}
+            onKeyDown={event=>{if(event.key==='Escape')groupDeletion.cancel();}}
+            onClick={()=>{groupCreation.cancel();groupDeletion.request(g.id);}}><Trash2 size={15}/></button>}
         </div>
         {parentGroup===g.id&&<GroupCreationForm {...groupFormProps} depth={g.ancestors.length+1}/>}
       </Fragment>)}

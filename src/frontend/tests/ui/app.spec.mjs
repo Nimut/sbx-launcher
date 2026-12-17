@@ -1872,6 +1872,23 @@ test('Erstmaliger Theme-Speicherfehler erhält den unabhängigen SBX-Fehler und 
   await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
+test('Escape und Fokusverlust brechen die Löschbestätigung einer Gruppe ohne Schreibzugriff ab',async({page,baseURL},testInfo)=>{
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name});
+  await page.getByRole('button',{name:'Gruppen bearbeiten',exact:true}).click();
+  const remove=page.getByRole('button',{name:'Gruppe Web löschen',exact:true});
+  const confirm=page.getByRole('button',{name:'Löschen von Web und allen Untergruppen bestätigen',exact:true});
+  for(const key of ['Escape','Tab']){
+    await remove.click();
+    await expect(confirm).toBeFocused();
+    await confirm.press(key);
+    await expect(remove).toBeVisible();
+    await expect(confirm).toHaveCount(0);
+  }
+  await expect(remove).not.toBeFocused();
+  expect(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.calls.filter(command=>command==='save_preferences'))).toHaveLength(0);
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
+});
+
 test('Gruppen-Löschfehler erhält Gruppen und Metadaten bis zur bestätigten Speicherung und sperrt doppelte Wiederholungen',async({page,baseURL},testInfo)=>{
   const scenario=scenarioById('error-21-delete-group');
   const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario});
