@@ -6,6 +6,7 @@ import type {Sandbox} from '../models/sandbox';
 import {inventory} from '../services/sbxApi';
 
 export type RefreshSource = 'manual'|'automatic';
+type RefreshRequest = RefreshSource|'afterChange';
 
 export default function useInventory(onRefreshed:(hadMissingSandboxes:boolean)=>void) {
   const [items,setItems] = useState<Sandbox[]>([]);
@@ -14,7 +15,7 @@ export default function useInventory(onRefreshed:(hadMissingSandboxes:boolean)=>
   const [error,setError] = useState<(AppError & {sequence:number})|null>(null);
   const [missingSandboxErrors,setMissingSandboxErrors] = useState<ReadonlyMap<string,FeedbackError>>(()=>new Map());
   const missingRef = useRef(missingSandboxErrors);
-  const refreshRef = useRef<(()=>Promise<void>)|null>(null);
+  const refreshRef = useRef<((request:RefreshRequest)=>Promise<Sandbox[]|undefined>)|null>(null);
 
   const lastFailure=useRef<AppError|null>(null);
   const reportInventoryError=useCallback((cause:unknown)=>{
@@ -35,16 +36,22 @@ export default function useInventory(onRefreshed:(hadMissingSandboxes:boolean)=>
 
   useEffect(()=>{
     let active = true;
-    let inFlight = false;
+    let inFlight:Promise<Sandbox[]|undefined>|null = null;
 
-    async function refresh(source:RefreshSource) {
+    async function refresh(request:RefreshRequest) {
+      // Only a query started after the change can confirm the new inventory.
+      if(request==='afterChange'&&inFlight)await inFlight;
       if(!active)return;
       if(inFlight){
-        if(source==='manual')setRefreshSource('manual');
-        return;
+        if(request!=='automatic')setRefreshSource('manual');
+        return inFlight;
       }
-      inFlight = true;
-      setRefreshSource(source);
+      setRefreshSource(request==='automatic'?'automatic':'manual');
+      inFlight = load();
+      return inFlight;
+    }
+
+    async function load() {
       const missingAtStart = missingRef.current;
       // A launch may detect a stopped daemon while an older refresh is still pending.
       const failureAtStart = lastFailure.current;
@@ -64,15 +71,16 @@ export default function useInventory(onRefreshed:(hadMissingSandboxes:boolean)=>
           updateMissing(remaining);
         }
         onRefreshed(missingAtStart.size>0);
+        return data;
       } catch(cause) {
         if(active&&lastFailure.current===failureAtStart)reportInventoryError(cause);
       } finally {
-        inFlight = false;
+        inFlight = null;
         if(active)setRefreshSource(null);
       }
     }
 
-    refreshRef.current = ()=>refresh('manual');
+    refreshRef.current = refresh;
     void refresh('automatic');
     const timer = window.setInterval(()=>{
       if(!lastFailure.current)void refresh('automatic');
@@ -87,7 +95,8 @@ export default function useInventory(onRefreshed:(hadMissingSandboxes:boolean)=>
   return {
     items,updatedAt,refreshSource,error,reportInventoryError,
     loading:updatedAt===null&&error===null,
-    refresh:()=>void refreshRef.current?.(),
+    refresh:()=>void refreshRef.current?.('manual'),
+    refreshAfterChange:async()=>refreshRef.current?.('afterChange'),
     missingSandboxErrors,rememberMissing,
     isMissing:(name:string)=>missingRef.current.has(name),
   };
