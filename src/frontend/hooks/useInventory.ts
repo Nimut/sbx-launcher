@@ -5,10 +5,12 @@ import {nextFailureSequence,type FeedbackError} from '../models/feedback';
 import type {Sandbox} from '../models/sandbox';
 import {inventory} from '../services/sbxApi';
 
+export type RefreshSource = 'manual'|'automatic';
+
 export default function useInventory(onRefreshed:(hadMissingSandboxes:boolean)=>void) {
   const [items,setItems] = useState<Sandbox[]>([]);
   const [updatedAt,setUpdatedAt] = useState<number|null>(null);
-  const [refreshing,setRefreshing] = useState(true);
+  const [refreshSource,setRefreshSource] = useState<RefreshSource|null>('automatic');
   const [error,setError] = useState<(AppError & {sequence:number})|null>(null);
   const [missingSandboxErrors,setMissingSandboxErrors] = useState<ReadonlyMap<string,FeedbackError>>(()=>new Map());
   const missingRef = useRef(missingSandboxErrors);
@@ -28,10 +30,14 @@ export default function useInventory(onRefreshed:(hadMissingSandboxes:boolean)=>
     let inFlight = false;
     let failed = false;
 
-    async function refresh() {
-      if(!active||inFlight)return;
+    async function refresh(source:RefreshSource) {
+      if(!active)return;
+      if(inFlight){
+        if(source==='manual')setRefreshSource('manual');
+        return;
+      }
       inFlight = true;
-      setRefreshing(true);
+      setRefreshSource(source);
       const missingAtStart = missingRef.current;
       try {
         const data = await inventory();
@@ -57,14 +63,14 @@ export default function useInventory(onRefreshed:(hadMissingSandboxes:boolean)=>
         setError(previous=>({...issue,sequence:previous?.sequence??sequence}));
       } finally {
         inFlight = false;
-        if(active)setRefreshing(false);
+        if(active)setRefreshSource(null);
       }
     }
 
-    refreshRef.current = refresh;
-    void refresh();
+    refreshRef.current = ()=>refresh('manual');
+    void refresh('automatic');
     const timer = window.setInterval(()=>{
-      if(!failed)void refresh();
+      if(!failed)void refresh('automatic');
     },appConfig.sbx.refreshIntervalMs);
     return ()=>{
       active = false;
@@ -74,7 +80,7 @@ export default function useInventory(onRefreshed:(hadMissingSandboxes:boolean)=>
   },[onRefreshed]);
 
   return {
-    items,updatedAt,refreshing,error,
+    items,updatedAt,refreshSource,error,
     loading:updatedAt===null&&error===null,
     refresh:()=>void refreshRef.current?.(),
     missingSandboxErrors,rememberMissing,

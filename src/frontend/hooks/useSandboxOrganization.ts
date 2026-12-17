@@ -5,7 +5,7 @@ import type {SandboxEditOptions} from './usePreferences';
 
 type Draft = {entry:Entry;base:Entry};
 
-export default function useSandboxOrganization({settings,updateEntry,disabled,setBusy,setMessage}:SandboxEditOptions) {
+export default function useSandboxOrganization({settings,updateEntry,disabled,setActivity,setMessage}:SandboxEditOptions) {
   const [drafts,setDrafts] = useState(()=>new Map<string,Draft>());
   const [errors,setErrors] = useState(()=>new Map<string,FeedbackError>());
 
@@ -46,7 +46,7 @@ export default function useSandboxOrganization({settings,updateEntry,disabled,se
       clearError(name);
       return;
     }
-    setBusy(true);
+    setActivity('saveOrganization');
     setMessage('');
     try {
       if(!await updateEntry(name,changes))return;
@@ -64,7 +64,7 @@ export default function useSandboxOrganization({settings,updateEntry,disabled,se
       const issue = failure('organization',cause);
       setErrors(current=>new Map(current).set(name,keepFailureOrder(issue,current.get(name))));
     } finally {
-      setBusy(false);
+      setActivity(null);
     }
   }
 

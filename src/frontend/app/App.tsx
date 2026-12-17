@@ -28,10 +28,9 @@ import type {Theme,ViewSettings} from '../models/view';
 type AppProps = {settings:Settings|null;initialView:ViewSettings;initialTheme:Theme;preferencesError?:AppError;initialThemeSave?:Promise<void>};
 
 export default function App({settings:initialSettings,initialView,initialTheme,preferencesError:initialPreferencesError,initialThemeSave}:AppProps){
-  const [preferencesBusy,setPreferencesBusy]=useState(false);
   const [message,setMessage]=useState('');
-  const preferences=usePreferences({initialSettings,initialError:initialPreferencesError,busy:preferencesBusy,setBusy:setPreferencesBusy,setMessage});
-  const {settings,loaded:preferencesLoaded,ready,error:preferencesError,recreateError,reportReadError}=preferences;
+  const preferences=usePreferences({initialSettings,initialError:initialPreferencesError,setMessage});
+  const {settings,loaded:preferencesLoaded,ready,busy:preferencesBusy,error:preferencesError,recreateError,reportReadError}=preferences;
   const themeState=useTheme(initialTheme,ready,reportReadError,initialThemeSave);
   const {theme,toggleTheme}=themeState;
   const [filter,setFilter]=useState<Filter>({kind:'all'}),[search,setSearch]=useState(''),[selected,setSelected]=useState('');
@@ -44,7 +43,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     if(hadMissingSandboxes)setSelectFirstAfterRefresh(true);
   },[]);
   const {
-    items,loading,refreshing,updatedAt,error,refresh,
+    items,loading,refreshSource,updatedAt,error,refresh,
     missingSandboxErrors,rememberMissing,isMissing,
   }=useInventory(onInventoryRefreshed);
   const availability=inventoryAvailability({
@@ -57,7 +56,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   const terminal=useSandboxLaunch('start',launchOptions);
   const shell=useSandboxLaunch('shell',launchOptions);
   const clipboard=useSandboxClipboard({disabled:inventoryBlocked,setMessage});
-  const editing={settings,disabled:preferencesBusy||!ready||inventoryBlocked,setBusy:setPreferencesBusy,setMessage};
+  const editing={settings,disabled:preferencesBusy||!ready||inventoryBlocked,setActivity:preferences.setActivity,setMessage};
   const sandboxEditing={...editing,updateEntry:preferences.updateEntry};
   const organization=useSandboxOrganization(sandboxEditing);
   const move=useSandboxMove(sandboxEditing);
@@ -98,12 +97,11 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
       retry:()=>void preferences.retry(restoreView),
       recreate:()=>void preferences.recreate(items,{theme,columns:columns.sizes}),
     },
-    inventory:{error,loaded:updatedAt!==null,refreshing,refresh,missingSandboxErrors},
+    inventory:{error,loaded:updatedAt!==null,refreshing:refreshSource!==null,refresh,missingSandboxErrors},
     theme:themeState,columns,move,launches:[terminal,shell],clipboardError:clipboard.error,
     groupCreation,groupDeletion,organization,
   });
   useStartupWindow(themeState.windowReady&&(!loading||notices.all.length>0));
-  const busy=preferencesBusy||terminal.busy||shell.busy||clipboard.busy;
   return <div ref={columns.appRef} style={columns.style} data-resizing={columns.resizing||undefined} data-sbx-unavailable={inventoryHidden||undefined} data-inventory-suspended={inventorySuspended||undefined} className={'app'+(!sidebar?' sidebar-hidden':'')+(columns.detailsBelow?' details-below':'')}>
     <Toolbar theme={theme} onToggleTheme={toggleTheme}
       onToggleSidebar={()=>setSidebar(current=>!current)} onRefresh={refresh}/>
@@ -126,6 +124,9 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     <SandboxDetails row={row} groups={groups} availability={availability} missing={missingSandboxErrors.has(selected)}
       terminal={terminal} shell={shell} clipboard={clipboard} notices={notices}
       organization={preferencesLoaded?organization:null} editingDisabled={editing.disabled}/>
-    <Footer notices={notices.all} refreshing={refreshing} busy={busy} message={message} updatedAt={updatedAt}/>
+    <Footer latestNotice={notices.all[0]} message={message} updatedAt={updatedAt}
+      refreshSource={refreshSource} preferenceActivity={preferences.activity}
+      terminalBusy={terminal.busy} shellBusy={shell.busy} copying={clipboard.copying}
+      savingTheme={themeState.saving} applyingWindow={themeState.applyingWindow} savingColumns={columns.saving}/>
   </div>;
 }

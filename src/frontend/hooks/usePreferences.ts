@@ -5,10 +5,12 @@ import {emptySettings,settingsFromSnapshot,type Entry,type Sandbox,type Settings
 import type {ViewSettings} from '../models/view';
 import {createGroup,deleteGroup,loadPreferences,recreatePreferences,updateSandboxEntry} from '../services/sbxApi';
 
+export type PreferenceActivity = 'load'|'recreate'|'createGroup'|'deleteGroup'|'moveSandbox'|'saveOrganization';
+
 export type PreferenceEditOptions = {
   settings:Settings;
   disabled:boolean;
-  setBusy:(busy:boolean)=>void;
+  setActivity:(activity:PreferenceActivity|null)=>void;
   setMessage:(message:string)=>void;
 };
 
@@ -19,12 +21,12 @@ export type SandboxEditOptions = PreferenceEditOptions & {
 type Options = {
   initialSettings:Settings|null;
   initialError?:AppError;
-  busy:boolean;
-  setBusy:(busy:boolean)=>void;
   setMessage:(message:string)=>void;
 };
 
-export default function usePreferences({initialSettings,initialError,busy,setBusy,setMessage}:Options) {
+export default function usePreferences({initialSettings,initialError,setMessage}:Options) {
+  const [activity,setActivity] = useState<PreferenceActivity|null>(null);
+  const busy = activity!==null;
   const [saved,setSaved] = useState(initialSettings);
   const [error,setError] = useState<FeedbackError|null>(()=>
     initialError||initialSettings===null ? failure('preferences',initialError) : null);
@@ -67,7 +69,7 @@ export default function usePreferences({initialSettings,initialError,busy,setBus
 
   async function retry(restoreView:(view:ViewSettings)=>void) {
     if(busy)return;
-    setBusy(true);
+    setActivity('load');
     setRecreateError(null);
     try {
       const {view,...next} = await loadPreferences();
@@ -79,13 +81,13 @@ export default function usePreferences({initialSettings,initialError,busy,setBus
       const issue = failure('preferences',cause);
       setError(previous=>keepFailureOrder(issue,previous));
     } finally {
-      setBusy(false);
+      setActivity(null);
     }
   }
 
   async function recreate(items:Sandbox[],view:ViewSettings) {
     if(busy)return;
-    setBusy(true);
+    setActivity('recreate');
     setRecreateError(null);
     try {
       const snapshot = settingsFromSnapshot(items,settings);
@@ -96,9 +98,9 @@ export default function usePreferences({initialSettings,initialError,busy,setBus
     } catch(cause) {
       setRecreateError(keepFailureOrder(failure('recreate',cause),recreateError));
     } finally {
-      setBusy(false);
+      setActivity(null);
     }
   }
 
-  return {settings,loaded,ready,error,recreateError,addGroup,removeGroup,updateEntry,retry,recreate,reportReadError};
+  return {settings,loaded,ready,activity,setActivity,busy,error,recreateError,addGroup,removeGroup,updateEntry,retry,recreate,reportReadError};
 }

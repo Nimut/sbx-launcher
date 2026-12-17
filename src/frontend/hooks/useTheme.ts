@@ -10,6 +10,8 @@ export default function useTheme(initialTheme:Theme, persist:boolean, reportRead
   const [theme,setTheme] = useState(initialTheme);
   const [storageError,setStorageError] = useState<FeedbackError|null>(null);
   const latestSave = useRef(initialThemeSave);
+  const [saving,setSaving] = useState(false);
+  const [applyingWindow,setApplyingWindow] = useState(false);
   const [windowError,setWindowError] = useState<FeedbackError|null>(null);
   const [retryAttempt,setRetryAttempt] = useState(0);
   const [windowReady,setWindowReady] = useState(!isTauri());
@@ -25,16 +27,24 @@ export default function useTheme(initialTheme:Theme, persist:boolean, reportRead
           const issue=failure('window',error);
           setWindowError(previous=>keepFailureOrder(issue,previous));
         }
-      }).finally(()=>{if(active)setWindowReady(true);});
+      }).finally(()=>{
+        if(active){
+          setWindowReady(true);
+          setApplyingWindow(false);
+        }
+      });
     }
     return ()=>{active=false;};
   },[theme,retryAttempt]);
 
   function trackSave(save:Promise<void>) {
     void save.then(()=>{
-      if (latestSave.current===save) setStorageError(null);
+      if (latestSave.current!==save) return;
+      setSaving(false);
+      setStorageError(null);
     },error=>{
       if (latestSave.current!==save) return;
+      setSaving(false);
       const issue=failure('theme',error);
       setStorageError(previous=>keepFailureOrder(issue,previous));
       reportReadError(error);
@@ -47,6 +57,7 @@ export default function useTheme(initialTheme:Theme, persist:boolean, reportRead
 
   function persistTheme(next:Theme) {
     if (!persist) return;
+    setSaving(true);
     latestSave.current = saveViewPreferences({theme:next});
     trackSave(latestSave.current);
   }
@@ -57,6 +68,7 @@ export default function useTheme(initialTheme:Theme, persist:boolean, reportRead
 
   function toggleTheme() {
     const next = theme==='dark' ? 'light' : 'dark';
+    setApplyingWindow(isTauri());
     setTheme(next);
     persistTheme(next);
   }
@@ -66,8 +78,10 @@ export default function useTheme(initialTheme:Theme, persist:boolean, reportRead
   }
 
   function retryWindow() {
-    if (windowError) setRetryAttempt(attempt=>attempt+1);
+    if (!windowError) return;
+    setApplyingWindow(true);
+    setRetryAttempt(attempt=>attempt+1);
   }
 
-  return {theme,restoreTheme,toggleTheme,retryStorage,retryWindow,windowReady,errors:[storageError,windowError].filter((error):error is FeedbackError=>error!==null)};
+  return {theme,saving,applyingWindow,restoreTheme,toggleTheme,retryStorage,retryWindow,windowReady,errors:[storageError,windowError].filter((error):error is FeedbackError=>error!==null)};
 }

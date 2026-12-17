@@ -13,7 +13,7 @@ type Options = PreferenceEditOptions & {
 };
 
 export default function useGroupDeletion({
-  removeGroup,disabled,setBusy,setMessage,groups,setFilter,setCollapsed,setSearchCollapsed,
+  removeGroup,disabled,setActivity,setMessage,groups,setFilter,setCollapsed,setSearchCollapsed,
 }:Options) {
   const [pendingId,setPendingId] = useState<string|null>(null);
   const [errors,setErrors] = useState(()=>new Map<string,FeedbackError>());
@@ -38,7 +38,7 @@ export default function useGroupDeletion({
       return;
     }
 
-    setBusy(true);
+    setActivity('deleteGroup');
     setMessage('');
     try {
       const next = await removeGroup(groupId);
@@ -62,7 +62,7 @@ export default function useGroupDeletion({
       setLastFailedId(groupId);
       setErrors(current=>new Map(current).set(groupId,keepFailureOrder(error,current.get(groupId))));
     } finally {
-      setBusy(false);
+      setActivity(null);
     }
   }
 

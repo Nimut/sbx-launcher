@@ -9,12 +9,12 @@ type Options = {
 };
 
 export default function useSandboxClipboard({disabled,setMessage}:Options) {
-  const [busy,setBusy] = useState(false);
+  const [copying,setCopying] = useState<CommandKind|null>(null);
   const [error,setError] = useState<CommandFailure|null>(null);
 
   async function copy(sandbox:string,kind:CommandKind,text:string) {
-    if(busy||disabled)return;
-    setBusy(true);
+    if(copying||disabled)return;
+    setCopying(kind);
     setMessage('');
     setError(null);
     try {
@@ -25,9 +25,9 @@ export default function useSandboxClipboard({disabled,setMessage}:Options) {
       const issue = keepFailureOrder(failure('clipboard',cause),previous);
       setError({...issue,sandbox,commandKind:kind});
     } finally {
-      setBusy(false);
+      setCopying(null);
     }
   }
 
-  return {copy,error,busy};
+  return {copy,error,copying,busy:copying!==null};
 }

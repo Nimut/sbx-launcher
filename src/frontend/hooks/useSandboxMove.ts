@@ -5,12 +5,12 @@ import type {SandboxEditOptions} from './usePreferences';
 
 type FailedMove = {name:string;group:string;error:FeedbackError};
 
-export default function useSandboxMove({settings,updateEntry,disabled,setBusy,setMessage}:SandboxEditOptions) {
+export default function useSandboxMove({settings,updateEntry,disabled,setActivity,setMessage}:SandboxEditOptions) {
   const [failed,setFailed] = useState<FailedMove|null>(null);
 
   async function moveToGroup(name:string,group:string) {
     if(disabled||!canMoveSandbox(settings,name,group))return;
-    setBusy(true);
+    setActivity('moveSandbox');
     setMessage('');
     try {
       if(await updateEntry(name,{group})&&failed?.name===name)setFailed(null);
@@ -19,7 +19,7 @@ export default function useSandboxMove({settings,updateEntry,disabled,setBusy,se
       const error = keepFailureOrder(failure('save',cause),previous);
       setFailed({name,group,error:{...error,title:`${error.title}: ${name}`}});
     } finally {
-      setBusy(false);
+      setActivity(null);
     }
   }
 

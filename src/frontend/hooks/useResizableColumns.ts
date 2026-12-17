@@ -29,6 +29,7 @@ export default function useResizableColumns(sidebar:boolean,initial:ColumnSizes|
   const [adjusted,setAdjusted] = useState<{available:number;widths:Widths}|null>(null);
   const [limits,setLimits] = useState({available:Infinity,bodyHeight:Infinity});
   const [resizing,setResizing] = useState<Side|null>(null);
+  const [pendingSaves,setPendingSaves] = useState(0);
   const [error,setError] = useState<FeedbackError|null>(null);
   const {available,bodyHeight} = limits;
   const detailsBelow = available<minimum.details+(sidebar ? minimum.sidebar : 0);
@@ -84,6 +85,7 @@ export default function useResizableColumns(sidebar:boolean,initial:ColumnSizes|
   async function saveSizes(keys:Dimension[]) {
     if (!persist||!keys.length) return;
     const columns = Object.fromEntries(keys.map(key=>[key,latest.current[key]]));
+    setPendingSaves(count=>count+1);
     try {
       await saveViewPreferences({columns});
       for (const key of keys) failed.current.delete(key);
@@ -93,6 +95,8 @@ export default function useResizableColumns(sidebar:boolean,initial:ColumnSizes|
       const issue = failure('columns',error);
       setError(previous=>keepFailureOrder(issue,previous));
       reportReadError(error);
+    } finally {
+      setPendingSaves(count=>count-1);
     }
   }
 
@@ -183,5 +187,5 @@ export default function useResizableColumns(sidebar:boolean,initial:ColumnSizes|
   const style = {
     '--sidebar-width':`${widths.sidebar}px`,'--details-width':`${widths.details}px`,'--details-height':`${detailsHeight}px`,
   } as CSSProperties;
-  return {appRef,mainRef,style,resizing,error,retry:()=>void saveSizes([...failed.current]),restoreSizes,detailsBelow,handleProps,sizes:preferred};
+  return {appRef,mainRef,style,resizing,saving:pendingSaves>0,error,retry:()=>void saveSizes([...failed.current]),restoreSizes,detailsBelow,handleProps,sizes:preferred};
 }

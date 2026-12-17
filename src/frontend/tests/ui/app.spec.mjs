@@ -105,7 +105,10 @@ test('Ziehen einer Sandbox in eine Untergruppe aktualisiert Liste und Details un
   const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name});
   const sandbox=page.locator('.sandbox[data-sandbox-name="web-portal"]');
   await sandbox.click();
+  await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.saving=true;});
   await sandbox.dragTo(page.getByRole('button',{name:'Web › Backend',exact:true}));
+  await expect(footer(page)).toHaveText('Sandbox wird verschoben …');
+  await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishSaving());
 
   const backend=page.locator('.group-section').filter({has:page.locator(':scope > .section-title').filter({hasText:'Backend'})});
   await expect(backend.locator('.sandbox.selected')).toHaveAttribute('data-sandbox-name','web-portal');
@@ -182,6 +185,52 @@ for(const changedGroup of [false,true]){
   });
 }
 
+test('Manuelle Aktionen haben Vorrang vor der automatischen Aktualisierung',async({page,baseURL},testInfo)=>{
+  await page.clock.install();
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name});
+  await page.evaluate(()=>{Object.assign(window.__SBX_SCREENSHOTS__,{loading:true,launching:{start:true}});});
+  await page.clock.fastForward(appConfig.sbx.refreshIntervalMs);
+  await expect(footer(page)).toHaveText('Sandboxes werden aktualisiert …');
+  await page.getByRole('button',{name:'Öffnen',exact:true}).click();
+  await expect(footer(page)).toHaveText('Terminal wird geöffnet …');
+
+  await page.getByRole('button',{name:'Aktualisieren',exact:true}).click();
+  await expect(footer(page)).toHaveText('Sandboxes werden aktualisiert …');
+  expect((await apiCallCounts(page)).inventory).toBe(2);
+  await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishLoading());
+  await expect(footer(page)).toHaveText('Terminal wird geöffnet …');
+  await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishLaunch.start());
+  await expect(footer(page)).toHaveText('Terminalstart angefordert.');
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
+});
+
+test('Die Statuszeile zeigt während einer manuellen Aktion deren Fortschritt und danach den neuesten aktiven Fehler',async({page,baseURL},testInfo)=>{
+  await page.clock.install();
+  const scenario=scenarioById('error-09-save-group');
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario});
+  await scenario.run(page);
+  await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.loading=true;});
+  await page.clock.fastForward(appConfig.sbx.refreshIntervalMs);
+  await page.waitForFunction(()=>typeof window.__SBX_SCREENSHOTS__.finishLoading==='function');
+  await expect(footer(page)).toHaveText('Gruppe nicht gespeichert');
+  for(const fails of [false,true]){
+    await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.launching.start=true;});
+    await setFailures(page,{launch:fails});
+    await page.getByRole('button',{name:'Öffnen',exact:true}).click();
+    await expect(footer(page)).toHaveText('Terminal wird geöffnet …');
+    await expect(page.locator('footer .feedback-error-icon')).toHaveCount(0);
+    await expect(page.locator('#group-create-feedback')).toBeVisible();
+    await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishLaunch.start());
+    await expect(footer(page)).toHaveText(fails?'Terminalstart fehlgeschlagen':'Gruppe nicht gespeichert');
+    await expect(page.locator('footer .feedback-error-icon')).toBeVisible();
+  }
+  await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishLoading());
+  await setFailures(page,{launch:false});
+  await page.locator('#launch-feedback .retry').click();
+  await expect(footer(page)).toHaveText('Gruppe nicht gespeichert');
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
+});
+
 for(const first of ['start','shell']){
   const second=first==='start'?'shell':'start';
   const labels={start:'Öffnen',shell:'Linux-Shell'};
@@ -196,10 +245,11 @@ for(const first of ['start','shell']){
     await button(second).click();
     await expect(button(second)).toBeDisabled();
     await expect(button(first)).toBeDisabled();
+    await expect(footer(page)).toHaveText('Terminal wird geöffnet …');
     await page.evaluate(kind=>window.__SBX_SCREENSHOTS__.finishLaunch[kind](),second);
     await expect(button(second)).toBeEnabled();
     await expect(button(first)).toBeDisabled();
-    await expect(footer(page)).toHaveText('Vorgang wird ausgeführt …');
+    await expect(footer(page)).toHaveText(first==='start'?'Terminal wird geöffnet …':'Linux-Shell wird geöffnet …');
     await page.evaluate(kind=>window.__SBX_SCREENSHOTS__.finishLaunch[kind](),first);
     await expect(button(first)).toBeEnabled();
     const launches=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.requests.filter(r=>r.command==='launch_sandbox').map(r=>r.args));
@@ -218,7 +268,7 @@ test('Terminal- und Shellfehler lassen sich nach parallelen Starts einzeln wiede
   await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishLaunch.shell());
   await expect(page.locator('#shell-feedback')).toBeVisible();
   await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishLaunch.start());
-  await expect(footer(page)).toHaveText('Terminalstart fehlgeschlagen · Shellstart fehlgeschlagen');
+  await expect(footer(page)).toHaveText('Terminalstart fehlgeschlagen');
   await setFailures(page,{launch:false});
   await page.locator('#details #launch-feedback .retry').click();
   await expect(page.locator('#launch-feedback')).toHaveCount(0);
@@ -235,10 +285,10 @@ test('Docker-Fehler bleibt nach Abschluss eines bereits angeforderten Terminalst
   const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name});
   await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.launching.start=true;});
   await page.getByRole('button',{name:'Öffnen',exact:true}).click();
-  await expect(footer(page)).toHaveText('Vorgang wird ausgeführt …');
+  await expect(footer(page)).toHaveText('Terminal wird geöffnet …');
   await setFailures(page,{inventory:'daemon'});
   await page.getByRole('button',{name:'Aktualisieren',exact:true}).click();
-  await assertDockerUnavailable(page,{hasSnapshot:true});
+  await assertDockerUnavailable(page,{hasSnapshot:true,activity:'Terminal wird geöffnet …'});
   await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishLaunch.start());
   await expect(page.locator('.launch-buttons .primary')).toBeDisabled();
   await expect(footer(page)).toHaveText('Docker nicht erreichbar');
@@ -290,7 +340,7 @@ for(const trigger of ['Öffnen','Doppelklick']){
     await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.launching.start=true;});
     await page.locator('#launch-feedback .retry').click();
     await expect(page.locator('#launch-feedback')).toHaveCount(0);
-    await expect(footer(page)).toHaveText('Vorgang wird ausgeführt …');
+    await expect(footer(page)).toHaveText('Terminal wird geöffnet …');
     await expect(page.getByRole('button',{name:'Öffnen',exact:true})).toBeDisabled();
     await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
     await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishLaunch.start());
@@ -321,7 +371,7 @@ test('Ein erfolgreicher zweiter Doppelklick entfernt den Terminalfehler und zeig
   await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.launching.start=true;});
   await sandbox.dblclick();
   await expect(page.locator('#launch-feedback')).toHaveCount(0);
-  await expect(footer(page)).toHaveText('Vorgang wird ausgeführt …');
+  await expect(footer(page)).toHaveText('Terminal wird geöffnet …');
   await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
   await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishLaunch.start());
   await expect(page.locator('#launch-feedback')).toHaveCount(0);
@@ -381,7 +431,7 @@ for(const retry of ['Erneut versuchen','Linux-Shell']){
     await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.launching.shell=true;});
     await button.click();
     await expect(page.locator('#shell-feedback')).toHaveCount(0);
-    await expect(footer(page)).toHaveText('Vorgang wird ausgeführt …');
+    await expect(footer(page)).toHaveText('Linux-Shell wird geöffnet …');
     await expect(page.getByRole('button',{name:'Linux-Shell',exact:true})).toBeDisabled();
     await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
     await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishLaunch.shell());
@@ -446,7 +496,7 @@ for(const trigger of ['Öffnen','Linux-Shell']){
     await setFailures(page,{inventory:'timeout'});
     await feedback.locator('.retry').click();
     await expect(page.locator('#inventory-feedback .feedback-title')).toHaveText('Zeitlimit überschritten');
-    await expect(footer(page)).toHaveText('Zeitlimit überschritten · Sandbox nicht mehr verfügbar');
+    await expect(footer(page)).toHaveText('Zeitlimit überschritten');
     for(const selector of ['#sidebar','.list','#details'])await expect(page.locator(selector)).toHaveJSProperty('inert',true);
     await expect(page.locator('#inventory-feedback .retry')).toBeEnabled();
     await expect(feedback).toBeVisible();
@@ -569,7 +619,7 @@ for(const first of ['Start','Kopieren']){
     await copy.click();
     await assertClipboardFailure(page,{kind:'shell'});
     await expect(launch.locator('.retry')).toBeEnabled();
-    await expect(footer(page)).toHaveText('Kopieren fehlgeschlagen · Terminalstart fehlgeschlagen');
+    await expect(footer(page)).toHaveText('Kopieren fehlgeschlagen');
     await setFailures(page,{clipboard:false,launch:false});
     if(first==='Start'){
       await page.locator('.sandbox').filter({hasText:'launcher-dev'}).click();
@@ -618,7 +668,7 @@ for(const kind of ['start','shell']){
     await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.copying=true;});
     await button.click();
     await expect(feedback).toHaveCount(0);
-    await expect(footer(page)).toHaveText('Vorgang wird ausgeführt …');
+    await expect(footer(page)).toHaveText(`${field} wird kopiert …`);
     await expect(button).toBeDisabled();
     await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
     await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishCopying());
@@ -687,7 +737,7 @@ test('Schreibfehler der Darstellung erscheint über der Liste, erhält Daten und
   await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.viewSaving=true;});
   await feedback.locator('.retry').click();
   await page.waitForFunction(()=>typeof window.__SBX_SCREENSHOTS__.finishViewSaving==='function');
-  await assertThemeWriteFailure(page);
+  await assertThemeWriteFailure(page,{activity:'Darstellung wird gespeichert …'});
   await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishViewSaving());
   await expect(feedback).toHaveCount(0);
   await expect(page.locator('footer .feedback-error-icon')).toHaveCount(0);
@@ -763,7 +813,7 @@ test('Fensterrahmenfehler über der Liste erhält Daten und Eingaben und verschw
   await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.windowApplying=true;});
   await feedback.locator('.retry').click();
   await page.waitForFunction(()=>typeof window.__SBX_SCREENSHOTS__.finishWindowApplying==='function');
-  await assertWindowFrameFailure(page);
+  await assertWindowFrameFailure(page,{activity:'Fensterrahmen wird angepasst …'});
   await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishWindowApplying());
   await expect(feedback).toHaveCount(0);
   await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
@@ -807,7 +857,7 @@ test('Erfolgreiche Anpassung des Fensterrahmens entfernt einen unabhängigen Sch
   await assertWindowFrameFailure(page);
   await setFailures(page,{viewSave:true});
   await page.getByRole('button',{name:'Dunkle Ansicht',exact:true}).click();
-  await assertWindowFrameFailure(page);
+  await assertWindowFrameFailure(page,{status:'Darstellung nicht gespeichert'});
   await assertThemeWriteFailure(page);
   await setFailures(page,{windowTheme:false});
   await page.locator('#window-feedback .retry').click();
@@ -914,7 +964,7 @@ for(const axis of [
     await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.viewSaving=true;});
     await feedback.locator('.retry').click();
     await page.waitForFunction(()=>typeof window.__SBX_SCREENSHOTS__.finishViewSaving==='function');
-    await assertColumnWriteFailure(page);
+    await assertColumnWriteFailure(page,{activity:'Spaltengrößen werden gespeichert …'});
     await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishViewSaving());
     await expect(feedback).toHaveCount(0);
     await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
@@ -1034,7 +1084,7 @@ for(const first of ['theme','window']){
     await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.windowApplying=true;});
     await page.getByRole('button',{name:'Dunkle Ansicht',exact:true}).click();
     const theme=testInfo.project.name==='dark'?'light':'dark';
-    await assertCombinedFailures(page,{remaining:['theme','inventory','columns','window']});
+    await assertCombinedFailures(page,{remaining:['theme','inventory','columns','window'],activity:'Fensterrahmen wird angepasst …'});
     await page.waitForFunction(()=>typeof window.__SBX_SCREENSHOTS__.finishWindowApplying==='function');
     await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishWindowApplying());
     let remaining=['theme','inventory','columns','window'];
@@ -1266,7 +1316,7 @@ for(const [variant,assertFailure] of Object.entries({
     await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.loading=true;});
     await page.locator('#inventory-feedback .retry').click();
     await expect(page.locator('#inventory-feedback .retry')).toBeDisabled();
-    await assertFailure(page,{hasSnapshot:true,variant});
+    await assertFailure(page,{hasSnapshot:true,variant,activity:'Sandboxes werden aktualisiert …'});
     await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishLoading());
     await expect(page.locator('#inventory-feedback')).toHaveCount(0);
     await expect(page.locator('.main h1')).toHaveText('Web');
@@ -1357,6 +1407,7 @@ test('Neuerstellen erhält zuvor geladene Gruppen und Metadaten auch nach Schrei
   await expect(create).toBeDisabled();
   await expect(notice.locator('.retry')).toBeDisabled();
   await expect(page.getByRole('button',{name:'Neue Gruppe',exact:true})).toBeDisabled();
+  await expect(footer(page)).toHaveText('Einstellungen werden neu erstellt …');
   await page.waitForFunction(()=>typeof window.__SBX_SCREENSHOTS__.finishRecreating==='function');
   await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishRecreating());
   await expect(notice).toHaveCount(0);
@@ -1442,7 +1493,7 @@ for(const variant of ['read']){
     await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.preferencesLoading=true;});
     await page.locator('#preferences-feedback .retry').click();
     await expect(page.locator('#preferences-feedback .retry')).toBeDisabled();
-    await assertPreferencesUnreadable(page,{variant});
+    await assertPreferencesUnreadable(page,{variant,activity:'Einstellungen werden geladen …'});
     await page.waitForFunction(()=>typeof window.__SBX_SCREENSHOTS__.finishPreferencesLoading==='function');
     await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishPreferencesLoading());
     await expect(page.locator('#preferences-feedback')).toHaveCount(0);
@@ -1478,7 +1529,7 @@ for(const variant of ['read']){
     await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.preferencesLoading=true;});
     await page.locator('#preferences-feedback .retry').click();
     await expect(page.locator('#preferences-feedback .retry')).toBeDisabled();
-    await assertPreferencesUnreadable(page,{hasSnapshot:true,variant});
+    await assertPreferencesUnreadable(page,{hasSnapshot:true,variant,activity:'Einstellungen werden geladen …'});
     await page.waitForFunction(()=>typeof window.__SBX_SCREENSHOTS__.finishPreferencesLoading==='function');
     await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishPreferencesLoading());
     await expect(page.locator('#preferences-feedback')).toHaveCount(0);
@@ -1803,6 +1854,7 @@ test('Laufende Gruppen-Wiederholung sperrt Eingabe und Buttons und legt die Grup
   await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.saving=true;});
   await page.locator('#group-create-feedback .retry').click();
   await expect(input).toBeDisabled();
+  await expect(footer(page)).toHaveText('Gruppe wird angelegt …');
   await expect(page.locator('#group-create-feedback .retry')).toBeDisabled();
   await expect(page.getByRole('button',{name:'Gruppe speichern',exact:true})).toBeDisabled();
   await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
@@ -2046,7 +2098,7 @@ test('Geladene Einstellungen bleiben beim erstmaligen Theme-Speicherfehler verf�
   await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.viewSaving=true;});
   await page.locator('#theme-feedback .retry').click();
   await page.waitForFunction(()=>typeof window.__SBX_SCREENSHOTS__.finishViewSaving==='function');
-  await assertThemeWriteFailure(page);
+  await assertThemeWriteFailure(page,{activity:'Darstellung wird gespeichert …'});
   await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishViewSaving());
   await expect(page.locator('#theme-feedback')).toHaveCount(0);
   await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
@@ -2167,6 +2219,7 @@ test('Während einer Gruppenlöschung bleiben Start und Kopieren unabhängig bed
   await copy.click();
   await expect(copy).toBeDisabled();
   await expect(page.getByRole('button',{name:'Shell-Befehl kopieren',exact:true})).toBeDisabled();
+  await expect(footer(page)).toHaveText('Gruppe wird gelöscht …');
   await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishLaunch.start());
   await expect(open).toBeEnabled();
   await expect(copy).toBeDisabled();
@@ -2174,7 +2227,7 @@ test('Während einer Gruppenlöschung bleiben Start und Kopieren unabhängig bed
   await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishSaving());
   await expect(add).toBeEnabled();
   await expect(copy).toBeDisabled();
-  await expect(footer(page)).toHaveText('Vorgang wird ausgeführt …');
+  await expect(footer(page)).toHaveText('Startbefehl wird kopiert …');
   await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishCopying());
   await expect(footer(page)).toHaveText('Kopiert.');
   const requests=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.requests);
@@ -2194,14 +2247,18 @@ test('Eine ausstehende Kopie und ein Shellstart lassen das Speichern von Notizen
   await expect(copy).toBeDisabled();
   await shell.click();
   await expect(shell).toBeDisabled();
+  await expect(footer(page)).toHaveText('Linux-Shell wird geöffnet …');
+  await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.saving=true;});
   const note='Notiz während des Shellstarts';
   await page.getByRole('textbox',{name:'Notizen',exact:true}).fill(note);
   await page.locator('.editor button[type="submit"]').click();
+  await expect(footer(page)).toHaveText('Sandbox-Einstellungen werden gespeichert …');
+  await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishSaving());
   await expect.poll(()=>page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings.entries['web-portal'].note)).toBe(note);
   await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishCopying());
   await expect(copy).toBeEnabled();
   await expect(shell).toBeDisabled();
-  await expect(footer(page)).toHaveText('Vorgang wird ausgeführt …');
+  await expect(footer(page)).toHaveText('Linux-Shell wird geöffnet …');
   await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishLaunch.shell());
   await expect(footer(page)).toHaveText('Shellstart angefordert.');
   await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});

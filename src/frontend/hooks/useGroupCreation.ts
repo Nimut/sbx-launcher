@@ -8,7 +8,7 @@ type Options = PreferenceEditOptions & {
   addGroup:(name:string,parent:string)=>Promise<Settings|null>;
 };
 
-export default function useGroupCreation({settings,addGroup,disabled,setBusy,setMessage}:Options) {
+export default function useGroupCreation({settings,addGroup,disabled,setActivity,setMessage}:Options) {
   const [parent,setParent] = useState<string|null>(null);
   const [name,setName] = useState('');
   const [error,setError] = useState<FeedbackError|null>(null);
@@ -40,7 +40,7 @@ export default function useGroupCreation({settings,addGroup,disabled,setBusy,set
       setError(previous=>keepFailureOrder(issue,previous));
       return;
     }
-    setBusy(true);
+    setActivity('createGroup');
     setMessage('');
     try {
       if(await addGroup(trimmedName,parent))cancel();
@@ -48,7 +48,7 @@ export default function useGroupCreation({settings,addGroup,disabled,setBusy,set
       const issue = errorCode(cause)==='GROUP_NAME_CONFLICT' ? failure('group-name') : failure('group-create',cause);
       setError(previous=>keepFailureOrder(issue,previous));
     } finally {
-      setBusy(false);
+      setActivity(null);
     }
   }
 
