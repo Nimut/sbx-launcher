@@ -38,6 +38,7 @@ test('settings failures use the diagnostics defined for settings.json',async()=>
     [{viewSave:true},'save_view_preferences',fixtureData.errors.save_view_preferences],
     [{save:true},'save_preferences',fixtureData.errors.save_preferences],
     [{save:true},'create_group',fixtureData.errors.save_preferences],
+    [{save:true},'delete_group',fixtureData.errors.save_preferences],
   ]){
     assert.match(diagnostic.message,/settings\.json/);
     await assert.rejects(fixtureApi(failures)(command),error=>{assert.deepEqual(structuredClone(error),diagnostic);return true;});

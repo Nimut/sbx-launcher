@@ -3,18 +3,17 @@ import type {AppError} from '../models/errors';
 import {failure,isInvalidPreferences,isPreferencesReadError,keepFailureOrder,type FeedbackError} from '../models/feedback';
 import {emptySettings,settingsFromSnapshot,type Entry,type Sandbox,type Settings} from '../models/sandbox';
 import type {ViewSettings} from '../models/view';
-import {createGroup,loadPreferences,recreatePreferences,savePreferences,updateSandboxEntry} from '../services/sbxApi';
+import {createGroup,deleteGroup,loadPreferences,recreatePreferences,updateSandboxEntry} from '../services/sbxApi';
 
 export type PreferenceEditOptions = {
   settings:Settings;
-  savePreferences:(next:Settings)=>Promise<boolean>;
   disabled:boolean;
   setBusy:(busy:boolean)=>void;
   setMessage:(message:string)=>void;
 };
 
-export type SandboxEditOptions = Omit<PreferenceEditOptions,'savePreferences'> & {
-  updateEntry:(name:string,changes:Partial<Entry>)=>Promise<boolean>;
+export type SandboxEditOptions = PreferenceEditOptions & {
+  updateEntry:(name:string,changes:Partial<Entry>)=>Promise<Settings|null>;
 };
 
 type Options = {
@@ -42,26 +41,24 @@ export default function usePreferences({initialSettings,initialError,busy,setBus
   },[]);
 
   // Read failures block all edits. The calling action handles its own write failures.
-  async function saveChange(write:()=>Promise<Settings>):Promise<boolean> {
+  async function saveChange(write:()=>Promise<Settings>):Promise<Settings|null> {
     try {
-      setSaved(await write());
+      const next = await write();
+      setSaved(next);
+      setMessage('Gespeichert.');
+      return next;
     } catch(cause) {
-      if(reportReadError(cause))return false;
+      if(reportReadError(cause))return null;
       throw cause;
     }
-    setMessage('Gespeichert.');
-    return true;
-  }
-
-  function save(next:Settings) {
-    return saveChange(async()=>{
-      await savePreferences(next);
-      return next;
-    });
   }
 
   function addGroup(name:string,parent:string) {
     return saveChange(()=>createGroup(name,parent));
+  }
+
+  function removeGroup(groupId:string) {
+    return saveChange(()=>deleteGroup(groupId));
   }
 
   function updateEntry(name:string,changes:Partial<Entry>) {
@@ -103,5 +100,5 @@ export default function usePreferences({initialSettings,initialError,busy,setBus
     }
   }
 
-  return {settings,loaded,ready,error,recreateError,save,addGroup,updateEntry,retry,recreate,reportReadError};
+  return {settings,loaded,ready,error,recreateError,addGroup,removeGroup,updateEntry,retry,recreate,reportReadError};
 }

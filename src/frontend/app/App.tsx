@@ -64,7 +64,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   const inventoryBlocked=availability!=='available';
   const inventoryHidden=availability==='unavailable';
   const inventorySuspended=availability==='suspended';
-  const editing={settings,savePreferences:preferences.save,disabled:busy||!ready||inventoryBlocked,setBusy,setMessage};
+  const editing={settings,disabled:busy||!ready||inventoryBlocked,setBusy,setMessage};
   const sandboxEditing={...editing,updateEntry:preferences.updateEntry};
   const organization=useSandboxOrganization(sandboxEditing);
   const move=useSandboxMove(sandboxEditing);
@@ -72,7 +72,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   const groupCreation=useGroupCreation({...editing,addGroup:preferences.addGroup});
   const {parent:parentGroup,error:groupCreateError,nameConflict}=groupCreation;
   const groups=useMemo(()=>groupHierarchy(settings),[settings]);
-  const groupDeletion=useGroupDeletion({...editing,groups,setFilter,setCollapsed,setSearchCollapsed});
+  const groupDeletion=useGroupDeletion({...editing,removeGroup:preferences.removeGroup,groups,setFilter,setCollapsed,setSearchCollapsed});
   const {pendingId:groupToDelete,errors:groupDeleteErrors,lastFailedId}=groupDeletion;
   const columns=useResizableColumns(sidebar,initialView.columns,ready,reportReadError);
   const groupCreateInSidebar=sidebar&&!inventoryBlocked;

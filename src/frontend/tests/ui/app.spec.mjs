@@ -106,7 +106,7 @@ test('Ziehen einer Sandbox in eine Untergruppe aktualisiert Liste und Details un
   const backend=page.locator('.group-section').filter({has:page.locator(':scope > .section-title').filter({hasText:'Backend'})});
   await expect(backend.locator('.sandbox.selected')).toHaveAttribute('data-sandbox-name','web-portal');
   await expect(page.getByRole('combobox',{name:'Gruppe',exact:true})).toHaveValue(groupIds.Backend);
-  const writes=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.requests.filter(request=>['save_preferences','update_sandbox_entry','create_group'].includes(request.command)));
+  const writes=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.requests.filter(request=>['save_preferences','update_sandbox_entry','create_group','delete_group'].includes(request.command)));
   expect(writes).toEqual([{command:'update_sandbox_entry',args:{name:'web-portal',changes:{group:groupIds.Backend}}}]);
   await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
@@ -247,7 +247,7 @@ for(const trigger of ['Öffnen','Doppelklick']){
     await expect(note).toHaveValue(draft);
     const state=await page.evaluate(()=>({
       launches:window.__SBX_SCREENSHOTS__.requests.filter(request=>request.command==='launch_sandbox').map(request=>request.args),
-      writes:window.__SBX_SCREENSHOTS__.calls.filter(command=>['save_preferences','update_sandbox_entry','create_group'].includes(command)),
+      writes:window.__SBX_SCREENSHOTS__.calls.filter(command=>['save_preferences','update_sandbox_entry','create_group','delete_group'].includes(command)),
       settings:window.__SBX_SCREENSHOTS__.settings,
     }));
     expect(state.launches).toEqual(Array(3).fill({name:'web-portal',kind:'start'}));
@@ -339,7 +339,7 @@ for(const retry of ['Erneut versuchen','Linux-Shell']){
     await expect(note).toHaveValue(draft);
     const state=await page.evaluate(()=>({
       launches:window.__SBX_SCREENSHOTS__.requests.filter(request=>request.command==='launch_sandbox').map(request=>request.args),
-      writes:window.__SBX_SCREENSHOTS__.calls.filter(command=>['save_preferences','update_sandbox_entry','create_group'].includes(command)),
+      writes:window.__SBX_SCREENSHOTS__.calls.filter(command=>['save_preferences','update_sandbox_entry','create_group','delete_group'].includes(command)),
       settings:window.__SBX_SCREENSHOTS__.settings,
     }));
     expect(state.launches).toEqual(Array(3).fill({name:'web-portal',kind:'shell'}));
@@ -410,7 +410,7 @@ for(const trigger of ['Öffnen','Linux-Shell']){
     await expect(page.locator('.sandbox').first()).toHaveClass(/selected/);
     await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
     const state=await page.evaluate(()=>({settings:window.__SBX_SCREENSHOTS__.settings,
-      writes:window.__SBX_SCREENSHOTS__.calls.filter(command=>['save_preferences','update_sandbox_entry','create_group'].includes(command))}));
+      writes:window.__SBX_SCREENSHOTS__.calls.filter(command=>['save_preferences','update_sandbox_entry','create_group','delete_group'].includes(command))}));
     const {view:_,...originalSettings}=fixtureData.responses.load_preferences;
     expect(state.settings).toEqual(originalSettings);expect(state.writes).toEqual([]);
     await page.evaluate(sandbox=>{
@@ -542,7 +542,7 @@ for(const kind of ['start','shell']){
     await expect(note).toHaveValue(draft);
     const state=await page.evaluate(()=>({
       copies:window.__SBX_SCREENSHOTS__.requests.filter(request=>request.command==='plugin:clipboard-manager|write_text').map(request=>request.args.text),
-      writes:window.__SBX_SCREENSHOTS__.calls.filter(command=>['save_preferences','update_sandbox_entry','create_group'].includes(command)),
+      writes:window.__SBX_SCREENSHOTS__.calls.filter(command=>['save_preferences','update_sandbox_entry','create_group','delete_group'].includes(command)),
     }));
     expect(state.copies).toEqual(Array(3).fill(expectedCommand));
     expect(state.writes).toEqual([]);
@@ -613,7 +613,7 @@ test('Schreibfehler der Darstellung erscheint über der Liste, erhält Daten und
   expect(state.requests.filter(request=>request.command==='save_view_preferences').map(request=>request.args)).toEqual([
     {view:{theme}},{view:{theme}},
   ]);
-  expect(state.requests.filter(request=>['save_preferences','update_sandbox_entry','create_group','recreate_preferences'].includes(request.command))).toEqual([]);
+  expect(state.requests.filter(request=>['save_preferences','update_sandbox_entry','create_group','delete_group','recreate_preferences'].includes(request.command))).toEqual([]);
   await assertHealthyPage(page,{theme,runtimeErrors});
 });
 
@@ -688,7 +688,7 @@ test('Fensterrahmenfehler über der Liste erhält Daten und Eingaben und verschw
   expect(state.settings).toEqual(settings);
   expect(state.requests.filter(request=>request.command==='plugin:window|set_theme').map(request=>request.args.value))
     .toEqual(Array(3).fill(testInfo.project.name));
-  expect(state.requests.filter(request=>['save_preferences','update_sandbox_entry','create_group','save_view_preferences','recreate_preferences'].includes(request.command))).toEqual([]);
+  expect(state.requests.filter(request=>['save_preferences','update_sandbox_entry','create_group','delete_group','save_view_preferences','recreate_preferences'].includes(request.command))).toEqual([]);
   await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
@@ -782,7 +782,7 @@ for(const axis of [
     expect(state.settings).toEqual(initial.settings);
     expect(state.requests.filter(request=>request.command==='save_view_preferences').map(request=>request.args))
       .toEqual([{view:{columns:first}},{view:{columns:latest}},{view:{columns:latest}}]);
-    expect(state.requests.filter(request=>['save_preferences','update_sandbox_entry','create_group','recreate_preferences'].includes(request.command))).toEqual([]);
+    expect(state.requests.filter(request=>['save_preferences','update_sandbox_entry','create_group','delete_group','recreate_preferences'].includes(request.command))).toEqual([]);
     await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
   });
 }
@@ -869,7 +869,7 @@ for(const order of [
     }
     await expect(note).toHaveValue(draft);
     const state=await page.evaluate(()=>({settings:window.__SBX_SCREENSHOTS__.settings,view:window.__SBX_SCREENSHOTS__.view,
-      writes:window.__SBX_SCREENSHOTS__.requests.filter(request=>['save_preferences','update_sandbox_entry','create_group','recreate_preferences'].includes(request.command))}));
+      writes:window.__SBX_SCREENSHOTS__.requests.filter(request=>['save_preferences','update_sandbox_entry','create_group','delete_group','recreate_preferences'].includes(request.command))}));
     const {view,...settings}=fixtureData.responses.load_preferences;
     expect(state.settings).toEqual(settings);
     expect(state.view).toEqual({...view,theme:testInfo.project.name,columns:{...view.columns,sidebar:view.columns.sidebar+10}});
@@ -1069,7 +1069,7 @@ test('Nicht lesbare Einstellungen bleiben nach erfolgreicher Sandbox-Abfrage aus
   await assertPreferencesUnreadable(page);
   await expect(page.locator('.editor')).toHaveCount(0);
   await expect(page.getByRole('button',{name:'Neue Gruppe',exact:true,includeHidden:true})).toBeDisabled();
-  const writes=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.calls.filter(command=>['save_preferences','update_sandbox_entry','create_group','save_view_preferences'].includes(command)));
+  const writes=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.calls.filter(command=>['save_preferences','update_sandbox_entry','create_group','delete_group','save_view_preferences'].includes(command)));
   expect(writes).toEqual([]);
   await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
@@ -1130,7 +1130,7 @@ for(const [variant,assertFailure] of Object.entries({
       await expect(page.locator(selector)).toHaveCSS('opacity','1');
     }
     await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
-    const writes=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.calls.filter(command=>['save_preferences','update_sandbox_entry','create_group'].includes(command)));
+    const writes=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.calls.filter(command=>['save_preferences','update_sandbox_entry','create_group','delete_group'].includes(command)));
     expect(writes).toEqual([]);
     await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
   });
@@ -1168,7 +1168,7 @@ test('Einstellungen neu erstellen verwendet beim Start nur bekannte Sandboxes un
   const width=Number(await separator.getAttribute('aria-valuenow'));
   await separator.focus();await page.keyboard.press('ArrowRight');
   const before=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.requests);
-  expect(before.filter(request=>['save_preferences','update_sandbox_entry','create_group','save_view_preferences','recreate_preferences'].includes(request.command))).toEqual([]);
+  expect(before.filter(request=>['save_preferences','update_sandbox_entry','create_group','delete_group','save_view_preferences','recreate_preferences'].includes(request.command))).toEqual([]);
   await notice.getByRole('button',{name:'Einstellungen neu erstellen',exact:true}).click();
   await expect(notice).toHaveCount(0);
   await expect(footer(page)).toHaveText('Einstellungen neu erstellt.');
@@ -1183,7 +1183,7 @@ test('Einstellungen neu erstellen verwendet beim Start nur bekannte Sandboxes un
   expect(created[0].args.view.theme).toBe(theme);
   expect(created[0].args.view.columns.sidebar).toBe(width+10);
   expect(requests.filter(request=>request.command==='load_preferences')).toHaveLength(2);
-  expect(requests.filter(request=>['save_preferences','update_sandbox_entry','create_group'].includes(request.command))).toEqual([]);
+  expect(requests.filter(request=>['save_preferences','update_sandbox_entry','create_group','delete_group'].includes(request.command))).toEqual([]);
   await assertHealthyPage(page,{theme,runtimeErrors});
 });
 
@@ -1244,7 +1244,7 @@ test('Erneut prüfen lädt manuell korrigierte Einstellungen ohne Neuerstellen u
   await expect(page.locator('.editor')).toBeVisible();
   const requests=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.requests);
   expect(requests.filter(request=>request.command==='load_preferences')).toHaveLength(2);
-  expect(requests.filter(request=>['save_preferences','update_sandbox_entry','create_group','recreate_preferences'].includes(request.command))).toEqual([]);
+  expect(requests.filter(request=>['save_preferences','update_sandbox_entry','create_group','delete_group','recreate_preferences'].includes(request.command))).toEqual([]);
   await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
@@ -1302,7 +1302,7 @@ for(const variant of ['read']){
     await expect(page.getByRole('button',{name:'Web',exact:true})).toBeVisible();
     await expect(page.getByRole('button',{name:'Neue Gruppe',exact:true})).toBeEnabled();
     await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
-    const writes=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.calls.filter(command=>['save_preferences','update_sandbox_entry','create_group','save_view_preferences','recreate_preferences'].includes(command)));
+    const writes=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.calls.filter(command=>['save_preferences','update_sandbox_entry','create_group','delete_group','save_view_preferences','recreate_preferences'].includes(command)));
     expect(writes).toEqual([]);
     await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
   });
@@ -1445,7 +1445,7 @@ test('Der Organisationseditor sendet nur geänderte Felder und übernimmt neuere
   await expect(save).toBeDisabled();
   const state=await page.evaluate(()=>({settings:window.__SBX_SCREENSHOTS__.settings,requests:window.__SBX_SCREENSHOTS__.requests}));
   expect(state.settings.entries[name]).toEqual(expected);
-  expect(state.requests.filter(request=>['save_preferences','update_sandbox_entry','create_group'].includes(request.command))).toEqual([
+  expect(state.requests.filter(request=>['save_preferences','update_sandbox_entry','create_group','delete_group'].includes(request.command))).toEqual([
     {command:'update_sandbox_entry',args:{name,changes:{note:'',favorite:false}}},
   ]);
   await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
@@ -1900,7 +1900,7 @@ test('Geladene Einstellungen bleiben beim erstmaligen Theme-Speicherfehler verf�
     {view:{theme:testInfo.project.name}},
     {view:{theme:testInfo.project.name}},
   ]);
-  expect(saved.requests.filter(request=>['save_preferences','update_sandbox_entry','create_group'].includes(request.command))).toEqual([]);
+  expect(saved.requests.filter(request=>['save_preferences','update_sandbox_entry','create_group','delete_group'].includes(request.command))).toEqual([]);
   await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
@@ -1913,7 +1913,7 @@ test('Systemdarstellung wird beim ersten Start gespeichert und geladene Einstell
   expect(saved.view).toEqual({...view,theme:testInfo.project.name});
   expect(saved.settings).toEqual(settings);
   expect(saved.requests.filter(request=>request.command==='save_view_preferences').map(request=>request.args)).toEqual([{view:{theme:testInfo.project.name}}]);
-  expect(saved.requests.filter(request=>['save_preferences','update_sandbox_entry','create_group'].includes(request.command))).toEqual([]);
+  expect(saved.requests.filter(request=>['save_preferences','update_sandbox_entry','create_group','delete_group'].includes(request.command))).toEqual([]);
   await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
@@ -1937,7 +1937,7 @@ test('Erstmaliger Theme-Speicherfehler wiederholt nach einem Themewechsel die ak
   expect(state.requests.filter(request=>request.command==='load_preferences')).toHaveLength(1);
   expect(state.requests.filter(request=>request.command==='save_view_preferences').map(request=>request.args))
     .toEqual([{view:{theme:testInfo.project.name}},{view:{theme}},{view:{theme}}]);
-  expect(state.requests.filter(request=>['save_preferences','update_sandbox_entry','create_group','recreate_preferences'].includes(request.command))).toEqual([]);
+  expect(state.requests.filter(request=>['save_preferences','update_sandbox_entry','create_group','delete_group','recreate_preferences'].includes(request.command))).toEqual([]);
   await assertHealthyPage(page,{theme,runtimeErrors});
 });
 
@@ -1982,7 +1982,43 @@ test('Escape und Fokusverlust brechen die Löschbestätigung einer Gruppe ohne S
     await expect(confirm).toHaveCount(0);
   }
   await expect(remove).not.toBeFocused();
-  expect(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.calls.filter(command=>command==='save_preferences'))).toHaveLength(0);
+  expect(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.calls.filter(command=>command==='delete_group'))).toHaveLength(0);
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
+});
+
+test('Die Gruppenlöschung aktualisiert Baum, Liste und Details erst nach der Backend-Antwort',async({page,baseURL},testInfo)=>{
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name});
+  const group=page.getByRole('button',{name:'Web › Backend',exact:true});
+  await group.click();
+  const selected=page.locator('.sandbox.selected');
+  const assignment=page.getByRole('combobox',{name:'Gruppe',exact:true});
+  const note=page.getByRole('textbox',{name:'Notizen',exact:true});
+  await expect(selected).toHaveAttribute('data-sandbox-name','api-service');
+  await page.getByRole('button',{name:'Gruppen bearbeiten',exact:true}).click();
+  await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.saving=true;});
+  await confirmGroupDeletion(page,'Web › Backend');
+  await page.waitForFunction(()=>typeof window.__SBX_SCREENSHOTS__.finishSaving==='function');
+  await expect(group).toBeVisible();
+  await expect(page.locator('.main h1')).toHaveText('Web › Backend');
+  await expect(assignment).toHaveValue(groupIds.Backend);
+  await expect(page.locator('.group-delete:enabled')).toHaveCount(0);
+  await note.fill('Entwurf während des Löschens');
+  await page.evaluate(()=>{
+    const state=window.__SBX_SCREENSHOTS__;
+    state.settings.entries['api-service'].label='Aktueller Anzeigename';
+    state.finishSaving();
+  });
+  await expect(group).toHaveCount(0);
+  await expect(page.locator('.main h1')).toHaveText('Web');
+  await expect(page.locator('.list .section-label')).toHaveText(['Web']);
+  await expect(selected).toHaveAttribute('data-sandbox-name','api-service');
+  await expect(selected).toContainText('Aktueller Anzeigename');
+  await expect(page.locator('.details h2')).toHaveText('Aktueller Anzeigename');
+  await expect(assignment).toHaveValue(groupIds.Web);
+  await expect(note).toHaveValue('Entwurf während des Löschens');
+  await expect(page.locator('.editor button[type="submit"]')).toBeEnabled();
+  const writes=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.requests.filter(request=>['save_preferences','delete_group'].includes(request.command)));
+  expect(writes).toEqual([{command:'delete_group',args:{groupId:groupIds.Backend}}]);
   await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
@@ -2008,7 +2044,8 @@ test('Gruppen-Löschfehler erhält Gruppen und Metadaten bis zur bestätigten Sp
   await expect(page.getByRole('button',{name:'Neue Gruppe',exact:true})).toBeDisabled();
   await expect(page.locator('.group-delete:enabled')).toHaveCount(0);
   await feedback.locator('.retry').evaluate(button=>button.click());
-  expect(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.calls.filter(command=>command==='save_preferences'))).toHaveLength(3);
+  const writes=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.requests.filter(request=>['save_preferences','delete_group'].includes(request.command)));
+  expect(writes).toEqual(Array(3).fill({command:'delete_group',args:{groupId:groupIds.Web}}));
   expect(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings)).toEqual(original);
   await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
   await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishSaving());
@@ -2128,7 +2165,7 @@ for(const variant of ['read','invalid']){
     const state=await page.evaluate(()=>({settings:window.__SBX_SCREENSHOTS__.settings,requests:window.__SBX_SCREENSHOTS__.requests}));
     const {view:_,...settings}=fixtureData.responses.load_preferences;
     expect(state.settings).toEqual(settings);
-    expect(state.requests.filter(request=>request.command==='save_preferences')).toHaveLength(1);
+    expect(state.requests.filter(request=>request.command==='delete_group')).toHaveLength(1);
     expect(state.requests.filter(request=>request.command==='recreate_preferences')).toEqual([]);
     await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
     await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});

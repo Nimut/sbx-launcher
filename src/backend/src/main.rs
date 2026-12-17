@@ -33,6 +33,7 @@ fn main() {
             commands::save_preferences,
             commands::update_sandbox_entry,
             commands::create_group,
+            commands::delete_group,
             commands::save_view_preferences,
             commands::recreate_preferences,
             commands::launch_sandbox,

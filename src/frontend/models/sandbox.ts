@@ -55,21 +55,6 @@ export function canMoveSandbox(settings:Settings, name:string, group:string):boo
   return entry.group!==group && (group==='' || settings.groups.includes(group));
 }
 
-export function deleteGroup(settings:Settings, groupId:string):Settings {
-  if (!settings.groups.includes(groupId)) return settings;
-  const hierarchy = groupHierarchy(settings);
-  const parent = hierarchy.get(groupId)?.ancestors.at(-1) ?? '';
-  const deleted = new Set([groupId]);
-  for (const group of hierarchy.values()) {
-    if (group.ancestors.includes(groupId)) deleted.add(group.id);
-  }
-  const groupParents = Object.fromEntries(Object.entries(settings.groupParents ?? {}).filter(([group])=>!deleted.has(group)));
-  const entries = Object.fromEntries(Object.entries(settings.entries).map(([sandbox,entry])=>
-    [sandbox,deleted.has(entry.group) ? {...entry,group:parent} : entry]));
-  const groupNames = Object.fromEntries(Object.entries(settings.groupNames).filter(([id])=>!deleted.has(id)));
-  return {...settings,groups:settings.groups.filter(group=>!deleted.has(group)),groupNames,groupParents,entries};
-}
-
 export function groupSections(groups:Map<string,Group>, rows:Row[], filter:Filter, search:string):GroupSection[] {
   const sections = new Map<string,GroupSection>();
   const roots:GroupSection[] = [];

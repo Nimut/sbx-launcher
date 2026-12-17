@@ -1,11 +1,11 @@
 import {useState} from 'react';
 import {failure,keepFailureOrder,type FeedbackError} from '../models/feedback';
 import {errorCode} from '../models/errors';
-import {groupNameExists,type Filter} from '../models/sandbox';
+import {groupNameExists,type Filter,type Settings} from '../models/sandbox';
 import type {PreferenceEditOptions} from './usePreferences';
 
 type Options = PreferenceEditOptions & {
-  addGroup:(name:string,parent:string)=>Promise<boolean>;
+  addGroup:(name:string,parent:string)=>Promise<Settings|null>;
 };
 
 export default function useGroupCreation({settings,addGroup,disabled,setBusy,setMessage}:Options) {

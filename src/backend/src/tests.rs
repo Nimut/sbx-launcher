@@ -4,6 +4,7 @@ use serde_json::json;
 const WEB: &str = "group-00000000-0000-4000-8000-000000000001";
 const WEB_BACKEND: &str = "group-00000000-0000-4000-8000-000000000002";
 const WEB_API: &str = "group-00000000-0000-4000-8000-000000000006";
+const WEB_API_AUTH: &str = "group-00000000-0000-4000-8000-000000000007";
 const DESKTOP: &str = "group-00000000-0000-4000-8000-000000000003";
 const DESKTOP_BACKEND: &str = "group-00000000-0000-4000-8000-000000000005";
 
@@ -50,6 +51,7 @@ fn corrupt_settings_keep_their_code_during_load_and_updates() {
     assert_eq!(save_settings(dir.path(), Settings::default()).unwrap_err().code, ErrorCode::PreferencesInvalid);
     assert_eq!(update_sandbox_entry(dir.path(), "my-project", json!({"favorite": true})).unwrap_err().code, ErrorCode::PreferencesInvalid);
     assert_eq!(create_group(dir.path(), "Web", None).unwrap_err().code, ErrorCode::PreferencesInvalid);
+    assert_eq!(delete_group(dir.path(), WEB).unwrap_err().code, ErrorCode::PreferencesInvalid);
     assert_eq!(save_view(dir.path(), ViewSettings::default()).unwrap_err().code, ErrorCode::PreferencesInvalid);
     assert_eq!(std::fs::read(file).unwrap(), original);
 }
@@ -231,6 +233,63 @@ fn invalid_group_creation_never_replaces_the_saved_settings() {
 }
 
 #[test]
+fn deleting_a_branch_moves_all_its_sandboxes_and_preserves_same_named_groups_elsewhere() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path();
+    let mut settings = settings_with_groups(&[
+        (WEB, "Web"), (WEB_BACKEND, "Backend"), (WEB_API, "API"), (WEB_API_AUTH, "Auth"),
+        (DESKTOP, "Desktop"), (DESKTOP_BACKEND, "Backend"),
+    ]);
+    settings.group_parents.insert(WEB_BACKEND.into(), WEB.into());
+    settings.group_parents.insert(WEB_API.into(), WEB_BACKEND.into());
+    settings.group_parents.insert(WEB_API_AUTH.into(), WEB_API.into());
+    settings.group_parents.insert(DESKTOP_BACKEND.into(), DESKTOP.into());
+    for (name, group) in [
+        ("direct", WEB_BACKEND), ("nested", WEB_API), ("deeply-nested", WEB_API_AUTH), ("other", DESKTOP_BACKEND),
+    ] {
+        settings.entries.insert(name.into(), Entry {
+            group: group.into(), label: name.into(), favorite: true, note: "Notiz".into(),
+        });
+    }
+    let view = ViewSettings { theme: Some(Theme::Dark), ..Default::default() };
+    recreate_preferences(path, settings.clone(), view.clone()).unwrap();
+
+    let mut expected = settings_with_groups(&[(WEB, "Web"), (DESKTOP, "Desktop"), (DESKTOP_BACKEND, "Backend")]);
+    expected.group_parents.insert(DESKTOP_BACKEND.into(), DESKTOP.into());
+    expected.entries = settings.entries;
+    for name in ["direct", "nested", "deeply-nested"] {
+        expected.entries.get_mut(name).unwrap().group = WEB.into();
+    }
+    let result = delete_group(path, WEB_BACKEND).unwrap();
+    let saved = load_preferences(path).unwrap();
+    assert_eq!(json!(result), json!(expected));
+    assert_eq!(json!(saved.settings), json!(expected));
+    assert_eq!(saved.view, view);
+}
+
+#[test]
+fn deleting_a_root_uses_the_latest_assignments_and_keeps_recreated_groups_distinct() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path();
+    let root = create_group(path, "Web", None).unwrap();
+    let id = root.groups.first().unwrap();
+    let branch = create_group(path, "API", Some(id)).unwrap();
+    let child = branch.group_parents.keys().next().unwrap();
+    update_sandbox_entry(path, "my-project", json!({"group": child, "note": "Aktuell"})).unwrap();
+    let cleared = delete_group(path, id).unwrap();
+    assert!(cleared.groups.is_empty());
+    assert!(cleared.group_names.is_empty());
+    assert!(cleared.group_parents.is_empty());
+    assert_eq!(cleared.entries["my-project"], Entry { note: "Aktuell".into(), ..Default::default() });
+
+    let recreated = create_group(path, "Web", None).unwrap();
+    assert!(!recreated.groups.contains(id));
+    let unchanged = delete_group(path, id).unwrap();
+    assert_eq!(json!(unchanged), json!(recreated));
+    assert_eq!(json!(load_preferences(path).unwrap().settings), json!(recreated));
+}
+
+#[test]
 fn subgroup_settings_roundtrip_and_validate_parents() {
     let tmp = tempfile::tempdir().unwrap();
     let mut settings = settings_with_groups(&[(WEB, "Web"), (WEB_BACKEND, "Backend"), (WEB_API, "API")]);
@@ -333,6 +392,7 @@ fn settings_read_errors_include_path_and_prevent_overwriting_until_readable() {
     assert_eq!(save_settings(dir.path(), Settings::default()).unwrap_err().code, ErrorCode::PreferencesRead);
     assert_eq!(update_sandbox_entry(dir.path(), "my-project", json!({"favorite": true})).unwrap_err().code, ErrorCode::PreferencesRead);
     assert_eq!(create_group(dir.path(), "Web", None).unwrap_err().code, ErrorCode::PreferencesRead);
+    assert_eq!(delete_group(dir.path(), WEB).unwrap_err().code, ErrorCode::PreferencesRead);
     assert_eq!(save_view(dir.path(), ViewSettings::default()).unwrap_err().code, ErrorCode::PreferencesRead);
     assert!(file.is_dir());
     std::fs::remove_dir(&file).unwrap();

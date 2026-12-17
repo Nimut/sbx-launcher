@@ -69,7 +69,7 @@ export function installFixtures({theme,fixtures,options={}}) {
       if(state.failures.viewSave)reject(fixtures.errors.save_view_preferences);
       state.view={...state.view,...args.view};return fixtures.responses[command];
     }
-    if(['save_preferences','update_sandbox_entry','create_group'].includes(command)){
+    if(['save_preferences','update_sandbox_entry','create_group','delete_group'].includes(command)){
       if(state.saving)await new Promise(resolve=>{state.finishSaving=()=>{state.saving=false;resolve();};});
       if(state.failures.preferences)reject(fixtures.errors.load_preferences[state.failures.preferences]);
       if(state.failures.save)reject(fixtures.errors.save_preferences);
@@ -81,6 +81,23 @@ export function installFixtures({theme,fixtures,options={}}) {
         groups.push(id);
         groupNames[id]=name;
         if(parent)(state.settings.groupParents??={})[id]=parent;
+        return structuredClone(state.settings);
+      }
+      if(command==='delete_group'){
+        const {groupId}=args;
+        const {groups,groupNames,groupParents={},entries}=state.settings;
+        const parent=groupParents[groupId]??'';
+        const removed=new Set([groupId]);
+        for(const id of removed){
+          for(const [child,ancestor] of Object.entries(groupParents))if(ancestor===id)removed.add(child);
+        }
+        state.settings.groups=groups.filter(id=>!removed.has(id));
+        for(const id of removed){
+          delete groupNames[id];
+          delete groupParents[id];
+        }
+        if(!Object.keys(groupParents).length)delete state.settings.groupParents;
+        for(const entry of Object.values(entries))if(removed.has(entry.group))entry.group=parent;
         return structuredClone(state.settings);
       }
       if(command==='update_sandbox_entry'){

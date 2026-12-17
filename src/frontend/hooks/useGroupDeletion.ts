@@ -1,10 +1,11 @@
 import {useState,type Dispatch,type SetStateAction} from 'react';
 import {failure,keepFailureOrder,type FeedbackError} from '../models/feedback';
-import {deleteGroup,type Filter,type Group} from '../models/sandbox';
+import type {Filter,Group,Settings} from '../models/sandbox';
 import type {PreferenceEditOptions} from './usePreferences';
 
 type Collapsed = Record<string,boolean>;
 type Options = PreferenceEditOptions & {
+  removeGroup:(groupId:string)=>Promise<Settings|null>;
   groups:ReadonlyMap<string,Group>;
   setFilter:Dispatch<SetStateAction<Filter>>;
   setCollapsed:Dispatch<SetStateAction<Collapsed>>;
@@ -12,7 +13,7 @@ type Options = PreferenceEditOptions & {
 };
 
 export default function useGroupDeletion({
-  settings,savePreferences,disabled,setBusy,setMessage,groups,setFilter,setCollapsed,setSearchCollapsed,
+  removeGroup,disabled,setBusy,setMessage,groups,setFilter,setCollapsed,setSearchCollapsed,
 }:Options) {
   const [pendingId,setPendingId] = useState<string|null>(null);
   const [errors,setErrors] = useState(()=>new Map<string,FeedbackError>());
@@ -40,8 +41,8 @@ export default function useGroupDeletion({
     setBusy(true);
     setMessage('');
     try {
-      const next = deleteGroup(settings,groupId);
-      if(!await savePreferences(next))return;
+      const next = await removeGroup(groupId);
+      if(!next)return;
 
       const remaining = new Set(next.groups);
       const parent = group.ancestors.at(-1);

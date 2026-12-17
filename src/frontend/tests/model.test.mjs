@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {command,groupNameExists,validName,deleteGroup,filterRows,firstVisibleSandbox,groupHierarchy,groupSections,canMoveSandbox,rowsFrom,emptySettings,emptyEntry,settingsFromSnapshot} from '../models/sandbox.ts';
+import {command,groupNameExists,validName,filterRows,firstVisibleSandbox,groupHierarchy,groupSections,canMoveSandbox,rowsFrom,emptySettings,emptyEntry,settingsFromSnapshot} from '../models/sandbox.ts';
 import {fixtureData,groupIds} from './ui/fixtures.mjs';
 
 function withGroup(settings,name,parent){
@@ -51,22 +51,6 @@ test('filtering and sections distinguish identical display names by their identi
   assert.deepEqual(children.map(section=>section.name),['Backend','Backend']);
   assert.equal(new Set(children.map(section=>section.id)).size,2);
   assert.deepEqual(children.map(section=>section.count),[1,1]);
-});
-
-test('deleting one same-named branch preserves the other branch and its metadata',()=>{
-  const {settings,webId,desktopId,webChild,desktopChild}=sharedBranches();
-  const nested=withGroup(settings,'Tools',webChild);
-  nested.entries={
-    'project-a':{...emptyEntry,group:nested.groups.at(-1),favorite:true,note:'Keep this note'},
-    'project-b':{...emptyEntry,group:desktopChild,label:'Keep this label'},
-  };
-  const next=deleteGroup(nested,webChild);
-  assert.deepEqual(next.groups,[webId,desktopId,desktopChild]);
-  assert.deepEqual(next.groupNames,{[webId]:'Web',[desktopId]:'Desktop',[desktopChild]:'Backend'});
-  assert.deepEqual(next.groupParents,{[desktopChild]:desktopId});
-  assert.deepEqual(next.entries['project-a'],{...nested.entries['project-a'],group:webId});
-  assert.deepEqual(next.entries['project-b'],nested.entries['project-b']);
-  assert.equal(groupHierarchy(next).get(desktopChild).path,'Desktop › Backend');
 });
 
 test('snapshot recreation retains group names and parent identities',()=>{
@@ -198,27 +182,4 @@ test('automatic selection skips collapsed ungrouped rows and returns nothing for
   assert.equal(firstVisibleSandbox(sections,{})?.name,'rust-lab');
   assert.equal(firstVisibleSandbox(sections,{'':true})?.name,'launcher-dev');
   assert.equal(firstVisibleSandbox([],{}),undefined);
-});
-
-test('deleting a group removes its whole branch and preserves sandbox metadata',()=>{
-  const base=workWithInfra();
-  const tools=withGroup(base,'Tools',base.groups[1]);
-  const branches=withGroup(withGroup(tools,'Shell',tools.groups[2]),'Other');
-  const settings=withGroup(branches,'Docs',branches.groups.at(-1));
-  const [work,infra,,shell,other,docs]=settings.groups;
-  const entry = {group:infra,label:'Projekt',favorite:true,note:'Notiz'};
-  const nested = {...entry,group:shell};
-  const untouched = {...entry,group:docs};
-  settings.entries={'project-a':entry,'project-b':nested,'project-c':untouched};
-  const next = deleteGroup(settings,infra);
-  assert.deepEqual(next.groups,[work,other,docs]);
-  assert.deepEqual(next.groupParents,{[docs]:other});
-  assert.deepEqual(next.entries,{'project-a':{...entry,group:work},'project-b':{...nested,group:work},'project-c':untouched});
-  assert.equal(settings.entries['project-a'].group,infra);
-
-  const withoutRoot = deleteGroup(settings,work);
-  assert.deepEqual(withoutRoot.groups,[other,docs]);
-  assert.deepEqual(withoutRoot.groupParents,{[docs]:other});
-  assert.equal(withoutRoot.entries['project-b'].group,'');
-  assert.equal(deleteGroup(settings,'Missing'),settings);
 });
