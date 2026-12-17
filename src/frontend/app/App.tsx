@@ -65,8 +65,9 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   const inventoryHidden=availability==='unavailable';
   const inventorySuspended=availability==='suspended';
   const editing={settings,savePreferences:preferences.save,disabled:busy||!ready||inventoryBlocked,setBusy,setMessage};
-  const organization=useSandboxOrganization(editing);
-  const move=useSandboxMove({...editing,updateEntry:preferences.updateEntry});
+  const sandboxEditing={...editing,updateEntry:preferences.updateEntry};
+  const organization=useSandboxOrganization(sandboxEditing);
+  const move=useSandboxMove(sandboxEditing);
   const dragAndDrop=useSandboxDragAndDrop(editing.disabled,move.moveToGroup);
   const groupCreation=useGroupCreation(editing);
   const {parent:parentGroup,error:groupCreateError,nameConflict}=groupCreation;

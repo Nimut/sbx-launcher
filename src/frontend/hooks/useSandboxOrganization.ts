@@ -1,11 +1,11 @@
 import {useState} from 'react';
 import {failure,keepFailureOrder,type FeedbackError} from '../models/feedback';
-import {emptyEntry,type Entry} from '../models/sandbox';
-import type {PreferenceEditOptions} from './usePreferences';
+import {emptyEntry,entryChanges,type Entry} from '../models/sandbox';
+import type {SandboxEditOptions} from './usePreferences';
 
-type Draft = {entry:Entry;savedGroup:string};
+type Draft = {entry:Entry;base:Entry};
 
-export default function useSandboxOrganization({settings,savePreferences,disabled,setBusy,setMessage}:PreferenceEditOptions) {
+export default function useSandboxOrganization({settings,updateEntry,disabled,setBusy,setMessage}:SandboxEditOptions) {
   const [drafts,setDrafts] = useState(()=>new Map<string,Draft>());
   const [errors,setErrors] = useState(()=>new Map<string,FeedbackError>());
 
@@ -18,36 +18,45 @@ export default function useSandboxOrganization({settings,savePreferences,disable
     const draft = drafts.get(name);
     if(!draft)return saved;
 
-    // Follow moves unless the user chose a different group that still exists.
-    const {entry,savedGroup} = draft;
-    if(entry.group!==savedGroup&&(entry.group===''||settings.groups.includes(entry.group)))return entry;
-    return {...entry,group:saved.group};
+    // Keep local edits while following backend changes to untouched fields.
+    const changes = entryChanges(draft.base,draft.entry);
+    if(changes.group&&!settings.groups.includes(changes.group))delete changes.group;
+    return {...saved,...changes};
   }
 
   function update(name:string,entry:Entry) {
-    const savedGroup = savedEntry(name).group;
-    setDrafts(current=>new Map(current).set(name,{entry,savedGroup}));
+    const base = savedEntry(name);
+    setDrafts(current=>new Map(current).set(name,{entry,base}));
+  }
+
+  function clearError(name:string) {
+    setErrors(current=>{
+      const next = new Map(current);
+      next.delete(name);
+      return next;
+    });
   }
 
   async function save(name:string) {
     const submitted = drafts.get(name);
     if(disabled||!submitted)return;
     const entry = entryFor(name);
+    const changes = entryChanges(savedEntry(name),entry);
+    if(!Object.keys(changes).length){
+      clearError(name);
+      return;
+    }
     setBusy(true);
     setMessage('');
     try {
-      if(!await savePreferences({...settings,entries:{...settings.entries,[name]:entry}}))return;
-      setErrors(current=>{
-        const next = new Map(current);
-        next.delete(name);
-        return next;
-      });
+      if(!await updateEntry(name,changes))return;
+      clearError(name);
       setDrafts(current=>{
         const latest = current.get(name);
         const next = new Map(current);
         if(latest&&latest!==submitted){
-          // Compare newer edits with the group that was just saved.
-          next.set(name,{...latest,savedGroup:entry.group});
+          // Keep only edits made after this save started.
+          next.set(name,{...latest,base:entry});
         }else next.delete(name);
         return next;
       });

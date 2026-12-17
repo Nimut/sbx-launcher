@@ -1,7 +1,7 @@
 import {useEffect,useRef} from 'react';
 import {Check} from 'lucide-react';
 import appConfig from '../../app-config.json' with {type:'json'};
-import type {Entry, Group, Row} from '../models/sandbox';
+import {entryChanges,type Entry,type Group,type Row} from '../models/sandbox';
 import type {FeedbackError} from '../models/feedback';
 import Feedback from './Feedback';
 
@@ -20,7 +20,7 @@ export default function SandboxOrganizationEditor({row,groups,disabled,entry,err
   useEffect(()=>{
     if(error)formRef.current?.querySelector('button[type="submit"]')?.scrollIntoView({block:'nearest',inline:'nearest'});
   },[error]);
-  const dirty=entry.label!==row.label||entry.group!==row.group||entry.favorite!==row.favorite||entry.note!==row.note;
+  const dirty=Object.keys(entryChanges(row,entry)).length>0;
   return <form ref={formRef} className="editor" onSubmit={e=>{e.preventDefault();onSave();}}>
     <h3>Organisation</h3>
     <label>Anzeigename<input value={entry.label} maxLength={appConfig.inputLimits.displayName} placeholder={row.name} onChange={e=>onChange({...entry,label:e.target.value})}/></label>

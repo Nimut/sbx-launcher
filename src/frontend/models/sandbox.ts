@@ -56,6 +56,11 @@ export function groupHierarchy(settings:Settings):Map<string,Group> {
   return groups;
 }
 
+export function entryChanges(saved:Entry,edited:Entry):Partial<Entry> {
+  const fields = Object.keys(emptyEntry) as (keyof Entry)[];
+  return Object.fromEntries(fields.filter(key=>edited[key]!==saved[key]).map(key=>[key,edited[key]]));
+}
+
 export function canMoveSandbox(settings:Settings, name:string, group:string):boolean {
   const entry = Object.hasOwn(settings.entries,name) ? settings.entries[name] : emptyEntry;
   return entry.group!==group && (group==='' || settings.groups.includes(group));

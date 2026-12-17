@@ -177,16 +177,11 @@ fn maximum_frontend_text_inputs_survive_saving_and_loading() {
     let label = input("displayName");
     let note = input("note");
 
-    let mut settings = settings_with_groups(&[(WEB, &group_name)]);
-    settings.entries.insert("my-project".into(), Entry {
-        group: WEB.into(),
-        label: label.clone(),
-        note: note.clone(),
-        ..Default::default()
-    });
-
     let dir = tempfile::tempdir().unwrap();
-    save_settings(dir.path(), settings).unwrap();
+    save_settings(dir.path(), settings_with_groups(&[(WEB, &group_name)])).unwrap();
+    update_sandbox_entry(dir.path(), "my-project", json!({
+        "group": WEB, "label": label, "note": note
+    })).unwrap();
     let loaded = load_preferences(dir.path()).unwrap().settings;
     assert_eq!(loaded.group_names[WEB], group_name);
     let entry = &loaded.entries["my-project"];

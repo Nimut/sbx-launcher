@@ -169,6 +169,9 @@ for(const changedGroup of [false,true]){
     await sandbox.click();
     await expectOrganization(page,expected);
     await page.locator('.editor').getByRole('button',{name:'Speichern',exact:true}).click();
+    const updates=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.requests.filter(request=>request.command==='update_sandbox_entry'));
+    const {group,...otherChanges}=expected;
+    expect(updates.map(request=>request.args.changes)).toEqual([{group:groupIds.Backend},changedGroup?expected:otherChanges]);
     await expect.poll(stored).toEqual(expected);
     await expect(page.getByText('Ungespeicherte Änderungen',{exact:true})).toHaveCount(0);
     await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
@@ -244,7 +247,7 @@ for(const trigger of ['Öffnen','Doppelklick']){
     await expect(note).toHaveValue(draft);
     const state=await page.evaluate(()=>({
       launches:window.__SBX_SCREENSHOTS__.requests.filter(request=>request.command==='launch_sandbox').map(request=>request.args),
-      writes:window.__SBX_SCREENSHOTS__.calls.filter(command=>command==='save_preferences'),
+      writes:window.__SBX_SCREENSHOTS__.calls.filter(command=>['save_preferences','update_sandbox_entry'].includes(command)),
       settings:window.__SBX_SCREENSHOTS__.settings,
     }));
     expect(state.launches).toEqual(Array(3).fill({name:'web-portal',kind:'start'}));
@@ -336,7 +339,7 @@ for(const retry of ['Erneut versuchen','Linux-Shell']){
     await expect(note).toHaveValue(draft);
     const state=await page.evaluate(()=>({
       launches:window.__SBX_SCREENSHOTS__.requests.filter(request=>request.command==='launch_sandbox').map(request=>request.args),
-      writes:window.__SBX_SCREENSHOTS__.calls.filter(command=>command==='save_preferences'),
+      writes:window.__SBX_SCREENSHOTS__.calls.filter(command=>['save_preferences','update_sandbox_entry'].includes(command)),
       settings:window.__SBX_SCREENSHOTS__.settings,
     }));
     expect(state.launches).toEqual(Array(3).fill({name:'web-portal',kind:'shell'}));
@@ -407,7 +410,7 @@ for(const trigger of ['Öffnen','Linux-Shell']){
     await expect(page.locator('.sandbox').first()).toHaveClass(/selected/);
     await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
     const state=await page.evaluate(()=>({settings:window.__SBX_SCREENSHOTS__.settings,
-      writes:window.__SBX_SCREENSHOTS__.calls.filter(command=>command==='save_preferences')}));
+      writes:window.__SBX_SCREENSHOTS__.calls.filter(command=>['save_preferences','update_sandbox_entry'].includes(command))}));
     const {view:_,...originalSettings}=fixtureData.responses.load_preferences;
     expect(state.settings).toEqual(originalSettings);expect(state.writes).toEqual([]);
     await page.evaluate(sandbox=>{
@@ -539,7 +542,7 @@ for(const kind of ['start','shell']){
     await expect(note).toHaveValue(draft);
     const state=await page.evaluate(()=>({
       copies:window.__SBX_SCREENSHOTS__.requests.filter(request=>request.command==='plugin:clipboard-manager|write_text').map(request=>request.args.text),
-      writes:window.__SBX_SCREENSHOTS__.calls.filter(command=>command==='save_preferences'),
+      writes:window.__SBX_SCREENSHOTS__.calls.filter(command=>['save_preferences','update_sandbox_entry'].includes(command)),
     }));
     expect(state.copies).toEqual(Array(3).fill(expectedCommand));
     expect(state.writes).toEqual([]);
@@ -610,7 +613,7 @@ test('Schreibfehler der Darstellung erscheint über der Liste, erhält Daten und
   expect(state.requests.filter(request=>request.command==='save_view_preferences').map(request=>request.args)).toEqual([
     {view:{theme}},{view:{theme}},
   ]);
-  expect(state.requests.filter(request=>['save_preferences','recreate_preferences'].includes(request.command))).toEqual([]);
+  expect(state.requests.filter(request=>['save_preferences','update_sandbox_entry','recreate_preferences'].includes(request.command))).toEqual([]);
   await assertHealthyPage(page,{theme,runtimeErrors});
 });
 
@@ -685,7 +688,7 @@ test('Fensterrahmenfehler über der Liste erhält Daten und Eingaben und verschw
   expect(state.settings).toEqual(settings);
   expect(state.requests.filter(request=>request.command==='plugin:window|set_theme').map(request=>request.args.value))
     .toEqual(Array(3).fill(testInfo.project.name));
-  expect(state.requests.filter(request=>['save_preferences','save_view_preferences','recreate_preferences'].includes(request.command))).toEqual([]);
+  expect(state.requests.filter(request=>['save_preferences','update_sandbox_entry','save_view_preferences','recreate_preferences'].includes(request.command))).toEqual([]);
   await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
@@ -779,7 +782,7 @@ for(const axis of [
     expect(state.settings).toEqual(initial.settings);
     expect(state.requests.filter(request=>request.command==='save_view_preferences').map(request=>request.args))
       .toEqual([{view:{columns:first}},{view:{columns:latest}},{view:{columns:latest}}]);
-    expect(state.requests.filter(request=>['save_preferences','recreate_preferences'].includes(request.command))).toEqual([]);
+    expect(state.requests.filter(request=>['save_preferences','update_sandbox_entry','recreate_preferences'].includes(request.command))).toEqual([]);
     await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
   });
 }
@@ -866,7 +869,7 @@ for(const order of [
     }
     await expect(note).toHaveValue(draft);
     const state=await page.evaluate(()=>({settings:window.__SBX_SCREENSHOTS__.settings,view:window.__SBX_SCREENSHOTS__.view,
-      writes:window.__SBX_SCREENSHOTS__.requests.filter(request=>['save_preferences','recreate_preferences'].includes(request.command))}));
+      writes:window.__SBX_SCREENSHOTS__.requests.filter(request=>['save_preferences','update_sandbox_entry','recreate_preferences'].includes(request.command))}));
     const {view,...settings}=fixtureData.responses.load_preferences;
     expect(state.settings).toEqual(settings);
     expect(state.view).toEqual({...view,theme:testInfo.project.name,columns:{...view.columns,sidebar:view.columns.sidebar+10}});
@@ -1066,7 +1069,7 @@ test('Nicht lesbare Einstellungen bleiben nach erfolgreicher Sandbox-Abfrage aus
   await assertPreferencesUnreadable(page);
   await expect(page.locator('.editor')).toHaveCount(0);
   await expect(page.getByRole('button',{name:'Neue Gruppe',exact:true,includeHidden:true})).toBeDisabled();
-  const writes=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.calls.filter(command=>command==='save_preferences'||command==='save_view_preferences'));
+  const writes=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.calls.filter(command=>['save_preferences','update_sandbox_entry','save_view_preferences'].includes(command)));
   expect(writes).toEqual([]);
   await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
@@ -1127,7 +1130,7 @@ for(const [variant,assertFailure] of Object.entries({
       await expect(page.locator(selector)).toHaveCSS('opacity','1');
     }
     await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
-    const writes=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.calls.filter(command=>command==='save_preferences'));
+    const writes=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.calls.filter(command=>['save_preferences','update_sandbox_entry'].includes(command)));
     expect(writes).toEqual([]);
     await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
   });
@@ -1165,7 +1168,7 @@ test('Einstellungen neu erstellen verwendet beim Start nur bekannte Sandboxes un
   const width=Number(await separator.getAttribute('aria-valuenow'));
   await separator.focus();await page.keyboard.press('ArrowRight');
   const before=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.requests);
-  expect(before.filter(request=>['save_preferences','save_view_preferences','recreate_preferences'].includes(request.command))).toEqual([]);
+  expect(before.filter(request=>['save_preferences','update_sandbox_entry','save_view_preferences','recreate_preferences'].includes(request.command))).toEqual([]);
   await notice.getByRole('button',{name:'Einstellungen neu erstellen',exact:true}).click();
   await expect(notice).toHaveCount(0);
   await expect(footer(page)).toHaveText('Einstellungen neu erstellt.');
@@ -1180,7 +1183,7 @@ test('Einstellungen neu erstellen verwendet beim Start nur bekannte Sandboxes un
   expect(created[0].args.view.theme).toBe(theme);
   expect(created[0].args.view.columns.sidebar).toBe(width+10);
   expect(requests.filter(request=>request.command==='load_preferences')).toHaveLength(2);
-  expect(requests.filter(request=>request.command==='save_preferences')).toEqual([]);
+  expect(requests.filter(request=>['save_preferences','update_sandbox_entry'].includes(request.command))).toEqual([]);
   await assertHealthyPage(page,{theme,runtimeErrors});
 });
 
@@ -1241,7 +1244,7 @@ test('Erneut prüfen lädt manuell korrigierte Einstellungen ohne Neuerstellen u
   await expect(page.locator('.editor')).toBeVisible();
   const requests=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.requests);
   expect(requests.filter(request=>request.command==='load_preferences')).toHaveLength(2);
-  expect(requests.filter(request=>['save_preferences','recreate_preferences'].includes(request.command))).toEqual([]);
+  expect(requests.filter(request=>['save_preferences','update_sandbox_entry','recreate_preferences'].includes(request.command))).toEqual([]);
   await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
@@ -1299,7 +1302,7 @@ for(const variant of ['read']){
     await expect(page.getByRole('button',{name:'Web',exact:true})).toBeVisible();
     await expect(page.getByRole('button',{name:'Neue Gruppe',exact:true})).toBeEnabled();
     await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
-    const writes=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.calls.filter(command=>['save_preferences','save_view_preferences','recreate_preferences'].includes(command)));
+    const writes=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.calls.filter(command=>['save_preferences','update_sandbox_entry','save_view_preferences','recreate_preferences'].includes(command)));
     expect(writes).toEqual([]);
     await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
   });
@@ -1343,7 +1346,9 @@ for(const variant of ['read']){
     const state=await page.evaluate(()=>({settings:window.__SBX_SCREENSHOTS__.settings,requests:window.__SBX_SCREENSHOTS__.requests}));
     const {view,...settings}=fixtureData.responses.load_preferences;
     expect(state.settings).toEqual(settings);
-    expect(state.requests.filter(request=>request.command==='save_preferences')).toHaveLength(1);
+    expect(state.requests.filter(request=>request.command==='update_sandbox_entry').map(request=>request.args)).toEqual([
+      {name:'web-portal',changes:{note:draft}},
+    ]);
     expect(state.requests.filter(request=>['save_view_preferences','recreate_preferences'].includes(request.command))).toEqual([]);
     await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
   });
@@ -1420,6 +1425,32 @@ async function expectOrganization(page,entry){
   await expect(page.getByRole('textbox',{name:'Notizen',exact:true})).toHaveValue(entry.note);
 }
 
+test('Der Organisationseditor sendet nur geänderte Felder und übernimmt neuere gespeicherte Werte',async({page,baseURL},testInfo)=>{
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name});
+  const name='web-portal';
+  const original=fixtureData.responses.load_preferences.entries[name];
+  await page.locator('.sandbox[data-sandbox-name="web-portal"]').click();
+  const save=page.locator('.editor').getByRole('button',{name:'Speichern',exact:true});
+  const note=page.getByRole('textbox',{name:'Notizen',exact:true});
+  await note.fill('Entwurf');
+  await note.fill(original.note);
+  await expect(save).toBeDisabled();
+
+  await note.clear();
+  await page.getByRole('checkbox',{name:'Favorit',exact:true}).uncheck();
+  await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.settings.entries['web-portal'].label='Neuer Anzeigename';});
+  await save.click();
+  const expected={...original,label:'Neuer Anzeigename',note:'',favorite:false};
+  await expectOrganization(page,expected);
+  await expect(save).toBeDisabled();
+  const state=await page.evaluate(()=>({settings:window.__SBX_SCREENSHOTS__.settings,requests:window.__SBX_SCREENSHOTS__.requests}));
+  expect(state.settings.entries[name]).toEqual(expected);
+  expect(state.requests.filter(request=>['save_preferences','update_sandbox_entry'].includes(request.command))).toEqual([
+    {command:'update_sandbox_entry',args:{name,changes:{note:'',favorite:false}}},
+  ]);
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
+});
+
 test('Sandbox-Speicherfehler bleibt nach anderer erfolgreicher Aktion sichtbar und die Wiederholung speichert aktuelle Eingaben',async({page,baseURL},testInfo)=>{
   const scenario=scenarioById('error-08-save-organization');
   const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario});
@@ -1449,10 +1480,10 @@ test('Sandbox-Speicherfehler bleibt nach anderer erfolgreicher Aktion sichtbar u
   const state=await page.evaluate(()=>({settings:window.__SBX_SCREENSHOTS__.settings,requests:window.__SBX_SCREENSHOTS__.requests}));
   expect(state.settings.entries['web-portal']).toEqual(current);
   expect(storedGroupIds(state.settings,groupName)).toHaveLength(1);
-  const saves=state.requests.filter(request=>request.command==='save_preferences');
-  expect(saves).toHaveLength(4);
-  expect(saves.at(-1).args.settings.entries['web-portal']).toEqual(current);
-  expect(storedGroupIds(saves.at(-1).args.settings,groupName)).toHaveLength(1);
+  const updates=state.requests.filter(request=>request.command==='update_sandbox_entry');
+  expect(updates).toHaveLength(3);
+  expect(updates.at(-1).args).toEqual({name:'web-portal',changes:current});
+  expect(state.requests.filter(request=>request.command==='save_preferences')).toHaveLength(1);
   await expect(page.locator('.details h2')).toHaveText(current.label);
   await expect(page.locator('.sandbox.selected')).toContainText(current.label);
   await expect(page.locator('.editor').getByRole('button',{name:'Speichern',exact:true})).toBeDisabled();
@@ -1567,7 +1598,10 @@ test('Gruppen-Speicherfehler bleibt nach anderer erfolgreicher Aktion sichtbar u
   expect(storedGroupIds(state.settings,name)).toHaveLength(1);
   expect(state.settings.entries['web-portal'].note).toBe(note);
   const saves=state.requests.filter(request=>request.command==='save_preferences');
-  expect(saves).toHaveLength(4);
+  expect(saves).toHaveLength(3);
+  expect(state.requests.filter(request=>request.command==='update_sandbox_entry').map(request=>request.args)).toEqual([
+    {name:'web-portal',changes:{note}},
+  ]);
   expect(storedGroupIds(saves.at(-1).args.settings,name)).toHaveLength(1);
   expect(saves.at(-1).args.settings.entries['web-portal'].note).toBe(note);
   await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
@@ -1842,7 +1876,7 @@ test('Geladene Einstellungen bleiben beim erstmaligen Theme-Speicherfehler verf�
     {view:{theme:testInfo.project.name}},
     {view:{theme:testInfo.project.name}},
   ]);
-  expect(saved.requests.filter(request=>request.command==='save_preferences')).toEqual([]);
+  expect(saved.requests.filter(request=>['save_preferences','update_sandbox_entry'].includes(request.command))).toEqual([]);
   await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
@@ -1855,7 +1889,7 @@ test('Systemdarstellung wird beim ersten Start gespeichert und geladene Einstell
   expect(saved.view).toEqual({...view,theme:testInfo.project.name});
   expect(saved.settings).toEqual(settings);
   expect(saved.requests.filter(request=>request.command==='save_view_preferences').map(request=>request.args)).toEqual([{view:{theme:testInfo.project.name}}]);
-  expect(saved.requests.filter(request=>request.command==='save_preferences')).toEqual([]);
+  expect(saved.requests.filter(request=>['save_preferences','update_sandbox_entry'].includes(request.command))).toEqual([]);
   await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
@@ -1879,7 +1913,7 @@ test('Erstmaliger Theme-Speicherfehler wiederholt nach einem Themewechsel die ak
   expect(state.requests.filter(request=>request.command==='load_preferences')).toHaveLength(1);
   expect(state.requests.filter(request=>request.command==='save_view_preferences').map(request=>request.args))
     .toEqual([{view:{theme:testInfo.project.name}},{view:{theme}},{view:{theme}}]);
-  expect(state.requests.filter(request=>['save_preferences','recreate_preferences'].includes(request.command))).toEqual([]);
+  expect(state.requests.filter(request=>['save_preferences','update_sandbox_entry','recreate_preferences'].includes(request.command))).toEqual([]);
   await assertHealthyPage(page,{theme,runtimeErrors});
 });
 
