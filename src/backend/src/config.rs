@@ -1,7 +1,7 @@
 use std::sync::OnceLock;
 use semver::Version;
 use serde::Deserialize;
-use crate::error::{AppError, Result};
+use crate::{error::{AppError, Result}, models::ColumnSizes};
 
 #[derive(Deserialize)]
 pub(crate) struct AppConfig {
@@ -26,16 +26,9 @@ pub(crate) struct SbxConfig {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct LayoutConfig {
-    pub minimum_sizes: MinimumSizes,
+    pub default_sizes: ColumnSizes,
+    pub minimum_sizes: ColumnSizes,
     pub maximum_size: u32,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct MinimumSizes {
-    pub sidebar: u32,
-    pub details: u32,
-    pub details_height: u32,
 }
 
 pub(crate) fn get() -> Result<&'static AppConfig> {

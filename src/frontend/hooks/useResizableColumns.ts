@@ -6,6 +6,7 @@ import appConfig from '../../app-config.json' with {type:'json'};
 
 type Side = 'sidebar' | 'details';
 type Widths = Record<Side,number>;
+type Dimension = keyof ColumnSizes;
 const handleWidth = 6;
 const {minimumListHeight} = appConfig.layout;
 
@@ -24,12 +25,16 @@ export default function useResizableColumns(sidebar:boolean,initial:ColumnSizes|
   const drag = useRef<{side:Side;pointerId:number;position:number;size:number;horizontal:boolean;original:ColumnSizes}|null>(null);
   const [preferred,setPreferred] = useState(initial ?? defaults);
   const latest = useRef(preferred);
+  const failed = useRef(new Set<Dimension>());
+  const [adjusted,setAdjusted] = useState<{available:number;widths:Widths}|null>(null);
   const [limits,setLimits] = useState({available:Infinity,bodyHeight:Infinity});
   const [resizing,setResizing] = useState<Side|null>(null);
   const [error,setError] = useState<FeedbackError|null>(null);
   const {available,bodyHeight} = limits;
   const detailsBelow = available<minimum.details+(sidebar ? minimum.sidebar : 0);
-  const widths = fitWidths(preferred,available,sidebar,detailsBelow);
+  // Keep the other handle still while resizing. Refit from the preferred sizes when space changes.
+  const widths = sidebar&&!detailsBelow&&adjusted?.available===available
+    ? adjusted.widths : fitWidths(preferred,available,sidebar,detailsBelow);
   const detailsHeight = Math.max(minimum.detailsHeight,Math.min(preferred.detailsHeight,bodyHeight-minimumListHeight));
 
   function measureLimits() {
@@ -67,20 +72,27 @@ export default function useResizableColumns(sidebar:boolean,initial:ColumnSizes|
   }
 
   function restoreSizes(saved:ColumnSizes|undefined) {
-    if (!saved || error) return;
+    if (!saved) return;
     drag.current = null;
     setResizing(null);
-    setSizes(saved);
+    setAdjusted(null);
+    const sizes = {...saved};
+    for (const key of failed.current) sizes[key] = latest.current[key];
+    setSizes(sizes);
   }
 
-  function saveSizes() {
-    if (persist) {
-      void saveViewPreferences({columns:latest.current}).then(()=>setError(null))
-        .catch(error=>{
-          const issue=failure('columns',error);
-          setError(previous=>keepFailureOrder(issue,previous));
-          reportReadError(error);
-        });
+  async function saveSizes(keys:Dimension[]) {
+    if (!persist||!keys.length) return;
+    const columns = Object.fromEntries(keys.map(key=>[key,latest.current[key]]));
+    try {
+      await saveViewPreferences({columns});
+      for (const key of keys) failed.current.delete(key);
+      if (!failed.current.size) setError(null);
+    } catch (error) {
+      for (const key of keys) failed.current.add(key);
+      const issue = failure('columns',error);
+      setError(previous=>keepFailureOrder(issue,previous));
+      reportReadError(error);
     }
   }
 
@@ -88,7 +100,9 @@ export default function useResizableColumns(sidebar:boolean,initial:ColumnSizes|
     const start = drag.current;
     drag.current = null;
     setResizing(null);
-    if (start && latest.current!==start.original) saveSizes();
+    if (!start) return;
+    const key = start.horizontal ? 'detailsHeight' : start.side;
+    if (latest.current[key]!==start.original[key]) void saveSizes([key]);
   }
 
   function resize(side:Side, value:number) {
@@ -100,9 +114,23 @@ export default function useResizableColumns(sidebar:boolean,initial:ColumnSizes|
     const max = horizontal ? nextLimits.bodyHeight-minimumListHeight
       : detailsBelow ? nextLimits.available+handleWidth : nextLimits.available-otherWidth;
     const next = Math.round(Math.max(min,Math.min(value,max,maximumSize)));
-    setSizes(horizontal ? {...latest.current,detailsHeight:next}
-      : detailsBelow ? {...latest.current,sidebar:next} : {...latest.current,...widths,[side]:next});
-    if (!drag.current) saveSizes();
+    const key = horizontal ? 'detailsHeight' : side;
+    const start = drag.current;
+    const size = horizontal ? detailsHeight : widths[side];
+    if (next===size) return;
+    const preferredSize = start&&next===start.size ? start.original[key] : next;
+    if (!horizontal) {
+      setAdjusted(sidebar&&!detailsBelow ? {available:nextLimits.available,widths:{...widths,[side]:next}} : null);
+    }
+    setSizes({...latest.current,[key]:preferredSize});
+    if (!start) void saveSizes([key]);
+  }
+
+  function resetSize(key:Dimension) {
+    if (latest.current[key]===defaults[key]) return;
+    setAdjusted(null);
+    setSizes({...latest.current,[key]:defaults[key]});
+    void saveSizes([key]);
   }
 
   function handleProps(side:Side):HTMLAttributes<HTMLDivElement> {
@@ -148,12 +176,12 @@ export default function useResizableColumns(sidebar:boolean,initial:ColumnSizes|
           resize(side,min);
         }
       },
-      onDoubleClick() { resize(side,horizontal ? defaults.detailsHeight : defaults[side]); },
+      onDoubleClick() { resetSize(horizontal ? 'detailsHeight' : side); },
     };
   }
 
   const style = {
     '--sidebar-width':`${widths.sidebar}px`,'--details-width':`${widths.details}px`,'--details-height':`${detailsHeight}px`,
   } as CSSProperties;
-  return {appRef,mainRef,style,resizing,error,retry:saveSizes,restoreSizes,detailsBelow,handleProps,sizes:preferred};
+  return {appRef,mainRef,style,resizing,error,retry:()=>void saveSizes([...failed.current]),restoreSizes,detailsBelow,handleProps,sizes:preferred};
 }

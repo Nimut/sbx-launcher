@@ -67,7 +67,10 @@ export function installFixtures({theme,fixtures,options={}}) {
       if(state.viewSaving)await new Promise(resolve=>{state.finishViewSaving=()=>{state.viewSaving=false;resolve();};});
       if(state.failures.preferences)reject(fixtures.errors.load_preferences[state.failures.preferences]);
       if(state.failures.viewSave)reject(fixtures.errors.save_view_preferences);
-      state.view={...state.view,...args.view};return fixtures.responses[command];
+      const {columns,...viewChanges}=args.view;
+      if(columns)state.view.columns={...state.view.columns,...columns};
+      Object.assign(state.view,viewChanges);
+      return fixtures.responses[command];
     }
     if(['update_sandbox_entry','create_group','delete_group'].includes(command)){
       if(state.saving)await new Promise(resolve=>{state.finishSaving=()=>{state.saving=false;resolve();};});

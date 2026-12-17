@@ -1,4 +1,5 @@
 import {test,expect} from '@playwright/test';
+import appConfig from '../../../app-config.json' with {type:'json'};
 import {cases} from './scenarios.mjs';
 import {fixtureData,groupIds} from './fixtures.mjs';
 import {openApp,setFailures} from './support.mjs';
@@ -734,6 +735,65 @@ test('Erfolgreiche Anpassung des Fensterrahmens entfernt einen unabhängigen Sch
   await assertHealthyPage(page,{theme:testInfo.project.name==='dark'?'light':'dark',runtimeErrors});
 });
 
+const columnWrites=page=>page.evaluate(()=>window.__SBX_SCREENSHOTS__.requests
+  .filter(request=>request.command==='save_view_preferences').map(request=>request.args.view.columns));
+
+test('Im schmalen Fenster bleibt die bevorzugte Detailbreite beim Ändern der Seitenleiste erhalten',async({page,baseURL},testInfo)=>{
+  const wide={width:1180,height:780};
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario:{viewport:wide}});
+  const sidebar=page.getByRole('separator',{name:'Breite der Seitenleiste'});
+  const details=page.getByRole('separator',{name:'Breite der Detailansicht'});
+  const preferred=fixtureData.responses.load_preferences.view.columns.details+120;
+  for(let i=0;i<3;i++)await details.press('Shift+ArrowLeft');
+  await expect(details).toHaveAttribute('aria-valuenow',String(preferred));
+  await page.setViewportSize({...wide,width:900});
+  await expect.poll(async()=>Number(await details.getAttribute('aria-valuenow'))).toBeLessThan(preferred);
+  const target=Number(await sidebar.getAttribute('aria-valuenow'))-10;
+  await sidebar.press('ArrowLeft');
+  await expect(sidebar).toHaveAttribute('aria-valuenow',String(target));
+  expect((await columnWrites(page)).at(-1)).toEqual({sidebar:target});
+  expect(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.view.columns.details)).toBe(preferred);
+  await page.setViewportSize(wide);
+  await expect(details).toHaveAttribute('aria-valuenow',String(preferred));
+  await expect(sidebar).toHaveAttribute('aria-valuenow',String(target));
+  await sidebar.dblclick();
+  await expect(sidebar).toHaveAttribute('aria-valuenow',String(appConfig.layout.defaultSizes.sidebar));
+  expect((await columnWrites(page)).at(-1)).toEqual({sidebar:appConfig.layout.defaultSizes.sidebar});
+  await expect(details).toHaveAttribute('aria-valuenow',String(preferred));
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
+});
+
+test('Überlappende Größenänderungen speichern nur das jeweils veränderte Maß',async({page,baseURL},testInfo)=>{
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario:{options:{viewSaving:true}}});
+  const initial=fixtureData.responses.load_preferences.view.columns;
+  const sidebar=initial.sidebar+10,details=initial.details+10;
+  await page.locator('.sidebar-resizer').press('ArrowRight');
+  await page.waitForFunction(()=>typeof window.__SBX_SCREENSHOTS__.finishViewSaving==='function');
+  await page.locator('.details-resizer').press('ArrowLeft');
+  expect(await columnWrites(page)).toEqual([{sidebar}]);
+  await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishViewSaving());
+  await expect.poll(()=>columnWrites(page)).toEqual([{sidebar},{details}]);
+  expect(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.view.columns)).toEqual({...initial,sidebar,details});
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
+});
+
+test('Nach einem Größenfehler wiederholt die App nur das noch ausstehende Maß',async({page,baseURL},testInfo)=>{
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name});
+  const initial=fixtureData.responses.load_preferences.view.columns;
+  const sidebar=initial.sidebar+10,details=initial.details+10;
+  await setFailures(page,{viewSave:true});
+  await page.locator('.sidebar-resizer').press('ArrowRight');
+  await assertColumnWriteFailure(page);
+  await setFailures(page,{viewSave:false});
+  await page.locator('.details-resizer').press('ArrowLeft');
+  await expect.poll(()=>page.evaluate(()=>window.__SBX_SCREENSHOTS__.view.columns)).toEqual({...initial,details});
+  await page.locator('#columns-feedback .retry').click();
+  await expect(page.locator('#columns-feedback')).toHaveCount(0);
+  expect(await columnWrites(page)).toEqual([{sidebar},{details},{sidebar}]);
+  expect(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.view.columns)).toEqual({...initial,sidebar,details});
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
+});
+
 for(const axis of [
   {key:'sidebar',handle:'Breite der Seitenleiste',arrow:'ArrowRight'},
   {key:'details',handle:'Breite der Detailansicht',arrow:'ArrowLeft'},
@@ -779,8 +839,8 @@ for(const axis of [
     await expect(note).toHaveValue(draft);
     const state=await page.evaluate(()=>({settings:window.__SBX_SCREENSHOTS__.settings,view:window.__SBX_SCREENSHOTS__.view,
       requests:window.__SBX_SCREENSHOTS__.requests}));
-    const first={...initial.columns,[axis.key]:before+10},latest={...initial.columns,[axis.key]:before+20};
-    expect(state.view.columns).toEqual(latest);
+    const first={[axis.key]:before+10},latest={[axis.key]:before+20};
+    expect(state.view.columns).toEqual({...initial.columns,...latest});
     expect(state.view.theme).toBe(testInfo.project.name);
     expect(state.settings).toEqual(initial.settings);
     expect(state.requests.filter(request=>request.command==='save_view_preferences').map(request=>request.args))
@@ -813,6 +873,7 @@ test('Größenspeicherfehler nach Ziehen mit der Maus übernimmt die Größe nac
     requests:window.__SBX_SCREENSHOTS__.requests.filter(request=>request.command==='save_view_preferences')}));
   expect(state.columns.sidebar).toBe(before+24);
   expect(state.requests).toHaveLength(2);
+  expect(state.requests[0].args).toEqual({view:{columns:{sidebar:before+24}}});
   expect(state.requests[0].args).toEqual(state.requests[1].args);
   await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });

@@ -51,7 +51,7 @@ fn corrupt_settings_keep_their_code_during_load_and_updates() {
     assert_eq!(update_sandbox_entry(dir.path(), "my-project", json!({"favorite": true})).unwrap_err().code, ErrorCode::PreferencesInvalid);
     assert_eq!(create_group(dir.path(), "Web", None).unwrap_err().code, ErrorCode::PreferencesInvalid);
     assert_eq!(delete_group(dir.path(), WEB).unwrap_err().code, ErrorCode::PreferencesInvalid);
-    assert_eq!(save_view(dir.path(), ViewSettings::default()).unwrap_err().code, ErrorCode::PreferencesInvalid);
+    assert_eq!(save_view(dir.path(), ViewChanges::default()).unwrap_err().code, ErrorCode::PreferencesInvalid);
     assert_eq!(std::fs::read(file).unwrap(), original);
 }
 
@@ -298,20 +298,41 @@ fn subgroup_settings_roundtrip_and_validate_parents() {
 }
 
 #[test]
+fn partial_layout_changes_use_defaults_only_for_the_first_save() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path();
+    let defaults = crate::config::get().unwrap().layout.default_sizes;
+    let save = |changes| save_view(path, serde_json::from_value(changes).unwrap()).unwrap();
+    save(json!({"columns": {"details": 460}}));
+    let first = load_preferences(path).unwrap().view;
+    assert_eq!(first.columns, Some(ColumnSizes { details: 460, ..defaults }));
+
+    save(json!({"columns": {"sidebar": 194, "detailsHeight": 350}}));
+    save(json!({"columns": {"sidebar": defaults.sidebar}}));
+    save(json!({"theme": "light"}));
+    let saved = load_preferences(path).unwrap().view;
+    assert_eq!(saved.columns, Some(ColumnSizes { sidebar: defaults.sidebar, details: 460, details_height: 350 }));
+    assert_eq!(saved.theme, Some(Theme::Light));
+}
+
+#[test]
 fn group_and_view_saves_preserve_each_other() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path();
     let columns = ColumnSizes { sidebar: 250, details: 400, details_height: 300 };
     std::thread::scope(|scope| {
         scope.spawn(|| create_group(path, "Web", None).unwrap());
-        scope.spawn(|| save_view(path, ViewSettings { theme: Some(Theme::Light), columns: None }).unwrap());
-        scope.spawn(|| save_view(path, ViewSettings { theme: None, columns: Some(columns) }).unwrap());
+        scope.spawn(|| save_view(path, ViewChanges { theme: Some(Theme::Light), columns: None }).unwrap());
+        for update in [json!({"sidebar": 250}), json!({"details": 400}), json!({"detailsHeight": 300})] {
+            scope.spawn(move || {
+                let changes = serde_json::from_value(json!({"columns": update})).unwrap();
+                save_view(path, changes).unwrap();
+            });
+        }
     });
 
-    assert!(save_view(path, ViewSettings {
-        theme: None,
-        columns: Some(ColumnSizes { sidebar: 1, ..columns }),
-    }).is_err());
+    let invalid = serde_json::from_value(json!({"theme": "dark", "columns": {"sidebar": 1}})).unwrap();
+    assert_eq!(save_view(path, invalid).unwrap_err().code, ErrorCode::ValidationFailed);
 
     let saved = load_preferences(path).unwrap();
     assert_eq!(saved.settings.group_names.values().next().unwrap(), "Web");
@@ -382,7 +403,7 @@ fn settings_read_errors_include_path_and_prevent_overwriting_until_readable() {
     assert_eq!(update_sandbox_entry(dir.path(), "my-project", json!({"favorite": true})).unwrap_err().code, ErrorCode::PreferencesRead);
     assert_eq!(create_group(dir.path(), "Web", None).unwrap_err().code, ErrorCode::PreferencesRead);
     assert_eq!(delete_group(dir.path(), WEB).unwrap_err().code, ErrorCode::PreferencesRead);
-    assert_eq!(save_view(dir.path(), ViewSettings::default()).unwrap_err().code, ErrorCode::PreferencesRead);
+    assert_eq!(save_view(dir.path(), ViewChanges::default()).unwrap_err().code, ErrorCode::PreferencesRead);
     assert!(file.is_dir());
     std::fs::remove_dir(&file).unwrap();
     let settings = settings_with_groups(&[(WEB, "Web")]);
@@ -405,7 +426,7 @@ fn same_group_names_in_different_branches_roundtrip_with_distinct_assignments() 
         group: DESKTOP_BACKEND.into(), label: "Keep the label".into(), ..Default::default()
     });
     recreate_preferences(dir.path(), settings.clone(), ViewSettings::default()).unwrap();
-    save_view(dir.path(), ViewSettings { theme: Some(Theme::Dark), columns: None }).unwrap();
+    save_view(dir.path(), ViewChanges { theme: Some(Theme::Dark), columns: None }).unwrap();
     let loaded = load_preferences(dir.path()).unwrap();
     assert_eq!(serde_json::to_value(loaded.settings).unwrap(), serde_json::to_value(settings).unwrap());
     assert_eq!(loaded.view.theme, Some(Theme::Dark));
@@ -449,7 +470,7 @@ fn legacy_and_incomplete_groups_are_rejected_without_overwriting_the_file() {
     ] {
         std::fs::write(&file, &original).unwrap();
         assert_eq!(load_preferences(dir.path()).unwrap_err().code, ErrorCode::PreferencesInvalid);
-        assert_eq!(save_view(dir.path(), ViewSettings::default()).unwrap_err().code, ErrorCode::PreferencesInvalid);
+        assert_eq!(save_view(dir.path(), ViewChanges::default()).unwrap_err().code, ErrorCode::PreferencesInvalid);
         assert_eq!(create_group(dir.path(), "Web", None).unwrap_err().code, ErrorCode::PreferencesInvalid);
         assert_eq!(std::fs::read(&file).unwrap(), original);
     }

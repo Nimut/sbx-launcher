@@ -7,7 +7,7 @@ pub use storage::{load_preferences, recreate_preferences, save_view, update_sand
 pub use validation::validate_settings;
 use validation::validate_view;
 
-use crate::models::Settings;
+use crate::models::{ColumnSizes, Settings};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -17,12 +17,19 @@ pub enum Theme {
     Dark,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ColumnSizes {
-    pub sidebar: u32,
-    pub details: u32,
-    pub details_height: u32,
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ColumnChanges {
+    pub sidebar: Option<u32>,
+    pub details: Option<u32>,
+    pub details_height: Option<u32>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ViewChanges {
+    pub theme: Option<Theme>,
+    pub columns: Option<ColumnChanges>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

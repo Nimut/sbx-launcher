@@ -2,7 +2,7 @@ import {invoke} from '@tauri-apps/api/core';
 import {writeText} from '@tauri-apps/plugin-clipboard-manager';
 import {appError,type ErrorCode} from '../models/errors';
 import type {Entry,Sandbox,Settings} from '../models/sandbox';
-import type {ViewSettings} from '../models/view';
+import type {ViewChanges,ViewSettings} from '../models/view';
 
 type Preferences = Settings & {view:ViewSettings};
 let pendingViewSave:Promise<void> = Promise.resolve();
@@ -13,7 +13,7 @@ async function call<T>(command:string,code:ErrorCode,args?:Record<string,unknown
 export const inventory=()=>call<Sandbox[]>('inventory','COMMAND_FAILED');
 export const loadPreferences=()=>call<Preferences>('load_preferences','PREFERENCES_READ');
 export const recreatePreferences=(settings:Settings,view:ViewSettings)=>call<void>('recreate_preferences','PREFERENCES_WRITE',{settings,view});
-export function saveViewPreferences(view:ViewSettings):Promise<void> {
+export function saveViewPreferences(view:ViewChanges):Promise<void> {
   const save = pendingViewSave.then(()=>call<void>('save_view_preferences','PREFERENCES_WRITE',{view}));
   pendingViewSave = save.catch(()=>{});
   return save;

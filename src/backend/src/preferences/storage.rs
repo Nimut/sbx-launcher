@@ -1,4 +1,4 @@
-use super::{validate_settings, validate_view, Preferences, ViewSettings};
+use super::{validate_settings, validate_view, Preferences, ViewChanges, ViewSettings};
 use crate::{error::{AppError, ErrorCode, Result}, models::{valid_name, Entry, Settings}};
 use serde::Serialize;
 use std::{fs, io::Write, path::Path, sync::Mutex};
@@ -69,12 +69,18 @@ pub fn update_sandbox_entry(dir: &Path, name: &str, changes: serde_json::Value) 
     })
 }
 
-pub fn save_view(dir: &Path, view: ViewSettings) -> Result<()> {
-    validate_view(&view)?;
+pub fn save_view(dir: &Path, changes: ViewChanges) -> Result<()> {
     let _guard = SETTINGS_LOCK.lock().map_err(|error| AppError::new(ErrorCode::PreferencesRead, error.to_string()))?;
     let mut preferences = read_preferences(dir)?;
-    preferences.view.theme = view.theme.or(preferences.view.theme);
-    preferences.view.columns = view.columns.or(preferences.view.columns);
+    let view = &mut preferences.view;
+    view.theme = changes.theme.or(view.theme);
+    if let Some(changes) = changes.columns {
+        let sizes = view.columns.get_or_insert(crate::config::get()?.layout.default_sizes);
+        sizes.sidebar = changes.sidebar.unwrap_or(sizes.sidebar);
+        sizes.details = changes.details.unwrap_or(sizes.details);
+        sizes.details_height = changes.details_height.unwrap_or(sizes.details_height);
+    }
+    validate_view(view)?;
     save_json(&dir.join(SETTINGS_FILE), &preferences)
 }
 

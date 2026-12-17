@@ -1,5 +1,5 @@
 use tauri::Manager;
-use crate::{error::{AppError, ErrorCode, Result}, models::{Sandbox, Settings}, paths, preferences::{self, Preferences, ViewSettings}, sbx, startup::StartupWindow, terminal::Action};
+use crate::{error::{AppError, ErrorCode, Result}, models::{Sandbox, Settings}, paths, preferences::{self, Preferences, ViewChanges, ViewSettings}, sbx, startup::StartupWindow, terminal::Action};
 
 #[tauri::command]
 pub async fn show_main_window(app: tauri::AppHandle) -> Result<()> {
@@ -36,7 +36,7 @@ pub async fn delete_group(group_id: String) -> Result<Settings> {
         .await.map_err(|error| AppError::internal(error.to_string()))?
 }
 #[tauri::command]
-pub async fn save_view_preferences(view: ViewSettings) -> Result<()> {
+pub async fn save_view_preferences(view: ViewChanges) -> Result<()> {
     tauri::async_runtime::spawn_blocking(move || preferences::save_view(&paths::data_dir()?, view))
         .await.map_err(|error| AppError::internal(error.to_string()))?
 }
