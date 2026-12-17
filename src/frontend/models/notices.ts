@@ -17,7 +17,6 @@ export type Notice = {
 type ErrorsById = ReadonlyMap<string,FeedbackError>;
 type NoticeSources = {
   availability:InventoryAvailability;
-  sidebarVisible:boolean;
   selectedSandbox?:string;
   editingDisabled:boolean;
   preferences:{
@@ -48,7 +47,7 @@ type NoticeSources = {
 export const groupDeleteFeedbackId=(id:string)=>`group-delete-feedback-${id}`;
 
 export function buildNotices({
-  availability,sidebarVisible,selectedSandbox,editingDisabled,preferences,inventory,
+  availability,selectedSandbox,editingDisabled,preferences,inventory,
   theme,columns,move,launches,clipboardError,groupCreation,groupDeletion,organization,
 }:NoticeSources) {
   const all:Notice[]=[];
@@ -114,8 +113,7 @@ export function buildNotices({
   }
 
   if(groupCreation.error)all.push({
-    target:sidebarVisible&&availability==='available'?'sidebar':'main',
-    id:'group-create-feedback',error:groupCreation.error,
+    target:'sidebar',id:'group-create-feedback',error:groupCreation.error,
     onRetry:groupCreation.nameConflict?undefined:groupCreation.save,disabled:!groupCreation.canSave,
   });
   for(const [id,error] of groupDeletion.errors)all.push({

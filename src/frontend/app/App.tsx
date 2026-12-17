@@ -98,7 +98,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     updateSearch('');
   }
   const notices=buildNotices({
-    availability,sidebarVisible:sidebar,selectedSandbox:row?.name,editingDisabled:editing.disabled,
+    availability,selectedSandbox:row?.name,editingDisabled:editing.disabled,
     preferences:{
       error:preferencesError,recreateError,loaded:preferencesLoaded,busy:preferencesBusy,
       retry:()=>void preferences.retry(restoreView),

@@ -38,13 +38,12 @@ export default function Sidebar({
   const inventorySuspended=availability==='suspended';
   const groupActionsDisabled=!ready||busy;
 
-  const creationError=notices.find(notice=>notice.id==='group-create-feedback')?.error;
   useEffect(()=>{
-    if(creationError){
+    if(groupCreateError&&visible&&!inventoryBlocked){
       sidebarRef.current?.querySelector('#group-create-feedback')?.scrollIntoView({block:'nearest',inline:'nearest'});
       if(nameConflict)groupNameInput.current?.focus();
     }
-  },[creationError,nameConflict]);
+  },[groupCreateError,visible,inventoryBlocked,nameConflict]);
 
   useEffect(()=>{
     if(lastFailedId&&visible){

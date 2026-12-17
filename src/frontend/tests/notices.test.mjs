@@ -5,7 +5,7 @@ import {buildNotices} from '../models/notices.ts';
 
 function sources(){
   return {
-    availability:'available',sidebarVisible:true,selectedSandbox:'api',editingDisabled:false,
+    availability:'available',selectedSandbox:'api',editingDisabled:false,
     preferences:{loaded:true,busy:false},
     inventory:{loaded:true,refreshing:false,missingSandboxErrors:new Map()},
     theme:{errors:[]},columns:{},move:{},launches:[],clipboardError:null,
@@ -71,14 +71,15 @@ test('group and organization retries stay bound to the original group or sandbox
   assert.ok(buildNotices({...state,editingDisabled:true}).all.every(notice=>notice.disabled));
 });
 
-test('a hidden group form reports its error above the list and a name conflict has no retry',()=>{
+test('group errors stay in the sidebar even when the inventory is blocked and name conflicts have no retry',()=>{
   const state=sources();
+  state.groupDeletion.errors.set('web',failure('group-delete'));
   state.groupCreation={error:failure('group-name'),nameConflict:true,canSave:false,save:()=>assert.fail()};
-  const hidden=buildNotices({...state,sidebarVisible:false});
-  assert.deepEqual(ids(hidden.main),['group-create-feedback']);
-  assert.equal(hidden.main[0].onRetry,undefined);
-  assert.deepEqual(hidden.sidebar,[]);
-  assert.deepEqual(ids(buildNotices(state).sidebar),['group-create-feedback']);
+  const notices=buildNotices({...state,availability:'suspended',editingDisabled:true});
+  assert.deepEqual(ids(notices.sidebar),['group-create-feedback','group-delete-feedback-web']);
+  assert.deepEqual(notices.main,[]);
+  assert.equal(notices.sidebar[0].onRetry,undefined);
+  assert.equal(notices.sidebar[1].disabled,true);
 });
 
 test('a shared preferences read error suppresses duplicate layout and theme errors only while active',()=>{

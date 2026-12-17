@@ -179,10 +179,10 @@ export async function assertOrganizationFailure(page,{inEditor=true,name='web-po
   }else await expect(page.locator(`.main [id="organization-feedback-${name}"]`)).toBeVisible();
 }
 
-export async function assertGroupCreateFailure(page,{inSidebar=true}={}){
-  const feedback=page.locator('#group-create-feedback');
+export async function assertGroupCreateFailure(page,{sidebarVisible=true}={}){
+  const feedback=page.locator('#sidebar #group-create-feedback');
   await expect(feedback).toHaveCount(1);
-  await expect(feedback).toBeVisible();
+  await expect(page.locator('.main #group-create-feedback')).toHaveCount(0);
   await expect(feedback.locator('.feedback-title')).toHaveText('Gruppe nicht gespeichert');
   await expect(feedback.locator('.feedback-message')).toHaveText('Die Gruppe konnte nicht gespeichert werden. Prüfe den Schreibzugriff auf das Datenverzeichnis und versuche es erneut.');
   await expect(feedback.locator('pre')).toHaveText(fixtureData.errors.organizationWrite.message);
@@ -190,8 +190,8 @@ export async function assertGroupCreateFailure(page,{inSidebar=true}={}){
   await expect(page.locator('footer [role="status"]')).toContainText('Gruppe nicht gespeichert');
   await expect(page.locator('footer .feedback-error-icon')).toBeVisible();
   await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
-  if(inSidebar){
-    await expect(page.locator('#sidebar #group-create-feedback')).toBeVisible();
+  if(sidebarVisible){
+    await expect(feedback).toBeVisible();
     await expect(feedback).toBeInViewport({ratio:1});
     const position=await feedback.evaluate(element=>{
       const sidebar=element.closest('.sidebar');
@@ -201,7 +201,7 @@ export async function assertGroupCreateFailure(page,{inSidebar=true}={}){
     });
     assert.ok(position.heading<=position.top&&(position.group===null||position.bottom<=position.group),'Group creation feedback must precede the group tree');
     await expect(page.getByRole('textbox',{name:'Gruppenname',exact:true})).toBeEditable();
-  }else await expect(page.locator('.main #group-create-feedback')).toBeVisible();
+  }else await expect(feedback).toBeHidden();
   for(const selector of ['#sidebar','.list','.search','#details'])await expect(page.locator(selector)).toHaveJSProperty('inert',false);
 }
 
