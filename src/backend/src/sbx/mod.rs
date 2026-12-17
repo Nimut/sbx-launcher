@@ -1,3 +1,4 @@
+mod daemon;
 mod executable;
 mod process;
 mod version;
@@ -28,11 +29,16 @@ pub fn parse_list(text: &str) -> Result<Vec<Sandbox>> {
 pub fn list_sandboxes(on_start: impl Fn(Duration)) -> Result<(std::path::PathBuf, Vec<Sandbox>)> {
     let run = |path: &std::path::Path, args: &[&str]| process::query(path, args, &on_start);
     let executable = version::verified_executable(executable::resolve, run)?;
-    let items = list_with_query(&executable, |args| run(&executable, args))?;
+    let items = list_with_query(&executable, cfg!(target_os = "macos"), |args| run(&executable, args))?;
     Ok((executable, items))
 }
 
-fn list_with_query(executable: &std::path::Path, mut query: impl FnMut(&[&str]) -> Result<String>) -> Result<Vec<Sandbox>> {
+fn list_with_query(executable: &std::path::Path, require_daemon: bool,
+    mut query: impl FnMut(&[&str]) -> Result<String>) -> Result<Vec<Sandbox>> {
+    // Listing can start sandboxd. This check also covers the fresh list before run and exec.
+    if require_daemon {
+        daemon::require_running(&mut query).map_err(|error| error.with_sbx_path(executable))?;
+    }
     query(&["ls", "--json"]).and_then(|s| parse_list(&s))
         .map_err(|error| error.with_sbx_path(executable))
 }
@@ -48,6 +54,7 @@ mod inventory_error_tests {
     fn serializes_stable_inventory_error_codes() {
         use ErrorCode::*;
         for (code, expected) in [(SbxUnavailable, "SBX_UNAVAILABLE"), (DockerUnavailable, "DOCKER_UNAVAILABLE"),
+            (SbxDaemonStopped, "SBX_DAEMON_STOPPED"), (SbxDaemonStatusUnknown, "SBX_DAEMON_STATUS_UNKNOWN"),
             (CommandTimeout, "COMMAND_TIMEOUT"), (InvalidResponse, "INVALID_RESPONSE"),
             (CommandFailed, "COMMAND_FAILED"), (Internal, "INTERNAL")] {
             assert_eq!(serde_json::to_value(AppError::new(code, "Diagnostic")).unwrap(),
@@ -59,7 +66,7 @@ mod inventory_error_tests {
     fn successful_and_empty_inventories_use_a_single_json_query() {
         for (output, expected) in [(r#"[{"name":"my-project","status":"running"}]"#, 1), ("[]", 0)] {
             let mut calls = 0;
-            let items = list_with_query(std::path::Path::new(EXECUTABLE), |args| {
+            let items = list_with_query(std::path::Path::new(EXECUTABLE), false, |args| {
                 calls += 1;
                 assert_eq!(args, ["ls", "--json"]);
                 Ok(output.into())
@@ -70,12 +77,50 @@ mod inventory_error_tests {
     }
 
     #[test]
+    fn macos_checks_the_daemon_again_before_each_list_and_never_starts_it() {
+        let path = std::path::Path::new(EXECUTABLE);
+        let mut calls = Vec::new();
+        for status in ["running", "stopped", "running"] {
+            let result = list_with_query(path, true, |args| {
+                calls.push(args.join(" "));
+                match args {
+                    ["daemon", "status", "--json"] => Ok(serde_json::json!({"status":status,"socket":"/tmp/sbx.sock"}).to_string()),
+                    ["ls", "--json"] => Ok("[]".into()),
+                    _ => panic!("unexpected SBX command: {args:?}"),
+                }
+            });
+            if status == "stopped" {
+                let error = result.unwrap_err();
+                assert_eq!(error.code, ErrorCode::SbxDaemonStopped);
+                assert_eq!(error.sbx_path.as_deref(), Some(EXECUTABLE));
+            } else {
+                assert!(result.unwrap().is_empty());
+            }
+        }
+        assert_eq!(calls, ["daemon status --json", "ls --json", "daemon status --json",
+            "daemon status --json", "ls --json"]);
+    }
+
+    #[test]
+    fn macos_skips_the_list_when_the_daemon_cannot_be_verified() {
+        for response in [Ok("not JSON"), Ok("{}"), Ok(r#"{"status":"starting"}"#),
+            Err(AppError::new(ErrorCode::CommandTimeout, "Zeitlimit"))] {
+            let error = list_with_query(std::path::Path::new(EXECUTABLE), true, |args| {
+                assert_eq!(args, ["daemon", "status", "--json"]);
+                response.clone().map(String::from)
+            }).unwrap_err();
+            assert_eq!(error.code, ErrorCode::SbxDaemonStatusUnknown);
+            assert_eq!(error.sbx_path.as_deref(), Some(EXECUTABLE));
+        }
+    }
+
+    #[test]
     fn failed_inventory_queries_return_the_original_code_without_retrying() {
         use ErrorCode::*;
         for code in [SbxUnavailable, DockerUnavailable, DataDirectoryUnavailable, CommandTimeout,
             InvalidResponse, Internal, CommandFailed] {
             let mut calls = 0;
-            let error = list_with_query(std::path::Path::new(EXECUTABLE), |_| {
+            let error = list_with_query(std::path::Path::new(EXECUTABLE), false, |_| {
                 calls += 1;
                 Err(AppError::new(code, "Diagnostic"))
             }).unwrap_err();
@@ -89,7 +134,7 @@ mod inventory_error_tests {
     fn malformed_inventory_responses_fail_without_a_second_query() {
         for output in ["not JSON", "{}", r#"[{"name":"invalid;name"}]"#] {
             let mut calls = 0;
-            let error = list_with_query(std::path::Path::new(EXECUTABLE), |_| { calls += 1; Ok(output.into()) }).unwrap_err();
+            let error = list_with_query(std::path::Path::new(EXECUTABLE), false, |_| { calls += 1; Ok(output.into()) }).unwrap_err();
             assert_eq!(calls, 1);
             assert_eq!(error.code, ErrorCode::InvalidResponse);
             assert_eq!(error.sbx_path.as_deref(), Some(EXECUTABLE));

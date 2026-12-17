@@ -117,6 +117,7 @@ export function installFixtures({theme,fixtures,options={}}) {
       if(state.launching[args.kind])await new Promise(resolve=>{
         state.finishLaunch[args.kind]=()=>{state.launching[args.kind]=false;resolve();};
       });
+      if(state.failures.launch==='sbxStopped')reject(fixtures.errors.inventory.sbxStopped);
       if(state.failures.launch)reject(fixtures.errors.launch_sandbox[state.failures.launch===true?'unavailable':state.failures.launch]);
       return fixtures.responses[command];
     }

@@ -35,6 +35,8 @@ const expectedTitles={
   30:'Gruppe nicht gelöscht',
   31:'SBX-Version nicht unterstützt',
   32:'SBX-Version nicht ermittelt',
+  33:'SBX-Dienst nicht gestartet',
+  34:'SBX-Dienst nicht überprüfbar',
 };
 
 export async function assertHealthyPage(page,{theme,runtimeErrors}){
@@ -52,7 +54,7 @@ async function assertFooter(page,errorTitle,activity){
   await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
 }
 
-async function assertDataUnavailable(page,feedbackId='inventory-feedback'){
+export async function assertDataUnavailable(page,feedbackId='inventory-feedback'){
   await expect(page.locator(`.main #${feedbackId}`)).toBeVisible();
   await expect(page.locator('#sidebar')).toBeVisible();
   await expect(page.locator('#details')).toBeVisible();
@@ -588,7 +590,7 @@ export async function verifyScenario(page,{scenario,theme,runtimeErrors}){
     const expectedTitle=expectedTitles[errorNumber];
     if(expectedTitle)await expect(status).toContainText(expectedTitle);
     if([31,32].includes(errorNumber))await assertSbxVersionFailure(page,errorNumber===31?'versionUnsupported':'versionUnknown');
-    if([1,2,3,4].includes(errorNumber)){
+    if([1,2,3,4,33,34].includes(errorNumber)){
       await expect(page.locator('#inventory-feedback')).toBeVisible();
       const variant=scenario.options.failures.inventory;
       await expect(page.locator('#inventory-feedback pre')).toHaveText(fixtureData.errors.inventory[variant].message);

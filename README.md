@@ -20,6 +20,10 @@ Die [Kompatibilitätsprüfung](docs/sbx-compatibility.md) dokumentiert die benö
 Windows benötigt WebView2 und `sbx.exe` im Benutzer-PATH. Die macOS-App ist universal. Die Unterstützung durch `sbx`
 richtet sich nach den Voraussetzungen von Docker. AppImages können auf Linux FUSE 2 benötigen.
 
+Unter **macOS** muss der SBX-Dienst bereits laufen. Mit `sbx daemon status --json` kannst du den Status prüfen.
+Bei `stopped` starte den Dienst außerhalb des Launchers, zum Beispiel mit `sbx ls` im Terminal.
+Klicke anschließend im Launcher auf **Erneut prüfen**. Der Launcher beendet den Dienst beim Schließen nicht.
+
 Der Launcher prüft die CLI-Version vor dem ersten SBX-Zugriff. Eine ältere oder nicht ermittelbare Version zeigt
 einen Hinweis mit „Erneut prüfen“. Aktualisiere SBX bei einer zu alten Version und wiederhole die Prüfung.
 Gruppen, Sandboxes und Detailinformationen werden bis zur erfolgreichen Prüfung ausgeblendet.
@@ -37,7 +41,8 @@ Das Fenster wird erst sichtbar, wenn seine Größe wiederhergestellt und die ers
 Fehlermeldung angezeigt werden kann.
 Für den Start stehen zunächst fünf Sekunden zur Verfügung. Jede bei der ersten Bestandsaufnahme gestartete
 SBX-Abfrage verlängert die Frist um ihr Zeitlimit. Mit Versionsprüfung und Listenabfrage sind das insgesamt
-15 Sekunden. Bleibt die Anzeige bis dahin aus, erscheint ein nativer Systemdialog mit `STARTUP_TIMEOUT`.
+15 Sekunden. Unter macOS kommen für die Dienstprüfung bis zu fünf Sekunden hinzu.
+Bleibt die Anzeige bis dahin aus, erscheint ein nativer Systemdialog mit `STARTUP_TIMEOUT`.
 Kann das fertige Hauptfenster nicht angezeigt werden, erscheint der Dialog sofort mit `WINDOW_SHOW_FAILED`.
 Er enthält technische Details sowie die Optionen „Neu starten“ und „Beenden“. Ein Neustart öffnet eine neue
 App-Instanz und lädt alle Daten erneut. Auch das Schließen des Dialogs beendet die App.

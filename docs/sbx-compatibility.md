@@ -8,9 +8,15 @@ Die gemeinsame Mindestversion für Backend und Oberfläche steht unter `sbx.mini
 | Funktion | Befehl | Voraussetzung |
 | --- | --- | --- |
 | Versionsprüfung | `sbx version` | Lokale CLI-Version in der erfolgreichen Standardausgabe. |
+| Dienstprüfung (nur macOS) | `sbx daemon status --json` | Das Feld `status` muss `running` enthalten. |
 | Sandbox-Liste | `sbx ls --json` | Name, Agent und Status als JSON. |
 | Agent öffnen | `sbx run --name NAME` | Vorhandene Sandbox anhand ihres Namens öffnen, auch mit eigenem Agent-Kit. |
 | Shell öffnen | `sbx exec -it NAME bash` | Interaktive Shell in der ausgewählten Sandbox. |
+
+Unter macOS prüft der Launcher vor jeder Listenabfrage, ob der SBX-Dienst bereits läuft. Das gilt auch
+für die Bestandsprüfung vor dem Öffnen einer Sandbox oder Shell. Bei `stopped` liefert die CLI ebenfalls
+Exit-Code 0. Nur ein bestätigtes `running` erlaubt `sbx ls`, weil dieser Befehl den Dienst sonst starten kann.
+Der Dienststatus wird bei jeder Abfrage neu ermittelt.
 
 Seit [SBX 0.33.0](https://github.com/docker/sbx-releases/releases/tag/v0.33.0) kann `run --name` eine vorhandene
 Sandbox ohne zusätzlichen Agent-Parameter und unabhängig vom aktuellen Arbeitsverzeichnis öffnen. Die echte CLI

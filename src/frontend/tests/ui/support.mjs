@@ -1,6 +1,6 @@
 import {fixtureDataForPlatform,installFixtures} from './fixtures.mjs';
 
-export async function openApp(page,{url,theme,scenario={},fixturePlatform='windows'}){
+export async function openApp(page,{url,theme,scenario={},fixturePlatform=scenario.fixturePlatform??'windows'}){
   const runtimeErrors=[];
   page.on('pageerror',error=>runtimeErrors.push(String(error)));
   page.setDefaultTimeout(10000);page.setDefaultNavigationTimeout(30000);

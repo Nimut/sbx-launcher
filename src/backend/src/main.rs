@@ -41,8 +41,18 @@ fn main() {
         .expect("SBX Launcher konnte nicht gestartet werden")
         .run(|_app, _event| {
             #[cfg(target_os = "macos")]
-            if matches!(_event, tauri::RunEvent::Reopen { .. }) {
-                startup::focus_existing(_app);
+            match _event {
+                tauri::RunEvent::WindowEvent {
+                    label,
+                    event: tauri::WindowEvent::CloseRequested { api, .. },
+                    ..
+                } if label == "main" => {
+                    // Keep the window available while the window-state plugin saves it on exit.
+                    api.prevent_close();
+                    _app.exit(0);
+                }
+                tauri::RunEvent::Reopen { .. } => startup::focus_existing(_app),
+                _ => {}
             }
         });
 }

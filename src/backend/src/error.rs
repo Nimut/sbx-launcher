@@ -6,6 +6,8 @@ pub enum ErrorCode {
     SbxUnavailable,
     SbxVersionUnsupported,
     SbxVersionUnknown,
+    SbxDaemonStopped,
+    SbxDaemonStatusUnknown,
     DockerUnavailable,
     CommandTimeout,
     InvalidResponse,

@@ -19,6 +19,7 @@ export function keepFailureOrder(error:FeedbackError,previous:FeedbackError|null
 export const isSbxUnavailable=(cause:unknown)=>errorCode(cause)==='SBX_UNAVAILABLE';
 export const isSbxVersionUnsupported=(cause:unknown)=>errorCode(cause)==='SBX_VERSION_UNSUPPORTED';
 export const isSbxVersionUnknown=(cause:unknown)=>errorCode(cause)==='SBX_VERSION_UNKNOWN';
+export const isSbxDaemonError=(cause:unknown)=>errorCode(cause)==='SBX_DAEMON_STOPPED'||errorCode(cause)==='SBX_DAEMON_STATUS_UNKNOWN';
 export const isDockerUnavailable=(cause:unknown)=>errorCode(cause)==='DOCKER_UNAVAILABLE';
 export const isInventoryTimeout=(cause:unknown)=>errorCode(cause)==='COMMAND_TIMEOUT';
 export const isInvalidInventoryResponse=(cause:unknown)=>errorCode(cause)==='INVALID_RESPONSE';
@@ -68,6 +69,12 @@ export function failure(kind:FailureKind,cause?:unknown,options:{hasData?:boolea
   } else if(kind==='inventory' && isSbxVersionUnknown(issue)) {
     title='SBX-Version nicht ermittelt';
     message=`Die SBX-Version konnte nicht ermittelt werden. Diese App benötigt SBX ${minimumVersion} oder neuer. Prüfe die SBX-Installation und versuche es erneut.`;
+  } else if(kind==='inventory' && issue.code==='SBX_DAEMON_STOPPED') {
+    title='SBX-Dienst nicht gestartet';
+    message='Starte den SBX-Dienst außerhalb des Launchers und wiederhole anschließend die Prüfung.';
+  } else if(kind==='inventory' && issue.code==='SBX_DAEMON_STATUS_UNKNOWN') {
+    title='SBX-Dienst nicht überprüfbar';
+    message='Der Status des SBX-Dienstes konnte nicht ermittelt werden. Prüfe, ob der Dienst läuft, und versuche es erneut.';
   } else if (kind==='inventory' && isSbxUnavailable(issue)) {
     message='SBX konnte nicht gestartet werden. Prüfe, ob SBX installiert und über den PATH erreichbar ist, und versuche es erneut.';
   } else if (kind==='inventory' && isDockerUnavailable(issue)) {
@@ -80,7 +87,7 @@ export function failure(kind:FailureKind,cause?:unknown,options:{hasData?:boolea
     title='SBX-Antwort nicht lesbar';
     message='Die Sandbox-Liste konnte nicht verarbeitet werden. Versuche es erneut. Wenn der Fehler bestehen bleibt, prüfe, ob eine neuere Version von SBX oder SBX Launcher verfügbar ist.';
   }
-  if (kind==='inventory' && options.hasData && !isSbxUnavailable(issue) && !isSbxVersionUnsupported(issue) && !isSbxVersionUnknown(issue) && !isDockerUnavailable(issue) && !isInventoryTimeout(issue) && !isInvalidInventoryResponse(issue)) message+=' Die zuletzt geladenen Daten bleiben sichtbar.';
+  if (kind==='inventory' && options.hasData && !isSbxUnavailable(issue) && !isSbxVersionUnsupported(issue) && !isSbxVersionUnknown(issue) && !isSbxDaemonError(issue) && !isDockerUnavailable(issue) && !isInventoryTimeout(issue) && !isInvalidInventoryResponse(issue)) message+=' Die zuletzt geladenen Daten bleiben sichtbar.';
   if(['VALIDATION_FAILED','INVALID_SANDBOX_NAME','INVALID_ACTION'].includes(issue.code)) message='Die Eingaben sind ungültig. Prüfe sie anhand der technischen Details und versuche es erneut.';
   return {id,code:issue.code,title,message,...(details ? {details} : {}),...(issue.sbxPath?{sbxPath:issue.sbxPath}:{}),sequence:options.sequence??nextFailureSequence()};
 }

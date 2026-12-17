@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState} from 'react';
+import {useCallback,useEffect,useRef,useState} from 'react';
 import appConfig from '../../app-config.json' with {type:'json'};
 import {appError,type AppError} from '../models/errors';
 import {nextFailureSequence,type FeedbackError} from '../models/feedback';
@@ -16,6 +16,14 @@ export default function useInventory(onRefreshed:(hadMissingSandboxes:boolean)=>
   const missingRef = useRef(missingSandboxErrors);
   const refreshRef = useRef<(()=>Promise<void>)|null>(null);
 
+  const lastFailure=useRef<AppError|null>(null);
+  const reportInventoryError=useCallback((cause:unknown)=>{
+    const issue=appError(cause||'Unbekannter Fehler bei der Sandbox-Abfrage.','COMMAND_FAILED');
+    lastFailure.current=issue;
+    const sequence=nextFailureSequence();
+    setError(previous=>({...issue,sequence:previous?.sequence??sequence}));
+  },[]);
+
   function updateMissing(next:Map<string,FeedbackError>) {
     missingRef.current = next;
     setMissingSandboxErrors(next);
@@ -28,7 +36,6 @@ export default function useInventory(onRefreshed:(hadMissingSandboxes:boolean)=>
   useEffect(()=>{
     let active = true;
     let inFlight = false;
-    let failed = false;
 
     async function refresh(source:RefreshSource) {
       if(!active)return;
@@ -39,10 +46,12 @@ export default function useInventory(onRefreshed:(hadMissingSandboxes:boolean)=>
       inFlight = true;
       setRefreshSource(source);
       const missingAtStart = missingRef.current;
+      // A launch may detect a stopped daemon while an older refresh is still pending.
+      const failureAtStart = lastFailure.current;
       try {
         const data = await inventory();
-        if(!active)return;
-        failed = false;
+        if(!active||lastFailure.current!==failureAtStart)return;
+        lastFailure.current=null;
         setItems(data);
         setUpdatedAt(Date.now());
         setError(null);
@@ -56,11 +65,7 @@ export default function useInventory(onRefreshed:(hadMissingSandboxes:boolean)=>
         }
         onRefreshed(missingAtStart.size>0);
       } catch(cause) {
-        if(!active)return;
-        failed = true;
-        const issue = appError(cause||'Unbekannter Fehler bei der Sandbox-Abfrage.','COMMAND_FAILED');
-        const sequence = nextFailureSequence();
-        setError(previous=>({...issue,sequence:previous?.sequence??sequence}));
+        if(active&&lastFailure.current===failureAtStart)reportInventoryError(cause);
       } finally {
         inFlight = false;
         if(active)setRefreshSource(null);
@@ -70,17 +75,17 @@ export default function useInventory(onRefreshed:(hadMissingSandboxes:boolean)=>
     refreshRef.current = ()=>refresh('manual');
     void refresh('automatic');
     const timer = window.setInterval(()=>{
-      if(!failed)void refresh('automatic');
+      if(!lastFailure.current)void refresh('automatic');
     },appConfig.sbx.refreshIntervalMs);
     return ()=>{
       active = false;
       refreshRef.current = null;
       window.clearInterval(timer);
     };
-  },[onRefreshed]);
+  },[onRefreshed,reportInventoryError]);
 
   return {
-    items,updatedAt,refreshSource,error,
+    items,updatedAt,refreshSource,error,reportInventoryError,
     loading:updatedAt===null&&error===null,
     refresh:()=>void refreshRef.current?.(),
     missingSandboxErrors,rememberMissing,

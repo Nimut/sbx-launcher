@@ -44,7 +44,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   },[]);
   const {
     items,loading,refreshSource,updatedAt,error,refresh,
-    missingSandboxErrors,rememberMissing,isMissing,
+    missingSandboxErrors,rememberMissing,isMissing,reportInventoryError,
   }=useInventory(onInventoryRefreshed);
   const availability=inventoryAvailability({
     inventoryError:error,inventoryLoaded:updatedAt!==null,preferencesError,preferencesLoaded,
@@ -52,7 +52,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   const inventoryBlocked=availability!=='available';
   const inventoryHidden=availability==='unavailable';
   const inventorySuspended=availability==='suspended';
-  const launchOptions={disabled:inventoryBlocked,isMissing,rememberMissing,setMessage};
+  const launchOptions={disabled:inventoryBlocked,isMissing,rememberMissing,reportInventoryError,setMessage};
   const terminal=useSandboxLaunch('start',launchOptions);
   const shell=useSandboxLaunch('shell',launchOptions);
   const clipboard=useSandboxClipboard({disabled:inventoryBlocked,setMessage});

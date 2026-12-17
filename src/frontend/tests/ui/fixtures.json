@@ -118,6 +118,16 @@
         "message": "Ungültiges sbx-JSON: expected value at line 1 column 1",
         "sbxPath": "$sbxPath"
       },
+      "sbxStopped": {
+        "code": "SBX_DAEMON_STOPPED",
+        "message": "sbx daemon status: stopped",
+        "sbxPath": "$sbxPath"
+      },
+      "sbxStatusUnknown": {
+        "code": "SBX_DAEMON_STATUS_UNKNOWN",
+        "message": "sbx daemon status: starting",
+        "sbxPath": "$sbxPath"
+      },
       "daemon": {
         "code": "DOCKER_UNAVAILABLE",
         "message": "sbx meldet exit status 1: Docker ist nicht erreichbar.",
