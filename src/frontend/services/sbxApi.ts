@@ -18,7 +18,6 @@ export function saveViewPreferences(view:ViewSettings):Promise<void> {
   pendingViewSave = save.catch(()=>{});
   return save;
 }
-export const savePreferences=(settings:Settings)=>call<void>('save_preferences','PREFERENCES_WRITE',{settings});
 export const updateSandboxEntry=(name:string,changes:Partial<Entry>)=>call<Settings>('update_sandbox_entry','PREFERENCES_WRITE',{name,changes});
 export const createGroup=(name:string,parent:string)=>call<Settings>('create_group','PREFERENCES_WRITE',parent?{name,parent}:{name});
 export const deleteGroup=(groupId:string)=>call<Settings>('delete_group','PREFERENCES_WRITE',{groupId});

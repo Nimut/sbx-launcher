@@ -48,7 +48,6 @@ fn corrupt_settings_keep_their_code_during_load_and_updates() {
     let original = b"not JSON";
     std::fs::write(&file, original).unwrap();
     assert_eq!(load_preferences(dir.path()).unwrap_err().code, ErrorCode::PreferencesInvalid);
-    assert_eq!(save_settings(dir.path(), Settings::default()).unwrap_err().code, ErrorCode::PreferencesInvalid);
     assert_eq!(update_sandbox_entry(dir.path(), "my-project", json!({"favorite": true})).unwrap_err().code, ErrorCode::PreferencesInvalid);
     assert_eq!(create_group(dir.path(), "Web", None).unwrap_err().code, ErrorCode::PreferencesInvalid);
     assert_eq!(delete_group(dir.path(), WEB).unwrap_err().code, ErrorCode::PreferencesInvalid);
@@ -57,28 +56,19 @@ fn corrupt_settings_keep_their_code_during_load_and_updates() {
 }
 
 #[test]
-fn invalid_save_input_is_distinct_from_corrupt_saved_preferences() {
+fn successive_sandbox_updates_roundtrip_with_their_group() {
     let dir = tempfile::tempdir().unwrap();
-    save_settings(dir.path(), Settings::default()).unwrap();
-    let file = dir.path().join("settings.json");
-    let original = std::fs::read(&file).unwrap();
-    let mut invalid = Settings::default();
-    invalid.entries.insert("invalid;name".into(), Entry::default());
-    assert_eq!(save_settings(dir.path(), invalid).unwrap_err().code, ErrorCode::ValidationFailed);
-    assert_eq!(std::fs::read(file).unwrap(), original);
-}
-#[test] fn settings_roundtrip() {
-    let tmp = tempfile::tempdir().unwrap();
-    let mut settings = settings_with_groups(&[(WEB, "Web")]);
-    settings.entries.insert("my-project".into(), Entry { group: WEB.into(), note: "Lokale Notiz".into(), favorite: true, ..Default::default() });
-    save_settings(tmp.path(), settings.clone()).unwrap();
-    save_settings(tmp.path(), settings).unwrap();
-    let loaded = load_preferences(tmp.path()).unwrap().settings;
+    let path = dir.path();
+    let settings = create_group(path, "Web", None).unwrap();
+    let id = settings.groups.first().unwrap();
+    update_sandbox_entry(path, "my-project", json!({"group": id, "note": "Lokale Notiz"})).unwrap();
+    update_sandbox_entry(path, "my-project", json!({"favorite": true})).unwrap();
+    let loaded = load_preferences(path).unwrap().settings;
     let entry = &loaded.entries["my-project"];
     assert!(entry.favorite);
     assert_eq!(entry.note, "Lokale Notiz");
-    assert_eq!(entry.group, WEB);
-    assert_eq!(loaded.group_names[WEB], "Web");
+    assert_eq!(&entry.group, id);
+    assert_eq!(loaded.group_names[id], "Web");
 }
 
 #[test]
@@ -106,9 +96,9 @@ fn sandbox_move_preserves_the_latest_entry_other_sandboxes_and_view() {
 fn sandbox_updates_distinguish_omitted_fields_from_empty_strings_and_false() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path();
-    save_settings(path, settings_with_groups(&[(WEB, "Web")])).unwrap();
+    let settings = create_group(path, "Web", None).unwrap();
     update_sandbox_entry(path, "my-project", json!({
-        "group": WEB, "label": "Projekt", "favorite": true, "note": "Notiz"
+        "group": settings.groups.first().unwrap(), "label": "Projekt", "favorite": true, "note": "Notiz"
     })).unwrap();
     update_sandbox_entry(path, "my-project", json!({"group": "", "favorite": false, "note": ""})).unwrap();
     let saved = load_preferences(path).unwrap();
@@ -200,7 +190,7 @@ fn creating_groups_preserves_existing_assignments_and_allows_equal_names_in_othe
     let mut original = settings_with_groups(&[(WEB, "Web"), (WEB_BACKEND, "Backend"), (DESKTOP, "Desktop")]);
     original.group_parents.insert(WEB_BACKEND.into(), WEB.into());
     original.entries.insert("my-project".into(), Entry { group: WEB_BACKEND.into(), ..Default::default() });
-    save_settings(path, original.clone()).unwrap();
+    recreate_preferences(path, original.clone(), ViewSettings::default()).unwrap();
 
     let next = create_group(path, "  Backend  ", Some(DESKTOP)).unwrap();
     let id = next.groups.difference(&original.groups).next().unwrap();
@@ -297,7 +287,7 @@ fn subgroup_settings_roundtrip_and_validate_parents() {
     settings.group_parents.insert(WEB_API.into(), WEB_BACKEND.into());
 
     validate_settings(&settings).unwrap();
-    save_settings(tmp.path(), settings.clone()).unwrap();
+    recreate_preferences(tmp.path(), settings.clone(), ViewSettings::default()).unwrap();
     let mut loaded = load_preferences(tmp.path()).unwrap().settings;
     assert_eq!(loaded.group_parents, settings.group_parents);
 
@@ -389,7 +379,6 @@ fn settings_read_errors_include_path_and_prevent_overwriting_until_readable() {
     let file = dir.path().join("settings.json");
     std::fs::create_dir(&file).unwrap();
     assert_eq!(load_preferences(dir.path()).unwrap_err().code, ErrorCode::PreferencesRead);
-    assert_eq!(save_settings(dir.path(), Settings::default()).unwrap_err().code, ErrorCode::PreferencesRead);
     assert_eq!(update_sandbox_entry(dir.path(), "my-project", json!({"favorite": true})).unwrap_err().code, ErrorCode::PreferencesRead);
     assert_eq!(create_group(dir.path(), "Web", None).unwrap_err().code, ErrorCode::PreferencesRead);
     assert_eq!(delete_group(dir.path(), WEB).unwrap_err().code, ErrorCode::PreferencesRead);
@@ -415,7 +404,7 @@ fn same_group_names_in_different_branches_roundtrip_with_distinct_assignments() 
     settings.entries.insert("project-b".into(), Entry {
         group: DESKTOP_BACKEND.into(), label: "Keep the label".into(), ..Default::default()
     });
-    save_settings(dir.path(), settings.clone()).unwrap();
+    recreate_preferences(dir.path(), settings.clone(), ViewSettings::default()).unwrap();
     save_view(dir.path(), ViewSettings { theme: Some(Theme::Dark), columns: None }).unwrap();
     let loaded = load_preferences(dir.path()).unwrap();
     assert_eq!(serde_json::to_value(loaded.settings).unwrap(), serde_json::to_value(settings).unwrap());
@@ -461,7 +450,7 @@ fn legacy_and_incomplete_groups_are_rejected_without_overwriting_the_file() {
         std::fs::write(&file, &original).unwrap();
         assert_eq!(load_preferences(dir.path()).unwrap_err().code, ErrorCode::PreferencesInvalid);
         assert_eq!(save_view(dir.path(), ViewSettings::default()).unwrap_err().code, ErrorCode::PreferencesInvalid);
-        assert_eq!(save_settings(dir.path(), Settings::default()).unwrap_err().code, ErrorCode::PreferencesInvalid);
+        assert_eq!(create_group(dir.path(), "Web", None).unwrap_err().code, ErrorCode::PreferencesInvalid);
         assert_eq!(std::fs::read(&file).unwrap(), original);
     }
 }

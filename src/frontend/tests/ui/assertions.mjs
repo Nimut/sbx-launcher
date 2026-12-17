@@ -153,7 +153,7 @@ export async function assertOrganizationFailure(page,{inEditor=true,name='web-po
   await expect(feedback).toBeVisible();
   await expect(feedback.locator('.feedback-title')).toHaveText(inEditor?'Speichern fehlgeschlagen':`Speichern fehlgeschlagen: ${name}`);
   await expect(feedback.locator('.feedback-message')).toHaveText('Die Änderungen konnten nicht gespeichert werden. Prüfe den Schreibzugriff auf das Datenverzeichnis und versuche es erneut. Deine Eingaben bleiben erhalten.');
-  await expect(feedback.locator('pre')).toHaveText(fixtureData.errors.save_preferences.message);
+  await expect(feedback.locator('pre')).toHaveText(fixtureData.errors.organizationWrite.message);
   await expect(feedback.locator('.retry')).toHaveText('Erneut versuchen');
   await expect(page.locator('footer [role="status"]')).toContainText('Speichern fehlgeschlagen');
   await expect(page.locator('footer .feedback-error-icon')).toBeVisible();
@@ -185,7 +185,7 @@ export async function assertGroupCreateFailure(page,{inSidebar=true}={}){
   await expect(feedback).toBeVisible();
   await expect(feedback.locator('.feedback-title')).toHaveText('Gruppe nicht gespeichert');
   await expect(feedback.locator('.feedback-message')).toHaveText('Die Gruppe konnte nicht gespeichert werden. Prüfe den Schreibzugriff auf das Datenverzeichnis und versuche es erneut.');
-  await expect(feedback.locator('pre')).toHaveText(fixtureData.errors.save_preferences.message);
+  await expect(feedback.locator('pre')).toHaveText(fixtureData.errors.organizationWrite.message);
   await expect(feedback.locator('.retry')).toHaveText('Erneut versuchen');
   await expect(page.locator('footer [role="status"]')).toContainText('Gruppe nicht gespeichert');
   await expect(page.locator('footer .feedback-error-icon')).toBeVisible();
@@ -414,7 +414,7 @@ export async function assertGroupDeleteFailure(page,{group=groupIds.Web,path='We
   await expect(feedback).toBeAttached();
   await expect(feedback.locator('.feedback-title')).toHaveText(`Gruppe nicht gelöscht: ${path}`);
   await expect(feedback.locator('.feedback-message')).toHaveText('Die Gruppe konnte nicht gelöscht werden. Prüfe den Schreibzugriff auf das Datenverzeichnis und versuche es erneut.');
-  await expect(feedback.locator('pre')).toHaveText(fixtureData.errors.save_preferences.message);
+  await expect(feedback.locator('pre')).toHaveText(fixtureData.errors.organizationWrite.message);
   await expect(feedback.locator('summary')).toHaveText('Technische Details');
   await expect(page.locator('.main [id^="group-delete-feedback-"]')).toHaveCount(0);
   assert.equal(await feedback.evaluate(element=>Boolean(element.closest('#sidebar'))),true);

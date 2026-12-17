@@ -3,7 +3,7 @@ mod storage;
 mod validation;
 
 pub use groups::{create_group, delete_group};
-pub use storage::{load_preferences, recreate_preferences, save_settings, save_view, update_sandbox_entry};
+pub use storage::{load_preferences, recreate_preferences, save_view, update_sandbox_entry};
 pub use validation::validate_settings;
 use validation::validate_view;
 

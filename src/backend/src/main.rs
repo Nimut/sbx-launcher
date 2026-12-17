@@ -30,7 +30,6 @@ fn main() {
             commands::show_main_window,
             commands::inventory,
             commands::load_preferences,
-            commands::save_preferences,
             commands::update_sandbox_entry,
             commands::create_group,
             commands::delete_group,

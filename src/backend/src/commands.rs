@@ -21,11 +21,6 @@ pub async fn load_preferences() -> Result<Preferences> {
         .await.map_err(|error| AppError::internal(error.to_string()))?
 }
 #[tauri::command]
-pub async fn save_preferences(settings: Settings) -> Result<()> {
-    tauri::async_runtime::spawn_blocking(move || preferences::save_settings(&paths::data_dir()?, settings))
-        .await.map_err(|error| AppError::internal(error.to_string()))?
-}
-#[tauri::command]
 pub async fn update_sandbox_entry(name: String, changes: serde_json::Value) -> Result<Settings> {
     tauri::async_runtime::spawn_blocking(move || preferences::update_sandbox_entry(&paths::data_dir()?, &name, changes))
         .await.map_err(|error| AppError::internal(error.to_string()))?

@@ -43,14 +43,6 @@ fn save_json(path: &Path, value: &impl Serialize) -> Result<()> {
     result.map_err(|error| AppError::new(ErrorCode::PreferencesWrite, format!("{} konnte nicht gespeichert werden: {error}", path.display())))
 }
 
-pub fn save_settings(dir: &Path, settings: Settings) -> Result<()> {
-    validate_settings(&settings)?;
-    let _guard = SETTINGS_LOCK.lock().map_err(|error| AppError::new(ErrorCode::PreferencesRead, error.to_string()))?;
-    let mut preferences = read_preferences(dir)?;
-    preferences.settings = settings;
-    save_json(&dir.join(SETTINGS_FILE), &preferences)
-}
-
 pub(super) fn update_settings(dir: &Path, change: impl FnOnce(&mut Settings) -> Result<bool>) -> Result<Settings> {
     let _guard = SETTINGS_LOCK.lock().map_err(|error| AppError::new(ErrorCode::PreferencesRead, error.to_string()))?;
     let mut preferences = read_preferences(dir)?;

@@ -95,7 +95,6 @@
         "status": ""
       }
     ],
-    "save_preferences": null,
     "recreate_preferences": null,
     "save_view_preferences": null,
     "launch_sandbox": null,
@@ -171,7 +170,7 @@
       "code": "PREFERENCES_WRITE",
       "message": "settings.json: Zugriff beim Speichern der Darstellung verweigert. (os error 5)"
     },
-    "save_preferences": {
+    "organizationWrite": {
       "code": "PREFERENCES_WRITE",
       "message": "/user-data/SBX-Launcher/settings.json konnte nicht gespeichert werden: Zugriff verweigert. (os error 5)"
     },

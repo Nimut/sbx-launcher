@@ -79,7 +79,7 @@ test('validation errors need no technical details',()=>{
 });
 
 test('sandbox organization write failures explain access rights and retain actionable diagnostics',()=>{
-  const cause=fixtureData.errors.save_preferences;
+  const cause=fixtureData.errors.organizationWrite;
   const result=failure('organization',cause);
   assert.equal(result.title,'Speichern fehlgeschlagen');
   assert.equal(result.message,'Die Änderungen konnten nicht gespeichert werden. Prüfe den Schreibzugriff auf das Datenverzeichnis und versuche es erneut. Deine Eingaben bleiben erhalten.');
@@ -89,7 +89,7 @@ test('sandbox organization write failures explain access rights and retain actio
 });
 
 test('group creation write failures show concise guidance and preserve technical details',()=>{
-  const cause=fixtureData.errors.save_preferences;
+  const cause=fixtureData.errors.organizationWrite;
   const result=failure('group-create',cause);
   assert.equal(result.title,'Gruppe nicht gespeichert');
   assert.equal(result.message,'Die Gruppe konnte nicht gespeichert werden. Prüfe den Schreibzugriff auf das Datenverzeichnis und versuche es erneut.');
@@ -118,7 +118,7 @@ test('preferences read failures explain access rights and preserve path and OS d
     assert.equal(result.message,'Die gespeicherten Einstellungen konnten nicht gelesen werden. Prüfe die Zugriffsrechte auf die Datei und das Datenverzeichnis. Versuche es anschließend erneut.');
     assert.equal(result.details,cause.message);
   }
-  for(const cause of [undefined,fixtureData.errors.load_preferences.invalid,fixtureData.errors.save_preferences,fixtureData.errors.save_view_preferences]){
+  for(const cause of [undefined,fixtureData.errors.load_preferences.invalid,fixtureData.errors.organizationWrite,fixtureData.errors.save_view_preferences]){
     assert.equal(isPreferencesReadError(cause),false);
   }
 });

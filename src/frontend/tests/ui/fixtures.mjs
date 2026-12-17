@@ -69,10 +69,10 @@ export function installFixtures({theme,fixtures,options={}}) {
       if(state.failures.viewSave)reject(fixtures.errors.save_view_preferences);
       state.view={...state.view,...args.view};return fixtures.responses[command];
     }
-    if(['save_preferences','update_sandbox_entry','create_group','delete_group'].includes(command)){
+    if(['update_sandbox_entry','create_group','delete_group'].includes(command)){
       if(state.saving)await new Promise(resolve=>{state.finishSaving=()=>{state.saving=false;resolve();};});
       if(state.failures.preferences)reject(fixtures.errors.load_preferences[state.failures.preferences]);
-      if(state.failures.save)reject(fixtures.errors.save_preferences);
+      if(state.failures.save)reject(fixtures.errors.organizationWrite);
       if(command==='create_group'){
         const {name,parent}=args;
         const {groups,groupNames,groupParents}=state.settings;
@@ -81,9 +81,7 @@ export function installFixtures({theme,fixtures,options={}}) {
         groups.push(id);
         groupNames[id]=name;
         if(parent)(state.settings.groupParents??={})[id]=parent;
-        return structuredClone(state.settings);
-      }
-      if(command==='delete_group'){
+      }else if(command==='delete_group'){
         const {groupId}=args;
         const {groups,groupNames,groupParents={},entries}=state.settings;
         const parent=groupParents[groupId]??'';
@@ -98,15 +96,12 @@ export function installFixtures({theme,fixtures,options={}}) {
         }
         if(!Object.keys(groupParents).length)delete state.settings.groupParents;
         for(const entry of Object.values(entries))if(removed.has(entry.group))entry.group=parent;
-        return structuredClone(state.settings);
-      }
-      if(command==='update_sandbox_entry'){
+      }else{
         const {name,changes}=args;
         const entry=state.settings.entries[name]??{group:'',favorite:false,label:'',note:''};
         state.settings.entries[name]={...entry,...changes};
-        return structuredClone(state.settings);
       }
-      state.settings=structuredClone(args.settings);return fixtures.responses.save_preferences;
+      return structuredClone(state.settings);
     }
     if(command==='recreate_preferences'){
       if(state.recreating)await new Promise(resolve=>{state.finishRecreating=()=>{state.recreating=false;resolve();};});

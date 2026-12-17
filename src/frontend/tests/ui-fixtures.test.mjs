@@ -27,7 +27,7 @@ test('saving settings and view preferences preserves both changes',async()=>{
 
 test('UI fixtures reject legacy settings commands',async()=>{
   const invoke=fixtureApi();
-  for(const command of ['load_settings','save_settings']){
+  for(const command of ['load_settings','save_settings','save_preferences']){
     await assert.rejects(invoke(command),new RegExp(`Unsupported fixture IPC: ${command}`));
   }
 });
@@ -36,9 +36,9 @@ test('settings failures use the diagnostics defined for settings.json',async()=>
   for(const [failures,command,diagnostic] of [
     [{preferences:'invalid'},'load_preferences',fixtureData.errors.load_preferences.invalid],
     [{viewSave:true},'save_view_preferences',fixtureData.errors.save_view_preferences],
-    [{save:true},'save_preferences',fixtureData.errors.save_preferences],
-    [{save:true},'create_group',fixtureData.errors.save_preferences],
-    [{save:true},'delete_group',fixtureData.errors.save_preferences],
+    [{save:true},'update_sandbox_entry',fixtureData.errors.organizationWrite],
+    [{save:true},'create_group',fixtureData.errors.organizationWrite],
+    [{save:true},'delete_group',fixtureData.errors.organizationWrite],
   ]){
     assert.match(diagnostic.message,/settings\.json/);
     await assert.rejects(fixtureApi(failures)(command),error=>{assert.deepEqual(structuredClone(error),diagnostic);return true;});
