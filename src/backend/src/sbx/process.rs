@@ -74,7 +74,21 @@ mod tests {
         assert_eq!(cli_error_code(r#"{"code":"UNKNOWN","message":"Docker ist nicht erreichbar"}"#), ErrorCode::CommandFailed);
     }
 
-    #[cfg(unix)]
+    // With --exact, the extra filter passes one argument to the child without selecting other tests.
+    fn child_args(input: &str) -> [&str; 5] {
+        ["--ignored", "--exact", "--nocapture", "sbx::process::tests::process_child", input]
+    }
+
+    #[test]
+    #[ignore = "Invoked as a child process by the tests below"]
+    fn process_child() {
+        let input = std::env::args().next_back().unwrap();
+        if input == "stall" {
+            std::thread::sleep(Duration::from_secs(30));
+        }
+        println!("child: {input}");
+    }
+
     #[test]
     fn only_spawned_queries_report_their_timeout_once() {
         let dir = tempfile::tempdir().unwrap();
@@ -84,16 +98,18 @@ mod tests {
         let error = query_in_directory(&dir.path().join("missing"), &[], dir.path(), timeout, &on_start).unwrap_err();
         assert_eq!(error.code, ErrorCode::SbxUnavailable);
         assert!(reported.borrow().is_empty());
-        query_in_directory(std::path::Path::new("/bin/sh"), &["-c", "exit 0"], dir.path(), timeout, &on_start).unwrap();
+        let executable = std::env::current_exe().unwrap();
+        let output = query_in_directory(&executable, &child_args("ready"), dir.path(), timeout, &on_start).unwrap();
+        assert!(output.contains("child: ready"));
         assert_eq!(reported.into_inner(), [timeout]);
     }
 
-    #[cfg(unix)]
     #[test]
     fn a_stalled_process_is_terminated_when_the_query_deadline_expires() {
         let dir = tempfile::tempdir().unwrap();
+        let executable = std::env::current_exe().unwrap();
         let started = Instant::now();
-        let error = query_in_directory(std::path::Path::new("/bin/sh"), &["-c", "exec sleep 30"],
+        let error = query_in_directory(&executable, &child_args("stall"),
             dir.path(), Duration::from_millis(100), &|_| {}).unwrap_err();
         assert_eq!(error.code, ErrorCode::CommandTimeout);
         assert!(started.elapsed() < Duration::from_secs(2));
