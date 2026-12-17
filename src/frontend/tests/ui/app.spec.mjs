@@ -97,6 +97,21 @@ test('Die Auswahl bleibt beim Einklappen erhalten und folgt bei Filterwechsel de
   await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
+test('Ziehen einer Sandbox in eine Untergruppe aktualisiert Liste und Details und speichert genau einmal',async({page,baseURL},testInfo)=>{
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name});
+  const sandbox=page.locator('.sandbox[data-sandbox-name="web-portal"]');
+  await sandbox.click();
+  await sandbox.dragTo(page.getByRole('button',{name:'Web › Backend',exact:true}));
+
+  const backend=page.locator('.group-section').filter({has:page.locator(':scope > .section-title').filter({hasText:'Backend'})});
+  await expect(backend.locator('.sandbox.selected')).toHaveAttribute('data-sandbox-name','web-portal');
+  await expect(page.getByRole('combobox',{name:'Gruppe',exact:true})).toHaveValue(groupIds.Backend);
+  const writes=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.requests.filter(request=>request.command==='save_preferences'));
+  expect(writes).toHaveLength(1);
+  expect(writes[0].args.settings.entries['web-portal']).toEqual({...fixtureData.responses.load_preferences.entries['web-portal'],group:groupIds.Backend});
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
+});
+
 test('Docker-Fehler bleibt nach Abschluss eines bereits angeforderten Terminalstarts sichtbar und verschwindet nach Wiederholung',async({page,baseURL},testInfo)=>{
   const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name});
   await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.busy=true;});

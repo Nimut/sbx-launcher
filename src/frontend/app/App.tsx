@@ -1,13 +1,14 @@
 /// <reference types="vite/client" />
 import {Fragment,useCallback,useEffect,useMemo,useRef,useState,type DragEvent,type FormEvent} from 'react';
-import {Box,Layers,Star,Folder,FolderPlus,Search,RefreshCw,Terminal,Copy,ChevronDown,ChevronRight,ArrowUpRight,Check,PanelLeft,Pencil,Trash2,Sun,Moon,AlertCircle,CheckCircle2} from 'lucide-react';
+import {Box,Layers,Star,Folder,FolderPlus,Search,RefreshCw,Terminal,Copy,ArrowUpRight,Check,PanelLeft,Pencil,Trash2,Sun,Moon,AlertCircle,CheckCircle2} from 'lucide-react';
 import {version} from '../../backend/tauri.conf.json';
 import appConfig from '../../app-config.json' with {type:'json'};
 import logo from '../assets/sbx-launcher-logo.svg';
 import * as api from '../services/sbxApi';
-import {command,createGroup,deleteGroup,emptySettings,filterRows,firstVisibleSandbox,groupHierarchy,groupNameExists,groupSections,isSectionExpanded,moveSandbox,rowsFrom,settingsFromSnapshot,type Entry,type Filter,type GroupSection,type Row,type Settings} from '../models/sandbox';
+import {command,createGroup,deleteGroup,emptySettings,filterRows,firstVisibleSandbox,groupHierarchy,groupNameExists,groupSections,moveSandbox,rowsFrom,sandboxTitle,settingsFromSnapshot,type Entry,type Filter,type Row,type Settings} from '../models/sandbox';
 
 import SandboxEditor from '../components/SandboxEditor';
+import SandboxList from '../components/SandboxList';
 import SandboxStatus from '../components/SandboxStatus';
 import useInventory from '../hooks/useInventory';
 import useResizableColumns from '../hooks/useResizableColumns';
@@ -21,7 +22,6 @@ import type {Theme,ViewSettings} from '../models/view';
 
 const sandboxDragType='application/x-sbx-sandbox';
 const groupDeleteFeedbackId=(id:string)=>`group-delete-feedback-${id}`;
-const titleFor=(r:Row)=>r.label||r.name;
 
 const buildNumber=import.meta.env.VITE_BUILD_NUMBER;
 
@@ -324,27 +324,6 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
       <button aria-label="Gruppe speichern" disabled={!ready||busy||!newGroup.trim()}><Check size={16}/></button>
     </form>;
   }
-  function renderSection(section:GroupSection,depth:number){
-    const {id,name,rows:entries,children,count}=section;
-    const expanded=isSectionExpanded(id,collapseState);
-    return <section key={id} className="group-section">
-      <button className="section-title" aria-expanded={expanded}
-        onClick={()=>setCollapseState(current=>({...current,[id]:expanded}))}>
-        {expanded?<ChevronDown size={16}/>:<ChevronRight size={16}/>}
-        <Folder size={16}/><span className="section-label">{name||'Ohne Gruppe'}</span><span className="count">{count}</span>
-      </button>
-      {expanded&&<div className="section-content" data-deep={depth>=5 || undefined}>
-        {children.map(child=>renderSection(child,depth+1))}
-        {entries.map(r=><button key={r.name} data-sandbox-name={r.name} className={'sandbox '+(selected===r.name?'selected':'')}
-          draggable={ready&&!busy} onDragStart={event=>startSandboxDrag(event,r)} onDragEnd={endSandboxDrag}
-          onClick={()=>setSelected(r.name)} onDoubleClick={()=>{if(!busy)start(r,'start');}}>
-          <span className="sandbox-icon"><Box size={20}/></span>
-          <span className="sandbox-name"><strong>{titleFor(r)}</strong><small>{r.label?r.name:r.agent||'Agent unbekannt'}</small></span>
-          {r.favorite&&<Star size={15} className="star" fill="currentColor"/>}<SandboxStatus status={r.status} compact/><ChevronRight size={16} className="muted"/>
-        </button>)}
-      </div>}
-    </section>;
-  }
   const notices:{id:string;error:FeedbackError;onRetry?:()=>void;retryLabel?:string;action?:FeedbackAction;compact?:boolean}[]=[];
   if(!ready)notices.push({id:'preferences-feedback',error:failure('preferences',preferencesError,{sequence:preferencesErrorSequence}),onRetry:()=>void retryPreferences(),retryLabel:'Erneut prüfen',
     action:isInvalidPreferences(preferencesError)?{
@@ -437,12 +416,16 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
       {notices.filter(notice=>!notice.id.startsWith('group-delete-feedback-')&&(notice.id!=='action-feedback'||!actionInDetails)&&!(organizationInDetails&&notice.id===`organization-feedback-${row?.name}`)&&!(missingInDetails&&notice.id===missingFeedbackId(row!.name))&&!(groupCreateInSidebar&&notice.id==='group-create-feedback')).map(notice=><Feedback key={notice.id} {...notice} disabled={notice.id==='inventory-feedback'||notice.id.startsWith('sandbox-missing-feedback-')?refreshing:busy||(notice.id==='action-feedback'&&inventoryBlocked)||(notice.id.startsWith('organization-feedback-')&&(!ready||inventoryBlocked))||(notice.id==='group-create-feedback'&&(!ready||inventoryBlocked||parentGroup===null||!newGroup.trim()))}/>)}
       {loading&&<p className="empty">Sandboxes werden geladen …</p>}
       {!loading&&!sections.length&&!error&&<div className="empty"><Box size={30}/><h3>{search?'Keine Treffer':'Keine Sandboxes'}</h3></div>}
-      <div className="list" inert={inventorySuspended||undefined} aria-disabled={inventorySuspended||undefined}>{sections.map(section=>renderSection(section,0))}</div>
+      <SandboxList sections={sections} selected={selected} collapsed={collapseState}
+        suspended={inventorySuspended} draggable={ready&&!busy}
+        onCollapseChange={(id,value)=>setCollapseState(current=>({...current,[id]:value}))}
+        onSelect={setSelected} onOpen={row=>start(row,'start')}
+        onDragStart={startSandboxDrag} onDragEnd={endSandboxDrag}/>
     </main>
     <div className="column-resizer details-resizer" {...columns.handleProps('details')} inert={inventorySuspended||undefined} aria-disabled={inventorySuspended||undefined}/>
     <aside id="details" className="details" inert={inventorySuspended||undefined} aria-disabled={inventorySuspended||undefined}>{row?<><div className="detail-top">
       <div className="detail-icon"><Box size={28} aria-hidden="true"/></div>
-      <div className="detail-name"><h2>{titleFor(row)}</h2>{row.label&&row.label!==row.name&&<p>{row.name}</p>}</div>
+      <div className="detail-name"><h2>{sandboxTitle(row)}</h2>{row.label&&row.label!==row.name&&<p>{row.name}</p>}</div>
       <div className="detail-status"><SandboxStatus status={row.status}/></div>
     </div><div className="detail-body"><div className="meta"><span>Agent</span><strong>{row.agent||'Unbekannt'}</strong></div><div className="meta"><span>Gruppe</span><strong>{groupLabel(row.group)||'Ohne Gruppe'}</strong></div>
       {terminalFeedbackAboveButtons&&actionError&&<Feedback id="action-feedback" error={actionError.error} onRetry={actionError.retry} disabled={busy}/>}

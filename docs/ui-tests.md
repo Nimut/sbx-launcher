@@ -37,6 +37,8 @@ Sie starten und beenden ihren Vite-Server auf Port 1430 selbst. Sie prüfen insb
 - Auswahl und Status einer Sandbox, Tooltips und Screenreader-Beschriftung der Statuspunkte.
 - Beim Einklappen einer Gruppe bleibt die Auswahl in der Detailansicht erhalten. Schließt ein Filter die
   ausgewählte Sandbox aus, wählt die App den ersten sichtbaren Eintrag. Die Suche hat einen eigenen Aufklappzustand.
+- Beim Ziehen einer Sandbox in eine Untergruppe aktualisieren sich Liste und Details. Die App speichert die
+  Zuordnung genau einmal und behält Anzeigenamen, Favoritenstatus und Notizen bei.
 - Gruppeneingabe, Bearbeitung, Löschbestätigung und gespeicherte/ungespeicherte Formulare.
 - Kopfbereich der Detailansicht mit festgelegten Schriftgrößen, Symbolgröße und Abständen.
 - Verständliche Fehlerzustände und die angezeigte Diagnose aus den zentralen API-Fixtures.

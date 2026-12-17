@@ -17,6 +17,7 @@ export function command(name:string, kind:'start'|'shell'='start'):string {
   if(!validName(name)) throw Error('Ungültiger Sandbox-Name');
   return kind==='start'?`sbx run --name ${name}`:`sbx exec -it ${name} bash`;
 }
+export const sandboxTitle = (row:Row) => row.label||row.name;
 export function rowsFrom(items:Sandbox[],settings:Settings):Row[] {
   return items.map(x=>({...emptyEntry,...(Object.hasOwn(settings.entries,x.name)?settings.entries[x.name]:{}),...x}));
 }
