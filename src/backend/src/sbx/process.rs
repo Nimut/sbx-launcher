@@ -13,17 +13,20 @@ fn cli_error_code(stderr: &str) -> ErrorCode {
     }
 }
 
-// A bounded background process. Drain stdout/stderr concurrently to avoid pipe deadlocks.
 pub(super) fn query(executable: &std::path::Path, args: &[&str], on_start: &dyn Fn(Duration)) -> Result<String> {
     let timeout = Duration::from_millis(crate::config::get()?.sbx.query_timeout_ms);
-    query_in_directory(executable, args, &paths::data_dir()?, timeout, on_start)
+    run(Command::new(executable).args(args), timeout, on_start)
 }
 
-fn query_in_directory(executable: &std::path::Path, args: &[&str], directory: &std::path::Path, timeout: Duration,
+pub(super) fn run(cmd: &mut Command, timeout: Duration, on_start: &dyn Fn(Duration)) -> Result<String> {
+    run_in_directory(cmd, &paths::data_dir()?, timeout, on_start)
+}
+
+// Drain stdout/stderr concurrently to avoid pipe deadlocks.
+fn run_in_directory(cmd: &mut Command, directory: &std::path::Path, timeout: Duration,
     on_start: &dyn Fn(Duration)) -> Result<String> {
     use std::io::Read;
-    let mut cmd = Command::new(executable);
-    cmd.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).current_dir(directory);
+    cmd.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).current_dir(directory);
     #[cfg(windows)] { use std::os::windows::process::CommandExt; cmd.creation_flags(0x08000000); }
     let mut child = cmd.spawn().map_err(|e| AppError::new(ErrorCode::SbxUnavailable, format!("sbx konnte nicht gestartet werden (Installation/PATH prüfen): {e}")))?;
     on_start(timeout);
@@ -44,7 +47,12 @@ fn query_in_directory(executable: &std::path::Path, args: &[&str], directory: &s
         match child.try_wait() {
             Ok(Some(s)) => break s,
             Ok(None) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(50)),
-            Ok(None) => { let _ = child.kill(); let _ = child.wait(); return Err(AppError::new(ErrorCode::CommandTimeout, format!("Zeitlimit für sbx {} erreicht", args.join(" ")))); }
+            Ok(None) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let action = cmd.get_args().next().unwrap_or_default().to_string_lossy();
+                return Err(AppError::new(ErrorCode::CommandTimeout, format!("Zeitlimit für sbx {action} erreicht")));
+            }
             Err(e) => { let _ = child.kill(); let _ = child.wait(); return Err(AppError::internal(e.to_string())); }
         }
     };
@@ -75,8 +83,10 @@ mod tests {
     }
 
     // With --exact, the extra filter passes one argument to the child without selecting other tests.
-    fn child_args(input: &str) -> [&str; 5] {
-        ["--ignored", "--exact", "--nocapture", "sbx::process::tests::process_child", input]
+    fn child_command(input: &str) -> Command {
+        let mut cmd = Command::new(std::env::current_exe().unwrap());
+        cmd.args(["--ignored", "--exact", "--nocapture", "sbx::process::tests::process_child", input]);
+        cmd
     }
 
     #[test]
@@ -86,7 +96,8 @@ mod tests {
         if input == "stall" {
             std::thread::sleep(Duration::from_secs(30));
         }
-        println!("child: {input}");
+        let size = std::env::var("SBX_TEST_SIZE").unwrap_or_default();
+        println!("child: {input}|{size}");
     }
 
     #[test]
@@ -95,21 +106,31 @@ mod tests {
         let timeout = Duration::from_secs(2);
         let reported = std::cell::RefCell::new(Vec::new());
         let on_start = |duration| reported.borrow_mut().push(duration);
-        let error = query_in_directory(&dir.path().join("missing"), &[], dir.path(), timeout, &on_start).unwrap_err();
+        let error = run_in_directory(&mut Command::new(dir.path().join("missing")), dir.path(), timeout, &on_start).unwrap_err();
         assert_eq!(error.code, ErrorCode::SbxUnavailable);
         assert!(reported.borrow().is_empty());
-        let executable = std::env::current_exe().unwrap();
-        let output = query_in_directory(&executable, &child_args("ready"), dir.path(), timeout, &on_start).unwrap();
+        let output = run_in_directory(&mut child_command("ready"), dir.path(), timeout, &on_start).unwrap();
         assert!(output.contains("child: ready"));
         assert_eq!(reported.into_inner(), [timeout]);
     }
 
     #[test]
+    fn prepared_commands_keep_arguments_and_environment_local_to_the_child() {
+        let dir = tempfile::tempdir().unwrap();
+        let previous = std::env::var_os("SBX_TEST_SIZE");
+        let project = r#"C:\Mein Projekt & 日本語 $(echo test)\"#;
+        let mut cmd = child_command(project);
+        cmd.env("SBX_TEST_SIZE", "37g");
+        let output = run_in_directory(&mut cmd, dir.path(), Duration::from_secs(2), &|_| {}).unwrap();
+        assert!(output.contains(&format!("child: {project}|37g")));
+        assert_eq!(std::env::var_os("SBX_TEST_SIZE"), previous);
+    }
+
+    #[test]
     fn a_stalled_process_is_terminated_when_the_query_deadline_expires() {
         let dir = tempfile::tempdir().unwrap();
-        let executable = std::env::current_exe().unwrap();
         let started = Instant::now();
-        let error = query_in_directory(&executable, &child_args("stall"),
+        let error = run_in_directory(&mut child_command("stall"),
             dir.path(), Duration::from_millis(100), &|_| {}).unwrap_err();
         assert_eq!(error.code, ErrorCode::CommandTimeout);
         assert!(started.elapsed() < Duration::from_secs(2));
