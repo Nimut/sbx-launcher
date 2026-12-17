@@ -1,12 +1,12 @@
 /// <reference types="vite/client" />
 import {Fragment,useCallback,useEffect,useMemo,useRef,useState,type DragEvent} from 'react';
-import {Box,Layers,Star,Folder,FolderPlus,Search,Terminal,ArrowUpRight,Check,Pencil,Trash2,AlertCircle,CheckCircle2} from 'lucide-react';
+import {Box,Layers,Star,Folder,FolderPlus,Search,Terminal,ArrowUpRight,Pencil,Trash2,AlertCircle,CheckCircle2} from 'lucide-react';
 import {version} from '../../backend/tauri.conf.json';
-import appConfig from '../../app-config.json' with {type:'json'};
 import * as api from '../services/sbxApi';
 import {deleteGroup,filterRows,firstVisibleSandbox,groupHierarchy,groupSections,moveSandbox,rowsFrom,sandboxTitle,type Filter,type Row,type Settings} from '../models/sandbox';
 
 import CommandField from '../components/CommandField';
+import GroupCreationForm from '../components/GroupCreationForm';
 import SandboxOrganizationEditor from '../components/SandboxOrganizationEditor';
 import SandboxList from '../components/SandboxList';
 import SandboxStatus from '../components/SandboxStatus';
@@ -203,21 +203,14 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     setSearchCollapsed({});
   }
   function nav(f:Filter){setFilter(f);updateSearch('');if(!groupCreateError&&!busy)groupCreation.cancel();setGroupToDelete(null);}
-  function renderGroupForm(depth:number){
-    return <form className="group-form" style={{marginInlineStart:Math.min(depth,6)*12}} onSubmit={event=>{event.preventDefault();void groupCreation.save();}}
-      onKeyDown={event=>{
-        if(event.key!=='Escape'||busy)return;
-        event.preventDefault();
-        groupCreation.cancel();
-        addGroupButton.current?.focus();
-      }}>
-      <input ref={groupNameInput} autoFocus value={groupCreation.name} disabled={busy} maxLength={appConfig.inputLimits.groupName}
-        aria-invalid={nameConflict||undefined}
-        aria-describedby={nameConflict?'group-create-feedback':undefined}
-        onChange={event=>groupCreation.changeName(event.target.value)} placeholder="Gruppenname" aria-label="Gruppenname"/>
-      <button aria-label="Gruppe speichern" disabled={!groupCreation.canSave}><Check size={16}/></button>
-    </form>;
-  }
+  const groupFormProps={
+    inputRef:groupNameInput,name:groupCreation.name,busy,canSave:groupCreation.canSave,nameConflict,
+    onNameChange:groupCreation.changeName,onSave:groupCreation.save,
+    onCancel:()=>{
+      groupCreation.cancel();
+      addGroupButton.current?.focus();
+    },
+  };
   const notices:{id:string;error:FeedbackError;onRetry?:()=>void;retryLabel?:string;action?:FeedbackAction;compact?:boolean}[]=[];
   if(preferencesError)notices.push({id:'preferences-feedback',error:preferencesError,onRetry:()=>void preferences.retry(restoreView),retryLabel:'Erneut prüfen',
     action:isInvalidPreferences(preferencesError)?{
@@ -275,7 +268,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
       </div>
       {notices.filter(notice=>(groupCreateInSidebar&&notice.id==='group-create-feedback')||notice.id.startsWith('group-delete-feedback-')).map(notice=><Feedback key={notice.id} {...notice}
         disabled={notice.id==='group-create-feedback'?!groupCreation.canSave:editing.disabled}/>)}
-      {parentGroup===''&&renderGroupForm(0)}
+      {parentGroup===''&&<GroupCreationForm {...groupFormProps} depth={0}/>}
       {[...groups.values()].map(g=><Fragment key={g.id}>
         <div className="sidebar-group">
           <button title={g.path} aria-label={g.path} style={{paddingInlineStart:10+Math.min(g.ancestors.length,6)*12}}
@@ -298,7 +291,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
               }
             }}><Trash2 size={15}/></button>}
         </div>
-        {parentGroup===g.id&&renderGroupForm(g.ancestors.length+1)}
+        {parentGroup===g.id&&<GroupCreationForm {...groupFormProps} depth={g.ancestors.length+1}/>}
       </Fragment>)}
       {!settings.groups.length&&parentGroup===null&&<p className="side-empty">Noch keine Gruppen.</p>}
       <div className="sidebar-foot"><span className="live-dot"/> {running} laufend <span>·</span> {rows.length} gesamt</div>
