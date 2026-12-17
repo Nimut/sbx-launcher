@@ -238,7 +238,7 @@ Aktion einen festen Code, etwa `CLIPBOARD_WRITE_FAILED` oder `WINDOW_THEME_FAILE
 | `CLIPBOARD_WRITE_FAILED`, `WINDOW_THEME_FAILED` | Zwischenablage oder Fensterrahmen konnte nicht angepasst werden. |
 | `WINDOW_SHOW_FAILED` | Das Hauptfenster konnte nicht angezeigt werden. |
 | `STARTUP_TIMEOUT` | Die Initialisierung wurde nicht innerhalb des Startzeitlimits abgeschlossen. |
-| `UNSUPPORTED_PLATFORM`, `INTERNAL` | Aktion auf dieser Plattform nicht verfügbar oder interner Fehler. |
+| `INTERNAL` | Interner Fehler. |
 
 Die CLI-Anbindung verwendet Prozessstatus, Zeitlimits, JSON-Auswertung und gegebenenfalls strukturierte Fehlercodes.
 Ein nicht erfolgreicher CLI-Aufruf ohne unterstützten strukturierten Code erhält `COMMAND_FAILED`; sein Meldungstext

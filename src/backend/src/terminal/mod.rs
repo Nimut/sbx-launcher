@@ -26,16 +26,8 @@ impl Action {
         })
     }
     pub fn launch(self, executable: &Path, name: &str) -> Result<()> {
+        // Fixed commands and validated names only. No project paths, no arbitrary shell strings.
         let args = self.args(name)?;
-        #[cfg(any(windows, target_os = "linux", target_os = "macos"))]
-        {
-            // Fixed commands and validated names only. No project paths, no arbitrary shell strings.
-            platform::launch(executable, name, &args, &crate::paths::data_dir()?)
-        }
-        #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
-        {
-            let _ = (args, executable);
-            Err(AppError::new(ErrorCode::UnsupportedPlatform, "Terminalstart ist auf diesem System nicht verfügbar."))
-        }
+        platform::launch(executable, name, &args, &crate::paths::data_dir()?)
     }
 }

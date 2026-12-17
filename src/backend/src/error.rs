@@ -20,7 +20,6 @@ pub enum ErrorCode {
     SandboxMissing,
     TerminalUnavailable,
     TerminalStartFailed,
-    UnsupportedPlatform,
     ClipboardWriteFailed,
     WindowThemeFailed,
     WindowShowFailed,
