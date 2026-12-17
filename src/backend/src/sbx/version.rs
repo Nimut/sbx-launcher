@@ -56,7 +56,7 @@ impl VersionCheck {
     }
 }
 
-pub(crate) fn verified_executable(resolve: impl FnOnce() -> Result<PathBuf>,
+pub(super) fn verified_executable(resolve: impl FnOnce() -> Result<PathBuf>,
     query: impl FnMut(&Path, &[&str]) -> Result<String>) -> Result<PathBuf> {
     VERSION_CHECK.lock().map_err(|error| AppError::internal(error.to_string()))?.executable(resolve, query)
 }
@@ -66,7 +66,7 @@ mod tests {
     use super::*;
 
     fn fixtures() -> serde_json::Value {
-        serde_json::from_str(include_str!("../../frontend/tests/ui/fixtures.json")).unwrap()
+        serde_json::from_str(include_str!("../../../frontend/tests/ui/fixtures.json")).unwrap()
     }
 
     fn response(version: &str) -> String {

@@ -1,5 +1,6 @@
 mod executable;
 mod process;
+mod version;
 
 use serde_json::Value;
 use std::{collections::BTreeMap, time::Duration};
@@ -26,7 +27,7 @@ pub fn parse_list(text: &str) -> Result<Vec<Sandbox>> {
 
 pub fn list_sandboxes(on_start: impl Fn(Duration)) -> Result<(std::path::PathBuf, Vec<Sandbox>)> {
     let run = |path: &std::path::Path, args: &[&str]| process::query(path, args, &on_start);
-    let executable = crate::version::verified_executable(executable::resolve, run)?;
+    let executable = version::verified_executable(executable::resolve, run)?;
     let items = list_with_query(&executable, |args| run(&executable, args))?;
     Ok((executable, items))
 }

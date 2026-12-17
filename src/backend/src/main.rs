@@ -8,7 +8,6 @@ mod preferences;
 mod sbx;
 mod startup;
 mod terminal;
-mod version;
 #[cfg(test)]
 mod tests;
 
