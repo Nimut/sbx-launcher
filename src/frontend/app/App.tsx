@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import {useCallback,useEffect,useMemo,useState,type ComponentProps} from 'react';
+import {useCallback,useEffect,useMemo,useState} from 'react';
 import {Box,Search,Terminal,ArrowUpRight,AlertCircle,CheckCircle2} from 'lucide-react';
 import {version} from '../../backend/tauri.conf.json';
 import {filterRows,firstVisibleSandbox,groupHierarchy,groupSections,rowsFrom,sandboxTitle,type Filter,type Settings} from '../models/sandbox';
@@ -8,7 +8,7 @@ import CommandField from '../components/CommandField';
 import SandboxOrganizationEditor from '../components/SandboxOrganizationEditor';
 import SandboxList from '../components/SandboxList';
 import SandboxStatus from '../components/SandboxStatus';
-import Sidebar,{groupDeleteFeedbackId} from '../components/Sidebar';
+import Sidebar from '../components/Sidebar';
 import Toolbar from '../components/Toolbar';
 import useGroupCreation from '../hooks/useGroupCreation';
 import useGroupDeletion from '../hooks/useGroupDeletion';
@@ -23,8 +23,8 @@ import useSandboxOrganization from '../hooks/useSandboxOrganization';
 import useTheme from '../hooks/useTheme';
 import useStartupWindow from '../hooks/useStartupWindow';
 import Feedback from '../components/Feedback';
-import {failure,isInvalidPreferences} from '../models/feedback';
-import {errorCode,type AppError} from '../models/errors';
+import type {AppError} from '../models/errors';
+import {buildNotices} from '../models/notices';
 import {inventoryAvailability} from '../models/inventoryAvailability';
 import type {Theme,ViewSettings} from '../models/view';
 
@@ -38,7 +38,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   const preferences=usePreferences({initialSettings,initialError:initialPreferencesError,busy:preferencesBusy,setBusy:setPreferencesBusy,setMessage});
   const {settings,loaded:preferencesLoaded,ready,error:preferencesError,recreateError,reportReadError}=preferences;
   const themeState=useTheme(initialTheme,ready,reportReadError,initialThemeSave);
-  const {theme,toggleTheme,errors:themeErrors}=themeState;
+  const {theme,toggleTheme}=themeState;
   const [filter,setFilter]=useState<Filter>({kind:'all'}),[search,setSearch]=useState(''),[selected,setSelected]=useState('');
   const [collapsed,setCollapsed]=useState<Record<string,boolean>>({});
   const [selectFirstAfterRefresh,setSelectFirstAfterRefresh]=useState(false);
@@ -68,7 +68,6 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   const move=useSandboxMove(sandboxEditing);
   const dragAndDrop=useSandboxDragAndDrop(editing.disabled,move.moveToGroup);
   const groupCreation=useGroupCreation({...editing,addGroup:preferences.addGroup});
-  const {error:groupCreateError,nameConflict}=groupCreation;
   const groups=useMemo(()=>groupHierarchy(settings),[settings]);
   const groupDeletion=useGroupDeletion({...editing,removeGroup:preferences.removeGroup,groups,setFilter,setCollapsed,setSearchCollapsed});
   const columns=useResizableColumns(sidebar,initialView.columns,ready,reportReadError);
@@ -98,54 +97,23 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     setFilter(next);
     updateSearch('');
   }
-  const notices:ComponentProps<typeof Feedback>[]=[];
-  if(preferencesError)notices.push({id:'preferences-feedback',error:preferencesError,onRetry:()=>void preferences.retry(restoreView),retryLabel:'Erneut prüfen',
-    action:isInvalidPreferences(preferencesError)?{
-      label:'Einstellungen neu erstellen',onClick:()=>void preferences.recreate(items,{theme,columns:columns.sizes}),
-      description:'Bereits geladene Gruppen, Favoriten, Anzeigenamen und Hinweise sowie die aktuelle Darstellung werden übernommen.',
-    }:undefined});
-  if(recreateError)notices.push({id:'preferences-create-feedback',error:recreateError});
-  if(error)notices.push({id:'inventory-feedback',error:failure('inventory',error,{hasData:updatedAt!==null,sequence:error.sequence}),onRetry:refresh,retryLabel:'Erneut prüfen'});
-  if(columns.error&&!(preferencesError&&errorCode(columns.error)===preferencesError.code))notices.push({id:'columns-feedback',error:columns.error,onRetry:columns.retry});
-  for(const entry of themeErrors)if(!(preferencesError&&entry.code===preferencesError.code))notices.push({id:`${entry.id}-feedback`,error:entry,onRetry:entry.id==='theme'?themeState.retryStorage:themeState.retryWindow});
-  if(move.error)notices.push({id:'move-feedback',error:move.error,onRetry:move.retry});
-  const launchInDetails=new Set<string>();
-  for(const {error,retry} of [terminal,shell]){
-    if(!error)continue;
-    const id=error.commandKind==='shell'?'shell-feedback':'launch-feedback';
-    if(!inventoryHidden&&error.sandbox===row?.name)launchInDetails.add(id);
-    notices.push({id,error,onRetry:retry,disabled:inventoryBlocked||isMissing(error.sandbox)});
-  }
-  const copyInDetails=!inventoryHidden&&clipboard.error?.sandbox===row?.name ? clipboard.error : null;
-  if(clipboard.error){
-    const issue=clipboard.error;
-    notices.push({id:'clipboard-feedback',compact:true,error:copyInDetails?issue:{
-      ...issue,title:`${issue.title}: ${issue.sandbox} (${issue.commandKind==='shell'?'Shell-Befehl':'Startbefehl'})`,
-    }});
-  }
-  const missingInDetails=!inventoryHidden&&row?missingSandboxErrors.get(row.name):undefined;
-  const missingFeedbackId=(name:string)=>`sandbox-missing-feedback-${name}`;
-  for(const [name,issue] of missingSandboxErrors)notices.push({id:missingFeedbackId(name),
-    error:missingInDetails&&row?.name===name?issue:{...issue,title:`${issue.title}: ${name}`},
-    onRetry:refresh,retryLabel:'Liste aktualisieren'});
-  if(groupCreateError)notices.push({id:'group-create-feedback',error:groupCreateError,onRetry:nameConflict?undefined:groupCreation.save});
-  for(const [groupId,issue] of groupDeletion.errors)notices.push({id:groupDeleteFeedbackId(groupId),error:issue,onRetry:()=>void groupDeletion.retry(groupId)});
-  const organizationInDetails=Boolean(!inventoryHidden&&row&&preferencesLoaded);
-  for(const [name,error] of organization.errors){
-    notices.push({id:`organization-feedback-${name}`,
-      error:organizationInDetails&&row?.name===name?error:{...error,title:`${error.title}: ${name}`},
-      onRetry:()=>void organization.save(name)});
-  }
-  notices.sort((a,b)=>b.error.sequence-a.error.sequence);
-  function isSidebarNotice({id}:{id:string}){
-    return id.startsWith('group-delete-feedback-')||(id==='group-create-feedback'&&sidebar&&!inventoryBlocked);
-  }
-  useStartupWindow(themeState.windowReady&&(!loading||notices.length>0));
+  const notices=buildNotices({
+    availability,sidebarVisible:sidebar,selectedSandbox:row?.name,editingDisabled:editing.disabled,
+    preferences:{
+      error:preferencesError,recreateError,loaded:preferencesLoaded,busy:preferencesBusy,
+      retry:()=>void preferences.retry(restoreView),
+      recreate:()=>void preferences.recreate(items,{theme,columns:columns.sizes}),
+    },
+    inventory:{error,loaded:updatedAt!==null,refreshing,refresh,missingSandboxErrors},
+    theme:themeState,columns,move,launches:[terminal,shell],clipboardError:clipboard.error,
+    groupCreation,groupDeletion,organization,
+  });
+  const feedbackError=notices.all.length>0;
+  useStartupWindow(themeState.windowReady&&(!loading||feedbackError));
   const busy=preferencesBusy||terminal.busy||shell.busy||clipboard.busy;
-  const launchBlocked=inventoryBlocked||Boolean(missingInDetails);
-  const feedbackError=notices.length>0;
+  const launchBlocked=inventoryBlocked||missingSandboxErrors.has(selected);
   const feedbackSuccess=!feedbackError&&!refreshing&&!busy&&(Boolean(message)||updatedAt!==null);
-  const feedbackMessage=feedbackError ? notices.map(notice=>notice.error.title).join(' · ')
+  const feedbackMessage=feedbackError ? notices.all.map(notice=>notice.error.title).join(' · ')
     : refreshing ? 'Sandboxes werden aktualisiert …'
     : busy ? 'Vorgang wird ausgeführt …'
     : message || (updatedAt ? `Aktualisiert ${new Date(updatedAt).toLocaleTimeString('de-DE')}` : 'Bereit');
@@ -154,19 +122,11 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
       onToggleSidebar={()=>setSidebar(current=>!current)} onRefresh={refresh}/>
     <Sidebar rows={rows} groups={groups} filter={filter} onNavigate={navigate}
       dropProps={dragAndDrop.dropProps} groupCreation={groupCreation} groupDeletion={groupDeletion}
-      notices={notices.filter(isSidebarNotice)} visible={sidebar} availability={availability} ready={ready} busy={preferencesBusy}/>
+      notices={notices.sidebar} visible={sidebar} availability={availability} ready={ready} busy={preferencesBusy}/>
     {sidebar&&<div className="column-resizer sidebar-resizer" {...columns.handleProps('sidebar')} inert={inventorySuspended||undefined} aria-disabled={inventorySuspended||undefined}/>}
     <main ref={columns.mainRef} className="main"><div className="heading"><div><h1>{inventoryHidden?'Alle Sandboxes':filterTitle}</h1><p>{visible.length} / {rows.length}</p></div></div>
       {!inventoryHidden&&<div className="search" inert={inventorySuspended||undefined} aria-disabled={inventorySuspended||undefined}><Search size={18}/><input aria-label="Sandboxes suchen" placeholder="Suchen …" value={search} onChange={e=>updateSearch(e.target.value)}/>{search&&<button onClick={()=>updateSearch('')} className="icon-btn" title="Suche löschen" aria-label="Suche löschen">×</button>}</div>}
-      {notices.filter(notice=>!isSidebarNotice(notice)
-        &&!launchInDetails.has(notice.id)
-        &&!(copyInDetails&&notice.id==='clipboard-feedback')
-        &&!(organizationInDetails&&notice.id===`organization-feedback-${row?.name}`)
-        &&!(missingInDetails&&notice.id===missingFeedbackId(row!.name))
-      ).map(notice=><Feedback key={notice.id} {...notice}
-        disabled={notice.disabled??(notice.id==='inventory-feedback'||notice.id.startsWith('sandbox-missing-feedback-')?refreshing
-          :preferencesBusy||((notice.id==='move-feedback'||notice.id.startsWith('organization-feedback-'))&&editing.disabled)
-          ||(notice.id==='group-create-feedback'&&!groupCreation.canSave))}/>)}
+      {notices.main.map(notice=><Feedback key={notice.id} {...notice}/>)}
       {loading&&<p className="empty">Sandboxes werden geladen …</p>}
       {!loading&&!sections.length&&!error&&<div className="empty"><Box size={30}/><h3>{search?'Keine Treffer':'Keine Sandboxes'}</h3></div>}
       <SandboxList sections={sections} selected={selected} collapsed={collapseState}
@@ -181,19 +141,18 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
       <div className="detail-name"><h2>{sandboxTitle(row)}</h2>{row.label&&row.label!==row.name&&<p>{row.name}</p>}</div>
       <div className="detail-status"><SandboxStatus status={row.status}/></div>
     </div><div className="detail-body"><div className="meta"><span>Agent</span><strong>{row.agent||'Unbekannt'}</strong></div><div className="meta"><span>Gruppe</span><strong>{groupLabel(row.group)||'Ohne Gruppe'}</strong></div>
-      {notices.filter(notice=>launchInDetails.has(notice.id)).map(notice=><Feedback key={notice.id} {...notice}/>)}
-      {missingInDetails&&<Feedback id={missingFeedbackId(row.name)} error={missingInDetails} onRetry={refresh} retryLabel="Liste aktualisieren" disabled={refreshing}/>}
+      {notices.launch.map(notice=><Feedback key={notice.id} {...notice}/>)}
       <div className="launch-buttons">
         <button disabled={launchBlocked||terminal.busy} className="primary" onClick={()=>void terminal.start(row.name)}><Terminal size={17}/> Öffnen <ArrowUpRight size={15}/></button>
         <button disabled={launchBlocked||shell.busy} onClick={()=>void shell.start(row.name)}>Linux-Shell</button>
       </div>
-      {copyInDetails&&<Feedback id="clipboard-feedback" error={copyInDetails} compact/>}
+      {notices.clipboard&&<Feedback {...notices.clipboard}/>}
       {(['start','shell'] as const).map(kind=><CommandField key={kind} sandbox={row.name} kind={kind}
         disabled={clipboard.busy||inventoryBlocked} suspended={inventorySuspended}
-        copyError={copyInDetails?.commandKind===kind?copyInDetails:undefined}
+        copyError={notices.clipboard?.error.commandKind===kind?notices.clipboard.error:undefined}
         onCopy={text=>void clipboard.copy(row.name,kind,text)}/>)}
       {preferencesLoaded?<SandboxOrganizationEditor key={row.name} row={row} groups={[...groups.values()]} disabled={editing.disabled}
-        entry={organization.entryFor(row.name)} error={organization.errors.get(row.name)}
+        entry={organization.entryFor(row.name)} notice={notices.organization}
         onChange={entry=>organization.update(row.name,entry)}
         onSave={()=>void organization.save(row.name)}/>:null}
     </div></>:null}{(!row||inventoryHidden)&&<div className="empty"><Box size={32}/><p>Sandbox auswählen</p></div>}</aside>

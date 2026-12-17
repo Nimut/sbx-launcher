@@ -1,9 +1,7 @@
 import {AlertCircle} from 'lucide-react';
-import type {FeedbackError} from '../models/feedback';
+import type {Notice} from '../models/notices';
 
-export type FeedbackAction = {label:string;description:string;onClick:()=>void};
-
-export default function Feedback({id,error,onRetry,action,disabled=false,retryLabel='Erneut versuchen',compact=false}:{id:string;error:FeedbackError;onRetry?:()=>void;action?:FeedbackAction;disabled?:boolean;retryLabel?:string;compact?:boolean}) {
+export default function Feedback({id,error,onRetry,action,disabled=false,retryLabel='Erneut versuchen',compact=false}:Notice) {
   return <div id={id} className={'feedback'+(compact?' compact-feedback':'')} role="alert" tabIndex={-1}>
     <AlertCircle className="feedback-icon" size={17} aria-hidden="true"/>
     <div className="feedback-content">

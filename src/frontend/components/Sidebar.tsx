@@ -1,9 +1,10 @@
-import {Fragment,useEffect,useMemo,useRef,useState,type ComponentProps} from 'react';
+import {Fragment,useEffect,useMemo,useRef,useState} from 'react';
 import {Box,Folder,FolderPlus,Layers,Pencil,Star,Trash2} from 'lucide-react';
 import type useGroupCreation from '../hooks/useGroupCreation';
 import type useGroupDeletion from '../hooks/useGroupDeletion';
 import type useSandboxDragAndDrop from '../hooks/useSandboxDragAndDrop';
 import type {InventoryAvailability} from '../models/inventoryAvailability';
+import {groupDeleteFeedbackId,type Notice} from '../models/notices';
 import type {Filter,Group,Row} from '../models/sandbox';
 import Feedback from './Feedback';
 import GroupCreationForm from './GroupCreationForm';
@@ -16,14 +17,12 @@ type SidebarProps = {
   dropProps:ReturnType<typeof useSandboxDragAndDrop>['dropProps'];
   groupCreation:ReturnType<typeof useGroupCreation>;
   groupDeletion:ReturnType<typeof useGroupDeletion>;
-  notices:ComponentProps<typeof Feedback>[];
+  notices:readonly Notice[];
   visible:boolean;
   availability:InventoryAvailability;
   ready:boolean;
   busy:boolean;
 };
-
-export const groupDeleteFeedbackId=(id:string)=>`group-delete-feedback-${id}`;
 
 export default function Sidebar({
   rows,groups,filter,onNavigate,dropProps,groupCreation,groupDeletion,notices,
@@ -39,12 +38,13 @@ export default function Sidebar({
   const inventorySuspended=availability==='suspended';
   const groupActionsDisabled=!ready||busy;
 
+  const creationError=notices.find(notice=>notice.id==='group-create-feedback')?.error;
   useEffect(()=>{
-    if(groupCreateError&&visible&&!inventoryBlocked){
+    if(creationError){
       sidebarRef.current?.querySelector('#group-create-feedback')?.scrollIntoView({block:'nearest',inline:'nearest'});
       if(nameConflict)groupNameInput.current?.focus();
     }
-  },[groupCreateError,visible,inventoryBlocked,nameConflict]);
+  },[creationError,nameConflict]);
 
   useEffect(()=>{
     if(lastFailedId&&visible){
@@ -108,8 +108,7 @@ export default function Sidebar({
           disabled={groupActionsDisabled} onClick={toggleGroupForm}><FolderPlus size={17}/></button>
       </div>
     </div>
-    {notices.map(notice=><Feedback key={notice.id} {...notice}
-      disabled={notice.id==='group-create-feedback'?!groupCreation.canSave:groupActionsDisabled||inventoryBlocked}/>)}
+    {notices.map(notice=><Feedback key={notice.id} {...notice}/>)}
     {parentGroup===''&&<GroupCreationForm {...groupFormProps} depth={0}/>}
     {[...groups.values()].map(g=><Fragment key={g.id}>
       <div className="sidebar-group">
