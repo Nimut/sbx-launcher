@@ -1,3 +1,5 @@
+mod executable;
+
 use serde_json::Value;
 use std::{collections::BTreeMap, process::{Command, Stdio}, time::{Duration, Instant}};
 use crate::{models::{Result, Sandbox, valid_name}, paths, error::{AppError, ErrorCode}};
@@ -31,37 +33,6 @@ pub fn parse_list(text: &str) -> Result<Vec<Sandbox>> {
         result.insert(name.clone(), Sandbox { name, agent, status });
     }
     Ok(result.into_values().collect())
-}
-
-#[cfg(windows)]
-fn resolve_executable() -> Result<std::path::PathBuf> {
-    let path = std::env::var_os("PATH").unwrap_or_default();
-    std::env::split_paths(&path).filter(|dir| !dir.as_os_str().is_empty())
-        .filter_map(|dir| std::path::absolute(dir.join("sbx.exe")).ok())
-        .find(|path| path.metadata().is_ok_and(|info| info.is_file()))
-        .ok_or_else(|| AppError::new(ErrorCode::SbxUnavailable, "sbx wurde nicht gefunden (Installation/PATH prüfen)."))
-}
-
-#[cfg(not(windows))]
-fn resolve_executable() -> Result<std::path::PathBuf> {
-    use std::{env, os::unix::fs::PermissionsExt};
-
-    let path = env::var_os("PATH").unwrap_or_default();
-    let mut directories: Vec<_> = env::split_paths(&path).filter(|dir| !dir.as_os_str().is_empty()).collect();
-    #[cfg(target_os = "macos")]
-    {
-        // Apps started from Finder do not inherit the login shell's PATH.
-        directories.extend(["/opt/homebrew/bin", "/usr/local/bin"].map(std::path::PathBuf::from));
-    }
-    #[cfg(target_os = "linux")]
-    if let Some(home) = env::var_os("HOME") {
-        directories.push(std::path::PathBuf::from(home).join(".local/bin"));
-    }
-
-    directories.into_iter()
-        .filter_map(|dir| std::path::absolute(dir.join("sbx")).ok())
-        .find(|path| path.metadata().is_ok_and(|info| info.is_file() && info.permissions().mode() & 0o111 != 0))
-        .ok_or_else(|| AppError::new(ErrorCode::SbxUnavailable, "sbx wurde nicht gefunden (Installation/PATH prüfen)."))
 }
 
 // A bounded background process. Drain stdout/stderr concurrently to avoid pipe deadlocks.
@@ -111,7 +82,7 @@ fn query_in_directory(executable: &std::path::Path, args: &[&str], directory: &s
 
 pub fn list_sandboxes(on_start: impl Fn(Duration)) -> Result<(std::path::PathBuf, Vec<Sandbox>)> {
     let run = |path: &std::path::Path, args: &[&str]| query(path, args, &on_start);
-    let executable = crate::version::verified_executable(resolve_executable, run)?;
+    let executable = crate::version::verified_executable(executable::resolve, run)?;
     let items = list_with_query(&executable, |args| run(&executable, args))?;
     Ok((executable, items))
 }
