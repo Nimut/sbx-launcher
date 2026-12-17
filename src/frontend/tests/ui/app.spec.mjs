@@ -112,6 +112,30 @@ test('Ziehen einer Sandbox in eine Untergruppe aktualisiert Liste und Details un
   await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 
+for(const changedGroup of [false,true]){
+  test(`Verschieben mit ungespeicherten Eingaben ${changedGroup?'behält die im Entwurf gewählte Gruppe':'übernimmt die Zielgruppe im Entwurf'}`,async({page,baseURL},testInfo)=>{
+    const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name});
+    const sandbox=page.locator('.sandbox[data-sandbox-name="web-portal"]');
+    const saved=fixtureData.responses.load_preferences.entries['web-portal'];
+    const draft={...fixtureData.variants.organizationEdit,group:changedGroup?groupIds.Desktop:saved.group};
+    const expected={...draft,group:changedGroup?groupIds.Desktop:groupIds.Backend};
+    const stored=()=>page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings.entries['web-portal']);
+    await sandbox.click();
+    await fillOrganization(page,draft);
+    await sandbox.dragTo(page.getByRole('button',{name:'Web › Backend',exact:true}));
+    await expect.poll(stored).toEqual({...saved,group:groupIds.Backend});
+    await expectOrganization(page,expected);
+
+    await page.locator('.sandbox[data-sandbox-name="launcher-dev"]').click();
+    await sandbox.click();
+    await expectOrganization(page,expected);
+    await page.locator('.editor').getByRole('button',{name:'Speichern',exact:true}).click();
+    await expect.poll(stored).toEqual(expected);
+    await expect(page.getByText('Ungespeicherte Änderungen',{exact:true})).toHaveCount(0);
+    await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
+  });
+}
+
 test('Docker-Fehler bleibt nach Abschluss eines bereits angeforderten Terminalstarts sichtbar und verschwindet nach Wiederholung',async({page,baseURL},testInfo)=>{
   const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name});
   await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.busy=true;});
@@ -1432,7 +1456,8 @@ test('Weitere Eingaben während einer Speicherwiederholung bleiben als ungespeic
   const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario});
   await scenario.run(page);
   const submitted=fixtureData.variants.organizationEdit;
-  const next=fixtureData.variants.organizationEditDuringSave;
+  // Select the original group again while the change to Desktop is still being saved.
+  const next={...fixtureData.variants.organizationEditDuringSave,group:groupIds.Web};
   await fillOrganization(page,submitted);
   await setFailures(page,{save:false});
   await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.saving=true;});

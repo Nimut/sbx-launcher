@@ -4,7 +4,7 @@ import {Box,Layers,Star,Folder,FolderPlus,Search,Terminal,ArrowUpRight,Check,Pen
 import {version} from '../../backend/tauri.conf.json';
 import appConfig from '../../app-config.json' with {type:'json'};
 import * as api from '../services/sbxApi';
-import {createGroup,deleteGroup,filterRows,firstVisibleSandbox,groupHierarchy,groupNameExists,groupSections,moveSandbox,rowsFrom,sandboxTitle,type Entry,type Filter,type Row,type Settings} from '../models/sandbox';
+import {createGroup,deleteGroup,filterRows,firstVisibleSandbox,groupHierarchy,groupNameExists,groupSections,moveSandbox,rowsFrom,sandboxTitle,type Filter,type Row,type Settings} from '../models/sandbox';
 
 import CommandField from '../components/CommandField';
 import SandboxOrganizationEditor from '../components/SandboxOrganizationEditor';
@@ -14,6 +14,7 @@ import Toolbar from '../components/Toolbar';
 import useInventory from '../hooks/useInventory';
 import usePreferences from '../hooks/usePreferences';
 import useResizableColumns from '../hooks/useResizableColumns';
+import useSandboxOrganization from '../hooks/useSandboxOrganization';
 import useTheme from '../hooks/useTheme';
 import useStartupWindow from '../hooks/useStartupWindow';
 import Feedback,{type FeedbackAction} from '../components/Feedback';
@@ -29,7 +30,6 @@ const buildNumber=import.meta.env.VITE_BUILD_NUMBER;
 
 type AppProps = {settings:Settings|null;initialView:ViewSettings;initialTheme:Theme;preferencesError?:AppError;initialThemeSave?:Promise<void>};
 type ActionFailure = {error:FeedbackError;retry?:()=>void;sandbox?:string;commandKind?:'start'|'shell'};
-type OrganizationDraft = {entry:Entry;group:string};
 
 export default function App({settings:initialSettings,initialView,initialTheme,preferencesError:initialPreferencesError,initialThemeSave}:AppProps){
   const [busy,setBusy]=useState(false);
@@ -45,8 +45,6 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   const [groupCreateError,setGroupCreateError]=useState<FeedbackError|null>(null);
   const [groupDeleteErrors,setGroupDeleteErrors]=useState(()=>new Map<string,FeedbackError>());
   const groupDeleteFocus=useRef<string|null>(null);
-  const [organizationErrors,setOrganizationErrors]=useState(()=>new Map<string,FeedbackError>());
-  const [organizationDrafts,setOrganizationDrafts]=useState(()=>new Map<string,OrganizationDraft>());
   const [searchCollapsed,setSearchCollapsed]=useState<Record<string,boolean>>({});
   const addGroupButton=useRef<HTMLButtonElement>(null);
   const groupNameInput=useRef<HTMLInputElement>(null);
@@ -70,6 +68,10 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   const inventoryBlocked=availability!=='available';
   const inventoryHidden=availability==='unavailable';
   const inventorySuspended=availability==='suspended';
+  const organizationDisabled=busy||!ready||inventoryBlocked;
+  const organization=useSandboxOrganization({
+    settings,savePreferences:preferences.save,disabled:organizationDisabled,setBusy,setMessage,
+  });
   const columns=useResizableColumns(sidebar,initialView.columns,ready,reportReadError);
   const groupCreateInSidebar=sidebar&&!inventoryBlocked;
   useEffect(()=>{
@@ -120,30 +122,6 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
       if(issue.id==='sandbox-missing'&&sandbox){
         rememberMissing(sandbox,issue);
       }else setActionError({error:issue,retry:()=>void perform(task,kind,sandbox,commandKind,issue),sandbox,commandKind});
-    }
-    finally{setBusy(false);}
-  }
-  function organizationDraft(name:string):Entry|undefined{
-    const draft=organizationDrafts.get(name);
-    if(!draft)return;
-    const group=settings.entries[name]?.group??'';
-    const followSavedGroup=draft.entry.group===draft.group||(draft.entry.group!==''&&!groups.has(draft.entry.group));
-    return {...draft.entry,group:followSavedGroup?group:draft.entry.group};
-  }
-  async function saveOrganization(name:string,entry:Entry){
-    if(busy||!ready||inventoryBlocked)return;
-    setBusy(true);setMessage('');
-    setOrganizationDrafts(current=>new Map(current).set(name,{entry,group:settings.entries[name]?.group??''}));
-    try{
-      if(!await preferences.save({...settings,entries:{...settings.entries,[name]:entry}}))return;
-      setOrganizationErrors(current=>{const next=new Map(current);next.delete(name);return next;});
-      setOrganizationDrafts(current=>{
-        if(current.get(name)?.entry!==entry)return current;
-        const next=new Map(current);next.delete(name);return next;
-      });
-    }catch(e){
-      const issue=failure('organization',e);
-      setOrganizationErrors(current=>new Map(current).set(name,keepFailureOrder(issue,current.get(name))));
     }
     finally{setBusy(false);}
   }
@@ -300,13 +278,10 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   if(groupCreateError)notices.push({id:'group-create-feedback',error:groupCreateError,onRetry:groupCreateError.id==='group-name'?undefined:()=>void saveNewGroup()});
   for(const [groupId,issue] of groupDeleteErrors)notices.push({id:groupDeleteFeedbackId(groupId),error:issue,onRetry:()=>void removeGroup(groupId)});
   const organizationInDetails=Boolean(!inventoryHidden&&row&&preferencesLoaded);
-  for(const [name,error] of organizationErrors){
+  for(const [name,error] of organization.errors){
     notices.push({id:`organization-feedback-${name}`,
       error:organizationInDetails&&row?.name===name?error:{...error,title:`${error.title}: ${name}`},
-      onRetry:()=>{
-        const entry=organizationDraft(name);
-        if(entry)void saveOrganization(name,entry);
-      }});
+      onRetry:()=>void organization.save(name)});
   }
   notices.sort((a,b)=>b.error.sequence-a.error.sequence);
   useStartupWindow(themeState.windowReady&&(!loading||notices.length>0));
@@ -389,10 +364,10 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
         disabled={busy} suspended={inventorySuspended}
         copyError={copyFailure?.commandKind===kind?copyFailure.error:undefined}
         onCopy={text=>copy(row.name,kind,text)}/>)}
-      {preferencesLoaded?<SandboxOrganizationEditor key={row.name} row={row} groups={[...groups.values()]} disabled={busy||!ready||inventoryBlocked}
-        draft={organizationDraft(row.name)} error={organizationErrors.get(row.name)}
-        onDraftChange={entry=>setOrganizationDrafts(current=>new Map(current).set(row.name,{entry,group:row.group}))}
-        onSave={entry=>void saveOrganization(row.name,entry)}/>:null}
+      {preferencesLoaded?<SandboxOrganizationEditor key={row.name} row={row} groups={[...groups.values()]} disabled={organizationDisabled}
+        entry={organization.entryFor(row.name)} error={organization.errors.get(row.name)}
+        onChange={entry=>organization.update(row.name,entry)}
+        onSave={()=>void organization.save(row.name)}/>:null}
     </div></>:null}{(!row||inventoryHidden)&&<div className="empty"><Box size={32}/><p>Sandbox auswählen</p></div>}</aside>
     <footer><span role="status" className="footer-feedback">{feedbackError?<AlertCircle className="feedback-error-icon" size={17} aria-hidden="true"/>:feedbackSuccess?<CheckCircle2 className="feedback-success-icon" size={17} aria-hidden="true"/>:null}<span className="footer-message" title={feedbackMessage}>{feedbackMessage}</span></span><span>v{version}{buildNumber&&` · Build ${buildNumber}`}</span></footer>
   </div>;
