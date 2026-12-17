@@ -1,9 +1,9 @@
-/// <reference types="vite/client" />
 import {useCallback,useEffect,useMemo,useState} from 'react';
-import {Box,Search,AlertCircle,CheckCircle2} from 'lucide-react';
-import {version} from '../../backend/tauri.conf.json';
+import {Box,Search} from 'lucide-react';
 import {filterRows,firstVisibleSandbox,groupHierarchy,groupSections,rowsFrom,type Filter,type Settings} from '../models/sandbox';
 
+import Feedback from '../components/Feedback';
+import Footer from '../components/Footer';
 import SandboxDetails from '../components/SandboxDetails';
 import SandboxList from '../components/SandboxList';
 import Sidebar from '../components/Sidebar';
@@ -20,13 +20,10 @@ import useSandboxMove from '../hooks/useSandboxMove';
 import useSandboxOrganization from '../hooks/useSandboxOrganization';
 import useTheme from '../hooks/useTheme';
 import useStartupWindow from '../hooks/useStartupWindow';
-import Feedback from '../components/Feedback';
 import type {AppError} from '../models/errors';
 import {buildNotices} from '../models/notices';
 import {inventoryAvailability} from '../models/inventoryAvailability';
 import type {Theme,ViewSettings} from '../models/view';
-
-const buildNumber=import.meta.env.VITE_BUILD_NUMBER;
 
 type AppProps = {settings:Settings|null;initialView:ViewSettings;initialTheme:Theme;preferencesError?:AppError;initialThemeSave?:Promise<void>};
 
@@ -105,14 +102,8 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     theme:themeState,columns,move,launches:[terminal,shell],clipboardError:clipboard.error,
     groupCreation,groupDeletion,organization,
   });
-  const feedbackError=notices.all.length>0;
-  useStartupWindow(themeState.windowReady&&(!loading||feedbackError));
+  useStartupWindow(themeState.windowReady&&(!loading||notices.all.length>0));
   const busy=preferencesBusy||terminal.busy||shell.busy||clipboard.busy;
-  const feedbackSuccess=!feedbackError&&!refreshing&&!busy&&(Boolean(message)||updatedAt!==null);
-  const feedbackMessage=feedbackError ? notices.all.map(notice=>notice.error.title).join(' · ')
-    : refreshing ? 'Sandboxes werden aktualisiert …'
-    : busy ? 'Vorgang wird ausgeführt …'
-    : message || (updatedAt ? `Aktualisiert ${new Date(updatedAt).toLocaleTimeString('de-DE')}` : 'Bereit');
   return <div ref={columns.appRef} style={columns.style} data-resizing={columns.resizing||undefined} data-sbx-unavailable={inventoryHidden||undefined} data-inventory-suspended={inventorySuspended||undefined} className={'app'+(!sidebar?' sidebar-hidden':'')+(columns.detailsBelow?' details-below':'')}>
     <Toolbar theme={theme} onToggleTheme={toggleTheme}
       onToggleSidebar={()=>setSidebar(current=>!current)} onRefresh={refresh}/>
@@ -135,6 +126,6 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     <SandboxDetails row={row} groups={groups} availability={availability} missing={missingSandboxErrors.has(selected)}
       terminal={terminal} shell={shell} clipboard={clipboard} notices={notices}
       organization={preferencesLoaded?organization:null} editingDisabled={editing.disabled}/>
-    <footer><span role="status" className="footer-feedback">{feedbackError?<AlertCircle className="feedback-error-icon" size={17} aria-hidden="true"/>:feedbackSuccess?<CheckCircle2 className="feedback-success-icon" size={17} aria-hidden="true"/>:null}<span className="footer-message" title={feedbackMessage}>{feedbackMessage}</span></span><span>v{version}{buildNumber&&` · Build ${buildNumber}`}</span></footer>
+    <Footer notices={notices.all} refreshing={refreshing} busy={busy} message={message} updatedAt={updatedAt}/>
   </div>;
 }
