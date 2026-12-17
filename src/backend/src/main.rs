@@ -26,7 +26,16 @@ fn main() {
                 .build(),
         )
         .setup(|app| { startup::install(app)?; Ok(()) })
-        .invoke_handler(tauri::generate_handler![commands::show_main_window, commands::inventory, commands::load_preferences, commands::save_preferences, commands::save_view_preferences, commands::recreate_preferences, commands::launch_sandbox])
+        .invoke_handler(tauri::generate_handler![
+            commands::show_main_window,
+            commands::inventory,
+            commands::load_preferences,
+            commands::save_preferences,
+            commands::update_sandbox_entry,
+            commands::save_view_preferences,
+            commands::recreate_preferences,
+            commands::launch_sandbox,
+        ])
         .build(tauri::generate_context!())
         .expect("SBX Launcher konnte nicht gestartet werden")
         .run(|_app, _event| {

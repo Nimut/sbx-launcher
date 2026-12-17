@@ -1,4 +1,5 @@
 use crate::{error::ErrorCode, models::*, preferences::*, sbx::*, terminal::Action};
+use serde_json::json;
 
 const WEB: &str = "group-00000000-0000-4000-8000-000000000001";
 const WEB_BACKEND: &str = "group-00000000-0000-4000-8000-000000000002";
@@ -47,6 +48,7 @@ fn corrupt_settings_keep_their_code_during_load_and_updates() {
     std::fs::write(&file, original).unwrap();
     assert_eq!(load_preferences(dir.path()).unwrap_err().code, ErrorCode::PreferencesInvalid);
     assert_eq!(save_settings(dir.path(), Settings::default()).unwrap_err().code, ErrorCode::PreferencesInvalid);
+    assert_eq!(update_sandbox_entry(dir.path(), "my-project", json!({"favorite": true})).unwrap_err().code, ErrorCode::PreferencesInvalid);
     assert_eq!(save_view(dir.path(), ViewSettings::default()).unwrap_err().code, ErrorCode::PreferencesInvalid);
     assert_eq!(std::fs::read(file).unwrap(), original);
 }
@@ -74,6 +76,96 @@ fn invalid_save_input_is_distinct_from_corrupt_saved_preferences() {
     assert_eq!(entry.note, "Lokale Notiz");
     assert_eq!(entry.group, WEB);
     assert_eq!(loaded.group_names[WEB], "Web");
+}
+
+#[test]
+fn sandbox_move_preserves_the_latest_entry_other_sandboxes_and_view() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path();
+    let mut settings = settings_with_groups(&[(WEB, "Web"), (DESKTOP, "Desktop")]);
+    settings.entries.insert("other-project".into(), Entry { group: DESKTOP.into(), ..Default::default() });
+    let view = ViewSettings { theme: Some(Theme::Dark), ..Default::default() };
+    recreate_preferences(path, settings, view.clone()).unwrap();
+
+    update_sandbox_entry(path, "my-project", json!({
+        "group": DESKTOP, "label": "Projekt", "favorite": true, "note": "Neue Notiz"
+    })).unwrap();
+    let mut expected = load_preferences(path).unwrap().settings;
+    expected.entries.get_mut("my-project").unwrap().group = WEB.into();
+    let result = update_sandbox_entry(path, "my-project", json!({"group": WEB})).unwrap();
+    let saved = load_preferences(path).unwrap();
+    assert_eq!(json!(result), json!(expected));
+    assert_eq!(json!(saved.settings), json!(expected));
+    assert_eq!(saved.view, view);
+}
+
+#[test]
+fn sandbox_updates_distinguish_omitted_fields_from_empty_strings_and_false() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path();
+    save_settings(path, settings_with_groups(&[(WEB, "Web")])).unwrap();
+    update_sandbox_entry(path, "my-project", json!({
+        "group": WEB, "label": "Projekt", "favorite": true, "note": "Notiz"
+    })).unwrap();
+    update_sandbox_entry(path, "my-project", json!({"group": "", "favorite": false, "note": ""})).unwrap();
+    let saved = load_preferences(path).unwrap();
+    assert_eq!(saved.settings.entries["my-project"], Entry { label: "Projekt".into(), ..Default::default() });
+}
+
+#[test]
+fn invalid_sandbox_updates_leave_the_file_untouched() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path();
+    let file = path.join("settings.json");
+    update_sandbox_entry(path, "my-project", json!({"note": "Original"})).unwrap();
+    let original = std::fs::read(&file).unwrap();
+    for changes in [
+        json!({"note": "Geändert", "favourite": true}),
+        json!({"favorite": "false"}),
+        json!({"note": null}),
+        json!({"group": WEB}),
+        json!({"label": "a\nb"}),
+        json!([]),
+    ] {
+        let error = update_sandbox_entry(path, "my-project", changes).unwrap_err();
+        assert_eq!(error.code, ErrorCode::ValidationFailed);
+        assert_eq!(std::fs::read(&file).unwrap(), original);
+    }
+    let error = update_sandbox_entry(path, "invalid;name", json!({"note": "Notiz"})).unwrap_err();
+    assert_eq!(error.code, ErrorCode::InvalidSandboxName);
+    assert_eq!(std::fs::read(file).unwrap(), original);
+}
+
+#[test]
+fn unchanged_sandbox_updates_do_not_create_or_rewrite_settings() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path();
+    let file = path.join("settings.json");
+    let result = update_sandbox_entry(path, "my-project", json!({"group": ""})).unwrap();
+    assert!(result.entries.is_empty());
+    assert!(!file.exists());
+
+    // A write would replace this compact JSON with the formatted representation.
+    let original = br#"{"entries":{"my-project":{"note":"Original"}}}"#;
+    std::fs::write(&file, original).unwrap();
+    for changes in [json!({}), json!({"note": "Original"})] {
+        let result = update_sandbox_entry(path, "my-project", changes).unwrap();
+        assert_eq!(result.entries["my-project"].note, "Original");
+        assert_eq!(std::fs::read(&file).unwrap(), original);
+    }
+}
+
+#[test]
+fn concurrent_sandbox_updates_preserve_both_fields() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path();
+    std::thread::scope(|scope| {
+        scope.spawn(|| update_sandbox_entry(path, "my-project", json!({"note": "Notiz"})).unwrap());
+        scope.spawn(|| update_sandbox_entry(path, "my-project", json!({"favorite": true})).unwrap());
+    });
+    let saved = load_preferences(path).unwrap();
+    assert_eq!(saved.settings.entries["my-project"].note, "Notiz");
+    assert!(saved.settings.entries["my-project"].favorite);
 }
 
 #[test]
@@ -204,6 +296,7 @@ fn settings_read_errors_include_path_and_prevent_overwriting_until_readable() {
     std::fs::create_dir(&file).unwrap();
     assert_eq!(load_preferences(dir.path()).unwrap_err().code, ErrorCode::PreferencesRead);
     assert_eq!(save_settings(dir.path(), Settings::default()).unwrap_err().code, ErrorCode::PreferencesRead);
+    assert_eq!(update_sandbox_entry(dir.path(), "my-project", json!({"favorite": true})).unwrap_err().code, ErrorCode::PreferencesRead);
     assert_eq!(save_view(dir.path(), ViewSettings::default()).unwrap_err().code, ErrorCode::PreferencesRead);
     assert!(file.is_dir());
     std::fs::remove_dir(&file).unwrap();

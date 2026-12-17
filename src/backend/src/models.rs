@@ -1,4 +1,6 @@
+use crate::error::AppError;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub use crate::error::Result;
@@ -10,13 +12,28 @@ pub struct Sandbox {
     pub status: String,
 }
 
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Entry {
     pub group: String,
     pub favorite: bool,
     pub label: String,
     pub note: String,
+}
+
+impl Entry {
+    pub fn with_changes(&self, changes: Value) -> Result<Self> {
+        let Value::Object(changes) = changes else {
+            return Err(AppError::validation("Änderungen müssen ein JSON-Objekt sein"));
+        };
+        let mut entry = serde_json::to_value(self).map_err(|error| AppError::internal(error.to_string()))?;
+        for (field, value) in changes {
+            let target = entry.get_mut(&field)
+                .ok_or_else(|| AppError::validation(format!("Unbekanntes Feld im Sandbox-Eintrag: {field}")))?;
+            *target = value;
+        }
+        serde_json::from_value(entry).map_err(|error| AppError::validation(error.to_string()))
+    }
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]

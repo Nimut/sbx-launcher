@@ -1,5 +1,5 @@
 use super::{validate_settings, validate_view, Preferences, ViewSettings};
-use crate::{error::{AppError, ErrorCode, Result}, models::Settings};
+use crate::{error::{AppError, ErrorCode, Result}, models::{valid_name, Entry, Settings}};
 use serde::Serialize;
 use std::{fs, io::Write, path::Path, sync::Mutex};
 
@@ -49,6 +49,23 @@ pub fn save_settings(dir: &Path, settings: Settings) -> Result<()> {
     let mut preferences = read_preferences(dir)?;
     preferences.settings = settings;
     save_json(&dir.join(SETTINGS_FILE), &preferences)
+}
+
+pub fn update_sandbox_entry(dir: &Path, name: &str, changes: serde_json::Value) -> Result<Settings> {
+    if !valid_name(name) {
+        return Err(AppError::new(ErrorCode::InvalidSandboxName, "Ungültiger Sandbox-Name"));
+    }
+    let _guard = SETTINGS_LOCK.lock().map_err(|error| AppError::new(ErrorCode::PreferencesRead, error.to_string()))?;
+    let mut preferences = read_preferences(dir)?;
+    let default = Entry::default();
+    let current = preferences.settings.entries.get(name).unwrap_or(&default);
+    let updated = current.with_changes(changes)?;
+    if &updated != current {
+        preferences.settings.entries.insert(name.to_owned(), updated);
+        validate_settings(&preferences.settings)?;
+        save_json(&dir.join(SETTINGS_FILE), &preferences)?;
+    }
+    Ok(preferences.settings)
 }
 
 pub fn save_view(dir: &Path, view: ViewSettings) -> Result<()> {
