@@ -29,6 +29,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             commands::show_main_window,
             commands::inventory,
+            commands::create_sandbox,
             commands::load_preferences,
             commands::update_sandbox_entry,
             commands::create_group,

@@ -1,8 +1,10 @@
+mod create;
 mod daemon;
 mod executable;
 mod process;
 mod version;
 
+pub use create::{create_sandbox, CreateSandbox};
 use serde_json::Value;
 use std::{collections::BTreeMap, time::Duration};
 use crate::{error::AppError, models::{Result, Sandbox, valid_name}};
@@ -26,10 +28,14 @@ pub fn parse_list(text: &str) -> Result<Vec<Sandbox>> {
     Ok(result.into_values().collect())
 }
 
+fn verified_executable(on_start: &dyn Fn(Duration)) -> Result<std::path::PathBuf> {
+    version::verified_executable(executable::resolve, |path, args| process::query(path, args, on_start))
+}
+
 pub fn list_sandboxes(on_start: impl Fn(Duration)) -> Result<(std::path::PathBuf, Vec<Sandbox>)> {
-    let run = |path: &std::path::Path, args: &[&str]| process::query(path, args, &on_start);
-    let executable = version::verified_executable(executable::resolve, run)?;
-    let items = list_with_query(&executable, cfg!(target_os = "macos"), |args| run(&executable, args))?;
+    let executable = verified_executable(&on_start)?;
+    let items = list_with_query(&executable, cfg!(target_os = "macos"),
+        |args| process::query(&executable, args, &on_start))?;
     Ok((executable, items))
 }
 

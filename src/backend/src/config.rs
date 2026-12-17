@@ -21,6 +21,7 @@ pub(crate) struct StartupConfig {
 pub(crate) struct SbxConfig {
     pub minimum_version: Version,
     pub query_timeout_ms: u64,
+    pub create_timeout_ms: u64,
 }
 
 #[derive(Deserialize)]

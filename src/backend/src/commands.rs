@@ -16,6 +16,11 @@ pub async fn inventory(app: tauri::AppHandle) -> Result<Vec<Sandbox>> {
     }).await.map_err(|e| AppError::internal(e.to_string()))?
 }
 #[tauri::command]
+pub async fn create_sandbox(request: sbx::CreateSandbox) -> Result<()> {
+    tauri::async_runtime::spawn_blocking(move || sbx::create_sandbox(request))
+        .await.map_err(|e| AppError::internal(e.to_string()))?
+}
+#[tauri::command]
 pub async fn load_preferences() -> Result<Preferences> {
     tauri::async_runtime::spawn_blocking(|| preferences::load_preferences(&paths::data_dir()?))
         .await.map_err(|error| AppError::internal(error.to_string()))?

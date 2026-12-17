@@ -5,6 +5,7 @@
   "sbx": {
     "minimumVersion": "0.35.0",
     "queryTimeoutMs": 5000,
+    "createTimeoutMs": 900000,
     "refreshIntervalMs": 30000
   },
   "inputLimits": {

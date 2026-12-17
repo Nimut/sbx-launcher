@@ -144,7 +144,8 @@ Interne Vorgaben für Rust und Frontend stehen gemeinsam in `src/app-config.json
 | --- | --- |
 | `startup.showTimeoutBufferMs` | Grundzeit für den Fensterstart in Millisekunden. Die Zeitlimits der beim ersten Laden gestarteten SBX-Abfragen kommen hinzu. |
 | `sbx.minimumVersion` | Benötigte SBX-Version. |
-| `sbx.queryTimeoutMs` | Zeitlimit einer CLI-Abfrage in Millisekunden. |
+| `sbx.queryTimeoutMs` | Zeitlimit für Versions-, Dienststatus- und Listenabfragen in Millisekunden. |
+| `sbx.createTimeoutMs` | Zeitlimit für das Anlegen einer Sandbox einschließlich Image-Download in Millisekunden. |
 | `sbx.refreshIntervalMs` | Intervall der automatischen Listenaktualisierung in Millisekunden. |
 | `inputLimits` | Maximale Eingabelängen für Gruppenname, Anzeigename und Notizen in UTF-16-Codeeinheiten. |
 | `layout.defaultSizes` | Standardbreiten von Seitenleiste und Details sowie Höhe der Detailansicht in Pixeln. |
