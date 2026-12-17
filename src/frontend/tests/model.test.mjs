@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {command,createGroup,groupNameExists,validName,deleteGroup,filterRows,firstVisibleSandbox,groupHierarchy,groupSections,moveSandbox,rowsFrom,emptySettings,emptyEntry,settingsFromSnapshot} from '../models/sandbox.ts';
+import {command,createGroup,groupNameExists,validName,deleteGroup,filterRows,firstVisibleSandbox,groupHierarchy,groupSections,canMoveSandbox,rowsFrom,emptySettings,emptyEntry,settingsFromSnapshot} from '../models/sandbox.ts';
 import {fixtureData,groupIds} from './ui/fixtures.mjs';
 
 test('group names are unique among siblings while existing identities and assignments are retained',()=>{
@@ -27,7 +27,7 @@ test('recreating a deleted group with the same name creates a new identity',()=>
   const next=createGroup(removed,'Project','');
   assert.notEqual(next.groups[0],oldId);
   assert.equal(next.groupNames[next.groups[0]],'Project');
-  assert.equal(moveSandbox(next,'my-project',oldId),next);
+  assert.equal(canMoveSandbox(next,'my-project',oldId),false);
 });
 
 test('root and child groups can share names without cycles or identity collisions',()=>{
@@ -156,19 +156,16 @@ test('subgroups appear under their parents and are included in parent filters',(
   assert.deepEqual(filterRows(rows,{kind:'group',group:containers},'',groups).map(row=>row.name),['project-a']);
 });
 
-test('moving a sandbox changes only its group and can clear the assignment',()=>{
+test('a sandbox can only move to a different existing group or leave its current group',()=>{
   const settings=workWithInfra();
   const [work,infra]=settings.groups;
-  const entry = {group:work,favorite:true,label:'Projekt',note:'Notiz'};
-  settings.entries={'project-a':entry};
-  const moved = moveSandbox(settings,'project-a',infra);
-  assert.deepEqual(moved.entries['project-a'],{...entry,group:infra});
-  assert.equal(settings.entries['project-a'].group,work);
-  assert.equal(moved.groupParents,settings.groupParents);
-  assert.equal(moveSandbox(moved,'project-a','').entries['project-a'].group,'');
-  assert.equal(moveSandbox(moved,'project-a','Missing'),moved);
-  assert.equal(moveSandbox(moved,'project-a',infra),moved);
-  assert.equal(moveSandbox(settings,'project-b',infra).entries['project-b'].group,infra);
+  settings.entries={'project-a':{...emptyEntry,group:work}};
+  assert.equal(canMoveSandbox(settings,'project-a',infra),true);
+  assert.equal(canMoveSandbox(settings,'project-a',''),true);
+  assert.equal(canMoveSandbox(settings,'project-a','Missing'),false);
+  assert.equal(canMoveSandbox(settings,'project-a',work),false);
+  assert.equal(canMoveSandbox(settings,'project-b',infra),true);
+  assert.equal(canMoveSandbox(settings,'project-b',''),false);
 });
 
 test('list sections nest matching sandboxes under their ancestor groups',()=>{

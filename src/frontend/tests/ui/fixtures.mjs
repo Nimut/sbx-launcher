@@ -56,7 +56,7 @@ export function installFixtures({theme,fixtures,options={}}) {
     if(command==='load_preferences'){
       if(state.preferencesLoading)await new Promise(resolve=>{state.finishPreferencesLoading=()=>{state.preferencesLoading=false;resolve();};});
       if(state.failures.preferences)reject(fixtures.errors.load_preferences[state.failures.preferences]);
-      return {...state.settings,view:state.view};
+      return structuredClone({...state.settings,view:state.view});
     }
     if(command==='inventory'){
       if(state.loading)await new Promise(resolve=>{state.finishLoading=()=>{state.loading=false;resolve();};});
@@ -69,11 +69,17 @@ export function installFixtures({theme,fixtures,options={}}) {
       if(state.failures.viewSave)reject(fixtures.errors.save_view_preferences);
       state.view={...state.view,...args.view};return fixtures.responses[command];
     }
-    if(command==='save_preferences'){
+    if(command==='save_preferences'||command==='update_sandbox_entry'){
       if(state.saving)await new Promise(resolve=>{state.finishSaving=()=>{state.saving=false;resolve();};});
       if(state.failures.preferences)reject(fixtures.errors.load_preferences[state.failures.preferences]);
       if(state.failures.save)reject(fixtures.errors.save_preferences);
-      state.settings=args.settings;return fixtures.responses.save_preferences;
+      if(command==='update_sandbox_entry'){
+        const {name,changes}=args;
+        const entry=state.settings.entries[name]??{group:'',favorite:false,label:'',note:''};
+        state.settings.entries[name]={...entry,...changes};
+        return structuredClone(state.settings);
+      }
+      state.settings=structuredClone(args.settings);return fixtures.responses.save_preferences;
     }
     if(command==='recreate_preferences'){
       if(state.recreating)await new Promise(resolve=>{state.finishRecreating=()=>{state.recreating=false;resolve();};});

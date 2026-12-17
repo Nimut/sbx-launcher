@@ -106,9 +106,48 @@ test('Ziehen einer Sandbox in eine Untergruppe aktualisiert Liste und Details un
   const backend=page.locator('.group-section').filter({has:page.locator(':scope > .section-title').filter({hasText:'Backend'})});
   await expect(backend.locator('.sandbox.selected')).toHaveAttribute('data-sandbox-name','web-portal');
   await expect(page.getByRole('combobox',{name:'Gruppe',exact:true})).toHaveValue(groupIds.Backend);
-  const writes=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.requests.filter(request=>request.command==='save_preferences'));
-  expect(writes).toHaveLength(1);
-  expect(writes[0].args.settings.entries['web-portal']).toEqual({...fixtureData.responses.load_preferences.entries['web-portal'],group:groupIds.Backend});
+  const writes=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.requests.filter(request=>['save_preferences','update_sandbox_entry'].includes(request.command)));
+  expect(writes).toEqual([{command:'update_sandbox_entry',args:{name:'web-portal',changes:{group:groupIds.Backend}}}]);
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
+});
+
+test('Verschieben nach „Ohne Gruppe“ übernimmt auch neuere Werte aus der Backend-Antwort',async({page,baseURL},testInfo)=>{
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name});
+  const sandbox=page.locator('.sandbox[data-sandbox-name="web-portal"]');
+  await sandbox.click();
+  await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.settings.entries['web-portal'].note='Neuere Notiz';});
+  await sandbox.dragTo(page.locator('#sidebar').getByRole('button',{name:/^Ohne Gruppe/}));
+  await expect(page.getByRole('combobox',{name:'Gruppe',exact:true})).toHaveValue('');
+  await expect(page.getByRole('textbox',{name:'Notizen',exact:true})).toHaveValue('Neuere Notiz');
+  const updates=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.requests.filter(request=>request.command==='update_sandbox_entry'));
+  expect(updates.map(request=>request.args)).toEqual([{name:'web-portal',changes:{group:''}}]);
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
+});
+
+test('Wiederholen eines fehlgeschlagenen Verschiebens erhält zwischenzeitlich gespeicherte Notizen',async({page,baseURL},testInfo)=>{
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name});
+  const stored=()=>page.evaluate(()=>window.__SBX_SCREENSHOTS__.settings.entries);
+  const sandbox=page.locator('.sandbox[data-sandbox-name="web-portal"]');
+  await setFailures(page,{save:true});
+  await sandbox.dragTo(page.getByRole('button',{name:'Web › Backend',exact:true}));
+  const retry=page.locator('#move-feedback .retry');
+  await expect(retry).toBeVisible();
+  expect((await stored())['web-portal'].group).toBe(groupIds.Web);
+
+  await setFailures(page,{save:false});
+  await page.locator('.sandbox[data-sandbox-name="launcher-dev"]').click();
+  const note='Neue Notiz nach dem fehlgeschlagenen Verschieben';
+  await page.getByRole('textbox',{name:'Notizen',exact:true}).fill(note);
+  await page.locator('.editor').getByRole('button',{name:'Speichern',exact:true}).click();
+  await expect.poll(async()=>(await stored())['launcher-dev'].note).toBe(note);
+  await page.getByRole('button',{name:'Öffnen',exact:true}).click();
+  const before=await stored();
+  await retry.click();
+  await expect(retry).toHaveCount(0);
+  await expect.poll(stored).toEqual({...before,'web-portal':{...before['web-portal'],group:groupIds.Backend}});
+  const moves=await page.evaluate(()=>window.__SBX_SCREENSHOTS__.requests.filter(request=>request.command==='update_sandbox_entry'&&request.args.name==='web-portal'));
+  const move={name:'web-portal',changes:{group:groupIds.Backend}};
+  expect(moves.map(request=>request.args)).toEqual([move,move]);
   await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
 });
 

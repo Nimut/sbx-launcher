@@ -1,9 +1,9 @@
 import {useCallback,useState} from 'react';
 import type {AppError} from '../models/errors';
 import {failure,isInvalidPreferences,isPreferencesReadError,keepFailureOrder,type FeedbackError} from '../models/feedback';
-import {emptySettings,settingsFromSnapshot,type Sandbox,type Settings} from '../models/sandbox';
+import {emptySettings,settingsFromSnapshot,type Entry,type Sandbox,type Settings} from '../models/sandbox';
 import type {ViewSettings} from '../models/view';
-import {loadPreferences,recreatePreferences,savePreferences} from '../services/sbxApi';
+import {loadPreferences,recreatePreferences,savePreferences,updateSandboxEntry} from '../services/sbxApi';
 
 export type PreferenceEditOptions = {
   settings:Settings;
@@ -11,6 +11,10 @@ export type PreferenceEditOptions = {
   disabled:boolean;
   setBusy:(busy:boolean)=>void;
   setMessage:(message:string)=>void;
+};
+
+export type SandboxEditOptions = Omit<PreferenceEditOptions,'savePreferences'> & {
+  updateEntry:(name:string,changes:Partial<Entry>)=>Promise<boolean>;
 };
 
 type Options = {
@@ -38,16 +42,26 @@ export default function usePreferences({initialSettings,initialError,busy,setBus
   },[]);
 
   // Read failures block all edits. The calling action handles its own write failures.
-  async function save(next:Settings):Promise<boolean> {
+  async function saveChange(write:()=>Promise<Settings>):Promise<boolean> {
     try {
-      await savePreferences(next);
+      setSaved(await write());
     } catch(cause) {
       if(reportReadError(cause))return false;
       throw cause;
     }
-    setSaved(next);
     setMessage('Gespeichert.');
     return true;
+  }
+
+  function save(next:Settings) {
+    return saveChange(async()=>{
+      await savePreferences(next);
+      return next;
+    });
+  }
+
+  function updateEntry(name:string,changes:Partial<Entry>) {
+    return saveChange(()=>updateSandboxEntry(name,changes));
   }
 
   async function retry(restoreView:(view:ViewSettings)=>void) {
@@ -85,5 +99,5 @@ export default function usePreferences({initialSettings,initialError,busy,setBus
     }
   }
 
-  return {settings,loaded,ready,error,recreateError,save,retry,recreate,reportReadError};
+  return {settings,loaded,ready,error,recreateError,save,updateEntry,retry,recreate,reportReadError};
 }
