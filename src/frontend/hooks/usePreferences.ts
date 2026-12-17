@@ -5,6 +5,14 @@ import {emptySettings,settingsFromSnapshot,type Sandbox,type Settings} from '../
 import type {ViewSettings} from '../models/view';
 import {loadPreferences,recreatePreferences,savePreferences} from '../services/sbxApi';
 
+export type PreferenceEditOptions = {
+  settings:Settings;
+  savePreferences:(next:Settings)=>Promise<boolean>;
+  disabled:boolean;
+  setBusy:(busy:boolean)=>void;
+  setMessage:(message:string)=>void;
+};
+
 type Options = {
   initialSettings:Settings|null;
   initialError?:AppError;

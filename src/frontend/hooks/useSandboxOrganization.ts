@@ -1,17 +1,11 @@
 import {useState} from 'react';
 import {failure,keepFailureOrder,type FeedbackError} from '../models/feedback';
-import {emptyEntry,type Entry,type Settings} from '../models/sandbox';
+import {emptyEntry,type Entry} from '../models/sandbox';
+import type {PreferenceEditOptions} from './usePreferences';
 
 type Draft = {entry:Entry;savedGroup:string};
-type Options = {
-  settings:Settings;
-  savePreferences:(next:Settings)=>Promise<boolean>;
-  disabled:boolean;
-  setBusy:(busy:boolean)=>void;
-  setMessage:(message:string)=>void;
-};
 
-export default function useSandboxOrganization({settings,savePreferences,disabled,setBusy,setMessage}:Options) {
+export default function useSandboxOrganization({settings,savePreferences,disabled,setBusy,setMessage}:PreferenceEditOptions) {
   const [drafts,setDrafts] = useState(()=>new Map<string,Draft>());
   const [errors,setErrors] = useState(()=>new Map<string,FeedbackError>());
 
