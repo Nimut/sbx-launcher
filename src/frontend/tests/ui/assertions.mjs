@@ -458,6 +458,23 @@ export async function assertGroupNameConflict(page){
   await expect(page.locator('footer .feedback-success-icon')).toHaveCount(0);
 }
 
+async function assertSandboxStatus(page,name,label,kind){
+  const row=page.locator('.sandbox.selected').filter({hasText:name});
+  const compact=row.getByRole('img',{name:`Status: ${label}`,exact:true});
+  await expect(compact).toContainClass(`${kind} compact`);
+  await expect(compact).toHaveAttribute('title',label);
+  await expect(compact).toHaveText('');
+  await expect(compact.locator('i')).toBeVisible();
+  if(kind==='running')await expect(compact.locator('i')).toHaveCSS('background-color','rgb(47, 136, 92)');
+
+  const details=page.locator('.details .status');
+  await expect(page.locator('.details h2')).toHaveText(original.entries[name].label);
+  await expect(details).toContainClass(kind);
+  await expect(details).not.toContainClass('compact');
+  await expect(details).toHaveText(label);
+  await expect(details.locator('i')).toBeVisible();
+}
+
 export async function verifyScenario(page,{scenario,theme,runtimeErrors}){
   const rows=page.locator('.sandbox');
   const status=page.locator('footer [role="status"]');
@@ -473,12 +490,7 @@ export async function verifyScenario(page,{scenario,theme,runtimeErrors}){
     case 1:case 12:{
       await expect(heading).toHaveText('Alle Sandboxes');
       await expect(rows).toHaveCount(inventory.length);
-      await expect(page.locator('.details h2')).toHaveText(original.entries['web-portal'].label);
-      await expect(page.locator('.details .status')).toHaveText('Läuft');
-      const dot=rows.filter({hasText:'web-portal'}).getByRole('img',{name:'Status: Läuft',exact:true});
-      await expect(dot).toHaveAttribute('title','Läuft');await expect(dot).toHaveText('');
-      await expect(dot.locator('i')).toHaveCSS('background-color','rgb(47, 136, 92)');
-      await expect(page.locator('.details .status.compact')).toHaveCount(0);
+      await assertSandboxStatus(page,'web-portal','Läuft','running');
       break;
     }
     case 2:await expect(heading).toHaveText('Favoriten');await expect(rows).toHaveCount(2);break;
@@ -491,9 +503,9 @@ export async function verifyScenario(page,{scenario,theme,runtimeErrors}){
     case 9:await expect(rows).toHaveCount(0);await expect(search).toBeVisible();await expect(page.getByRole('heading',{name:'Keine Sandboxes',exact:true})).toBeVisible();break;
     case 10:await expect(rows).toHaveCount(0);await expect(page.locator('.sidebar .nav').filter({hasText:'Web'})).toBeVisible();break;
     case 11:await expect(heading).toHaveText('Favoriten');await expect(rows).toHaveCount(0);break;
-    case 13:await expect(page.locator('.details .status')).toHaveText('Gestoppt');await expect(page.locator('.details h2')).toHaveText(original.entries['launcher-dev'].label);break;
-    case 14:await expect(page.locator('.details .status')).toHaveText('Wartet');break;
-    case 15:await expect(page.locator('.details .status')).toHaveText('Unbekannt');break;
+    case 13:await assertSandboxStatus(page,'launcher-dev','Gestoppt','stopped');break;
+    case 14:await assertSandboxStatus(page,'prototype','Wartet','other');break;
+    case 15:await assertSandboxStatus(page,'unknown-state','Unbekannt','other');break;
     case 16:case 17:
       await expect(page.getByRole('textbox',{name:'Gruppenname',exact:true})).toHaveValue('Neues Projekt');
       await expect(page.locator('.group-form button')).toBeEnabled();

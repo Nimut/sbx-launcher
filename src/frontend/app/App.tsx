@@ -8,6 +8,7 @@ import * as api from '../services/sbxApi';
 import {command,createGroup,deleteGroup,emptySettings,filterRows,firstVisibleSandbox,groupHierarchy,groupNameExists,groupSections,isSectionExpanded,moveSandbox,rowsFrom,settingsFromSnapshot,type Entry,type Filter,type GroupSection,type Row,type Settings} from '../models/sandbox';
 
 import SandboxEditor from '../components/SandboxEditor';
+import SandboxStatus from '../components/SandboxStatus';
 import useInventory from '../hooks/useInventory';
 import useResizableColumns from '../hooks/useResizableColumns';
 import useTheme from '../hooks/useTheme';
@@ -21,7 +22,6 @@ import type {Theme,ViewSettings} from '../models/view';
 const sandboxDragType='application/x-sbx-sandbox';
 const groupDeleteFeedbackId=(id:string)=>`group-delete-feedback-${id}`;
 const titleFor=(r:Row)=>r.label||r.name;
-const statusFor=(status:string)=>{const s=status.toLowerCase();return s==='running'?['Läuft','running']:s==='stopped'?['Gestoppt','stopped']:s?[status,'other']:['Unbekannt','other'];};
 
 const buildNumber=import.meta.env.VITE_BUILD_NUMBER;
 
@@ -340,12 +340,11 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
           onClick={()=>setSelected(r.name)} onDoubleClick={()=>{if(!busy)start(r,'start');}}>
           <span className="sandbox-icon"><Box size={20}/></span>
           <span className="sandbox-name"><strong>{titleFor(r)}</strong><small>{r.label?r.name:r.agent||'Agent unbekannt'}</small></span>
-          {r.favorite&&<Star size={15} className="star" fill="currentColor"/>}{status(r,true)}<ChevronRight size={16} className="muted"/>
+          {r.favorite&&<Star size={15} className="star" fill="currentColor"/>}<SandboxStatus status={r.status} compact/><ChevronRight size={16} className="muted"/>
         </button>)}
       </div>}
     </section>;
   }
-  const status=(r:Row,compact=false)=>{const [label,cls]=statusFor(r.status);return <span className={'status '+cls+(compact?' compact':'')} title={compact?label:undefined} role={compact?'img':undefined} aria-label={compact?`Status: ${label}`:undefined}><i aria-hidden="true"/>{!compact&&label}</span>;};
   const notices:{id:string;error:FeedbackError;onRetry?:()=>void;retryLabel?:string;action?:FeedbackAction;compact?:boolean}[]=[];
   if(!ready)notices.push({id:'preferences-feedback',error:failure('preferences',preferencesError,{sequence:preferencesErrorSequence}),onRetry:()=>void retryPreferences(),retryLabel:'Erneut prüfen',
     action:isInvalidPreferences(preferencesError)?{
@@ -444,7 +443,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     <aside id="details" className="details" inert={inventorySuspended||undefined} aria-disabled={inventorySuspended||undefined}>{row?<><div className="detail-top">
       <div className="detail-icon"><Box size={28} aria-hidden="true"/></div>
       <div className="detail-name"><h2>{titleFor(row)}</h2>{row.label&&row.label!==row.name&&<p>{row.name}</p>}</div>
-      <div className="detail-status">{status(row)}</div>
+      <div className="detail-status"><SandboxStatus status={row.status}/></div>
     </div><div className="detail-body"><div className="meta"><span>Agent</span><strong>{row.agent||'Unbekannt'}</strong></div><div className="meta"><span>Gruppe</span><strong>{groupLabel(row.group)||'Ohne Gruppe'}</strong></div>
       {terminalFeedbackAboveButtons&&actionError&&<Feedback id="action-feedback" error={actionError.error} onRetry={actionError.retry} disabled={busy}/>}
       {missingInDetails&&<Feedback id={missingFeedbackId(row.name)} error={missingInDetails} onRetry={refresh} retryLabel="Liste aktualisieren" disabled={refreshing}/>}
