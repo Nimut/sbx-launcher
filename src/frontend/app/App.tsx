@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import {Fragment,useCallback,useEffect,useMemo,useRef,useState,type DragEvent} from 'react';
+import {Fragment,useCallback,useEffect,useMemo,useRef,useState} from 'react';
 import {Box,Layers,Star,Folder,FolderPlus,Search,Terminal,ArrowUpRight,Pencil,Trash2,AlertCircle,CheckCircle2} from 'lucide-react';
 import {version} from '../../backend/tauri.conf.json';
 import * as api from '../services/sbxApi';
@@ -16,6 +16,7 @@ import useGroupDeletion from '../hooks/useGroupDeletion';
 import useInventory from '../hooks/useInventory';
 import usePreferences from '../hooks/usePreferences';
 import useResizableColumns from '../hooks/useResizableColumns';
+import useSandboxDragAndDrop from '../hooks/useSandboxDragAndDrop';
 import useSandboxOrganization from '../hooks/useSandboxOrganization';
 import useTheme from '../hooks/useTheme';
 import useStartupWindow from '../hooks/useStartupWindow';
@@ -25,7 +26,6 @@ import {errorCode,type AppError} from '../models/errors';
 import {inventoryAvailability} from '../models/inventoryAvailability';
 import type {Theme,ViewSettings} from '../models/view';
 
-const sandboxDragType='application/x-sbx-sandbox';
 const groupDeleteFeedbackId=(id:string)=>`group-delete-feedback-${id}`;
 
 const buildNumber=import.meta.env.VITE_BUILD_NUMBER;
@@ -48,8 +48,6 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   const addGroupButton=useRef<HTMLButtonElement>(null);
   const groupNameInput=useRef<HTMLInputElement>(null);
   const [editingGroups,setEditingGroups]=useState(false);
-  const [draggedSandbox,setDraggedSandbox]=useState<Row|null>(null);
-  const [dropTarget,setDropTarget]=useState<string|null>(null);
   const [sidebar,setSidebar]=useState(true);
   const onInventoryRefreshed=useCallback((hadMissingSandboxes:boolean)=>{
     setMessage('');
@@ -67,6 +65,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   const inventorySuspended=availability==='suspended';
   const editing={settings,savePreferences:preferences.save,disabled:busy||!ready||inventoryBlocked,setBusy,setMessage};
   const organization=useSandboxOrganization(editing);
+  const dragAndDrop=useSandboxDragAndDrop(editing.disabled,moveToGroup);
   const groupCreation=useGroupCreation(editing);
   const {parent:parentGroup,error:groupCreateError,nameConflict}=groupCreation;
   const groups=useMemo(()=>groupHierarchy(settings),[settings]);
@@ -132,38 +131,9 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     if(parentGroup===null)groupDeletion.cancel();
     groupCreation.toggle(filter);
   }
-  function startSandboxDrag(event:DragEvent<HTMLButtonElement>, sandbox:Row){
-    event.dataTransfer.effectAllowed='move';
-    event.dataTransfer.setData(sandboxDragType,sandbox.name);
-    setDraggedSandbox(sandbox);
-  }
-  function endSandboxDrag(){
-    setDraggedSandbox(null);
-    setDropTarget(null);
-  }
-  function sandboxDropProps(group:string){
-    const acceptsDrop=ready&&!inventoryBlocked&&!busy&&draggedSandbox!==null&&draggedSandbox.group!==group;
-    return {
-      'data-drop-ready':acceptsDrop || undefined,
-      'data-drop-active':(acceptsDrop&&dropTarget===group) || undefined,
-      onDragOver(event:DragEvent<HTMLButtonElement>){
-        if(!acceptsDrop||!event.dataTransfer.types.includes(sandboxDragType))return;
-        event.preventDefault();
-        event.dataTransfer.dropEffect='move';
-        setDropTarget(group);
-      },
-      onDragLeave(event:DragEvent<HTMLButtonElement>){
-        if(event.relatedTarget instanceof Node&&event.currentTarget.contains(event.relatedTarget))return;
-        setDropTarget(current=>current===group?null:current);
-      },
-      onDrop(event:DragEvent<HTMLButtonElement>){
-        if(!acceptsDrop||event.dataTransfer.getData(sandboxDragType)!==draggedSandbox?.name)return;
-        event.preventDefault();
-        endSandboxDrag();
-        const next=moveSandbox(settings,draggedSandbox.name,group);
-        if(next!==settings)void perform(async()=>{await preferences.save(next);});
-      },
-    };
+  function moveToGroup(name:string,group:string){
+    const next=moveSandbox(settings,name,group);
+    if(next!==settings)void perform(async()=>{await preferences.save(next);});
   }
   function start(r:Row,kind:'start'|'shell'){void perform(async()=>{await api.launch(r.name,kind);setMessage(kind==='shell'?'Shellstart angefordert.':'Terminalstart angefordert.');},kind==='shell'?'shell':'terminal',r.name);}
   function copy(sandbox:string,kind:'start'|'shell',text:string){
@@ -226,7 +196,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     <aside id="sidebar" className="sidebar" inert={inventorySuspended||undefined} aria-disabled={inventorySuspended||undefined}>
       <button className={'nav '+(filter.kind==='all'?'active':'')} disabled={inventoryBlocked} onClick={()=>nav({kind:'all'})}><Layers size={17}/> Alle Sandboxes <span>{rows.length}</span></button>
       <button className={'nav '+(filter.kind==='favorites'?'active':'')} disabled={inventoryBlocked} onClick={()=>nav({kind:'favorites'})}><Star size={17}/> Favoriten <span>{rows.filter(x=>x.favorite).length}</span></button>
-      <button className={'nav '+(filter.kind==='ungrouped'?'active':'')} disabled={inventoryBlocked} onClick={()=>nav({kind:'ungrouped'})} {...sandboxDropProps('')}><Box size={17}/> Ohne Gruppe <span>{groupCount('')}</span></button>
+      <button className={'nav '+(filter.kind==='ungrouped'?'active':'')} disabled={inventoryBlocked} onClick={()=>nav({kind:'ungrouped'})} {...dragAndDrop.dropProps('')}><Box size={17}/> Ohne Gruppe <span>{groupCount('')}</span></button>
       <div className="side-section groups-heading">GRUPPEN
         <div className="group-actions">
           <button className="icon-btn" title={editingGroups?'Bearbeitung beenden':'Gruppen bearbeiten'}
@@ -244,7 +214,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
         <div className="sidebar-group">
           <button title={g.path} aria-label={g.path} style={{paddingInlineStart:10+Math.min(g.ancestors.length,6)*12}}
             className={'nav '+(filter.kind==='group'&&filter.group===g.id?'active':'')}
-            onClick={()=>nav({kind:'group',group:g.id})} {...sandboxDropProps(g.id)}>
+            onClick={()=>nav({kind:'group',group:g.id})} {...dragAndDrop.dropProps(g.id)}>
             <Folder size={17}/><span className="group-label">{g.name}</span><span>{groupCount(g.id)}</span>
           </button>
           {editingGroups&&<button className="icon-btn group-delete"
@@ -271,7 +241,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
         suspended={inventorySuspended} draggable={ready&&!busy}
         onCollapseChange={(id,value)=>setCollapseState(current=>({...current,[id]:value}))}
         onSelect={setSelected} onOpen={row=>start(row,'start')}
-        onDragStart={startSandboxDrag} onDragEnd={endSandboxDrag}/>
+        onDragStart={dragAndDrop.onDragStart} onDragEnd={dragAndDrop.onDragEnd}/>
     </main>
     <div className="column-resizer details-resizer" {...columns.handleProps('details')} inert={inventorySuspended||undefined} aria-disabled={inventorySuspended||undefined}/>
     <aside id="details" className="details" inert={inventorySuspended||undefined} aria-disabled={inventorySuspended||undefined}>{row?<><div className="detail-top">
