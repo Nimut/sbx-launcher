@@ -5,7 +5,7 @@ import {version} from '../../backend/tauri.conf.json';
 import appConfig from '../../app-config.json' with {type:'json'};
 import logo from '../assets/sbx-launcher-logo.svg';
 import * as api from '../services/sbxApi';
-import {command,createGroup,deleteGroup,emptySettings,filterRows,groupHierarchy,groupNameExists,groupSections,moveSandbox,rowsFrom,settingsFromSnapshot,type Entry,type Filter,type GroupSection,type Row,type Settings} from '../models/sandbox';
+import {command,createGroup,deleteGroup,emptySettings,filterRows,firstVisibleSandbox,groupHierarchy,groupNameExists,groupSections,isSectionExpanded,moveSandbox,rowsFrom,settingsFromSnapshot,type Entry,type Filter,type GroupSection,type Row,type Settings} from '../models/sandbox';
 
 import SandboxEditor from '../components/SandboxEditor';
 import useInventory from '../hooks/useInventory';
@@ -110,6 +110,8 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     return totals;
   },[rows,groups]);
   const sections=useMemo(()=>groupSections(groups,visible,filter,search),[groups,visible,filter,search]);
+  const collapseState=search.trim()?searchCollapsed:collapsed;
+  const setCollapseState=search.trim()?setSearchCollapsed:setCollapsed;
   const row=rows.find(r=>r.name===selected);
   useEffect(()=>{
     if(inventoryBlocked||actionError?.error.id!=='clipboard'||actionError.sandbox!==selected)return;
@@ -118,10 +120,10 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   },[actionError,selected,inventoryBlocked]);
   useEffect(()=>{
     if(selectFirstAfterRefresh||!visible.some(r=>r.name===selected)){
-      setSelected(columns.appRef.current?.querySelector<HTMLElement>('.list .sandbox')?.dataset.sandboxName??'');
+      setSelected(firstVisibleSandbox(sections,collapseState)?.name??'');
       setSelectFirstAfterRefresh(false);
     }
-  },[visible,selected,selectFirstAfterRefresh,sections,collapsed,searchCollapsed]);
+  },[visible,selected,selectFirstAfterRefresh,sections,collapseState]);
   const filterTitle=filter.kind==='group'?groupLabel(filter.group):filter.kind==='all'?'Alle Sandboxes':filter.kind==='favorites'?'Favoriten':'Ohne Gruppe';
   function groupLabel(id:string){return groups.get(id)?.path ?? '';}
   const groupCount=(g:string)=>counts.get(g) ?? 0;
@@ -324,9 +326,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   }
   function renderSection(section:GroupSection,depth:number){
     const {id,name,rows:entries,children,count}=section;
-    const collapseState=search.trim()?searchCollapsed:collapsed;
-    const setCollapseState=search.trim()?setSearchCollapsed:setCollapsed;
-    const expanded=!(Object.hasOwn(collapseState,id)&&collapseState[id]);
+    const expanded=isSectionExpanded(id,collapseState);
     return <section key={id} className="group-section">
       <button className="section-title" aria-expanded={expanded}
         onClick={()=>setCollapseState(current=>({...current,[id]:expanded}))}>

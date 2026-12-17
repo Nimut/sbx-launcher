@@ -35,6 +35,8 @@ Sie starten und beenden ihren Vite-Server auf Port 1430 selbst. Sie prüfen insb
 - Bei SBX-Fehlern steht der ermittelte CLI-Pfad als eigene Zeile über den technischen Details. Lange Pfade brechen um.
   Die Zeile bleibt auch ohne weitere Diagnose sichtbar. Angezeigte Kopierbefehle behalten ihre kurze Form.
 - Auswahl und Status einer Sandbox, Tooltips und Screenreader-Beschriftung der Statuspunkte.
+- Beim Einklappen einer Gruppe bleibt die Auswahl in der Detailansicht erhalten. Schließt ein Filter die
+  ausgewählte Sandbox aus, wählt die App den ersten sichtbaren Eintrag. Die Suche hat einen eigenen Aufklappzustand.
 - Gruppeneingabe, Bearbeitung, Löschbestätigung und gespeicherte/ungespeicherte Formulare.
 - Kopfbereich der Detailansicht mit festgelegten Schriftgrößen, Symbolgröße und Abständen.
 - Verständliche Fehlerzustände und die angezeigte Diagnose aus den zentralen API-Fixtures.

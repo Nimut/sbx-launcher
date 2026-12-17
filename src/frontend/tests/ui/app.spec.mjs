@@ -73,6 +73,30 @@ for(const scenario of cases){
   });
 }
 
+test('Die Auswahl bleibt beim Einklappen erhalten und folgt bei Filterwechsel der sichtbaren Reihenfolge',async({page,baseURL},testInfo)=>{
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name});
+  const web=page.getByRole('button',{name:'Web',exact:true});
+  const backend=page.locator('.section-title').filter({hasText:'Backend'});
+  const selected=page.locator('.sandbox.selected');
+  const search=page.getByRole('textbox',{name:'Sandboxes suchen'});
+  await web.click();
+  await expect(selected).toHaveAttribute('data-sandbox-name','api-service');
+  await backend.click();
+  await expect(selected).toHaveCount(0);
+  await expect(page.locator('.detail-name p')).toHaveText('api-service');
+
+  await page.getByRole('button',{name:'Favoriten'}).click();
+  await expect(selected).toHaveAttribute('data-sandbox-name','launcher-dev');
+  await web.click();
+  await expect(selected).toHaveAttribute('data-sandbox-name','web-portal');
+  await search.fill('api-service');
+  await expect(selected).toHaveAttribute('data-sandbox-name','api-service');
+  await search.clear();
+  await expect(backend).toHaveAttribute('aria-expanded','false');
+  await expect(page.locator('.detail-name p')).toHaveText('api-service');
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
+});
+
 test('Docker-Fehler bleibt nach Abschluss eines bereits angeforderten Terminalstarts sichtbar und verschwindet nach Wiederholung',async({page,baseURL},testInfo)=>{
   const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name});
   await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.busy=true;});

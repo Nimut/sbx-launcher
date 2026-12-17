@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {command,createGroup,groupNameExists,validName,deleteGroup,filterRows,groupHierarchy,groupSections,moveSandbox,rowsFrom,emptySettings,emptyEntry,settingsFromSnapshot} from '../models/sandbox.ts';
+import {command,createGroup,groupNameExists,validName,deleteGroup,filterRows,firstVisibleSandbox,groupHierarchy,groupSections,moveSandbox,rowsFrom,emptySettings,emptyEntry,settingsFromSnapshot} from '../models/sandbox.ts';
 import {fixtureData,groupIds} from './ui/fixtures.mjs';
 
 test('group names are unique among siblings while existing identities and assignments are retained',()=>{
@@ -191,6 +191,30 @@ test('list sections nest matching sandboxes under their ancestor groups',()=>{
   assert.equal(filtered[0].children[0].rows[0].name,'project-a');
   const filter = {kind:'group',group:infra};
   assert.deepEqual(groupSections(groups,filterRows(rows,filter,'',groups),filter,'').map(section=>section.name),['Infra']);
+});
+
+test('automatic selection visits nested groups before direct entries and skips collapsed branches',()=>{
+  const base=workWithInfra();
+  const settings=createGroup(createGroup(base,'Tools',base.groups[1]),'Empty');
+  const [work,infra,tools]=settings.groups;
+  settings.entries={'parent-app':{group:work},'child-app':{group:infra},'nested-app':{group:tools}};
+  const rows=rowsFrom([{name:'parent-app'},{name:'child-app'},{name:'nested-app'}],settings);
+  const sections=groupSections(groupHierarchy(settings),rows,{kind:'all'},'');
+  assert.equal(firstVisibleSandbox(sections,{})?.name,'nested-app');
+  assert.equal(firstVisibleSandbox(sections,{[tools]:true})?.name,'child-app');
+  assert.equal(firstVisibleSandbox(sections,{[infra]:true})?.name,'parent-app');
+  assert.equal(firstVisibleSandbox(sections,{[work]:true}),undefined);
+});
+
+test('automatic selection skips collapsed ungrouped rows and returns nothing for an empty list',()=>{
+  const settings=fixtureData.responses.load_preferences;
+  const groups=groupHierarchy(settings);
+  const all={kind:'all'};
+  const rows=filterRows(rowsFrom(fixtureData.responses.inventory,settings),all,'',groups);
+  const sections=groupSections(groups,rows,all,'');
+  assert.equal(firstVisibleSandbox(sections,{})?.name,'rust-lab');
+  assert.equal(firstVisibleSandbox(sections,{'':true})?.name,'launcher-dev');
+  assert.equal(firstVisibleSandbox([],{}),undefined);
 });
 
 test('deleting a group removes its whole branch and preserves sandbox metadata',()=>{

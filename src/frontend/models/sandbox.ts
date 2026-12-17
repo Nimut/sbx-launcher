@@ -106,6 +106,18 @@ export function groupSections(groups:Map<string,Group>, rows:Row[], filter:Filte
   return visible;
 }
 
+export function isSectionExpanded(id:string,collapsed:Record<string,boolean>):boolean {
+  return !(Object.hasOwn(collapsed,id)&&collapsed[id]);
+}
+
+export function firstVisibleSandbox(sections:GroupSection[],collapsed:Record<string,boolean>):Row|undefined {
+  for(const section of sections){
+    if(!isSectionExpanded(section.id,collapsed))continue;
+    const first=firstVisibleSandbox(section.children,collapsed)??section.rows[0];
+    if(first)return first;
+  }
+}
+
 export function filterRows(rows:Row[],filter:Filter,search:string,groups:Map<string,Group>):Row[] {
   const q=search.trim().toLowerCase();
   return rows.filter(r=>{
