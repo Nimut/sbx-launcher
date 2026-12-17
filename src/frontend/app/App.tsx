@@ -1,13 +1,14 @@
 /// <reference types="vite/client" />
-import {Fragment,useEffect,useMemo,useRef,useState,type DragEvent,type FormEvent} from 'react';
+import {Fragment,useCallback,useEffect,useMemo,useRef,useState,type DragEvent,type FormEvent} from 'react';
 import {Box,Layers,Star,Folder,FolderPlus,Search,RefreshCw,Terminal,Copy,ChevronDown,ChevronRight,ArrowUpRight,Check,PanelLeft,Pencil,Trash2,Sun,Moon,AlertCircle,CheckCircle2} from 'lucide-react';
 import {version} from '../../backend/tauri.conf.json';
 import appConfig from '../../app-config.json' with {type:'json'};
 import logo from '../assets/sbx-launcher-logo.svg';
 import * as api from '../services/sbxApi';
-import {command,createGroup,deleteGroup,emptySettings,filterRows,groupHierarchy,groupNameExists,groupSections,moveSandbox,rowsFrom,settingsFromSnapshot,type Entry,type Filter,type GroupSection,type Row,type Sandbox,type Settings} from '../models/sandbox';
+import {command,createGroup,deleteGroup,emptySettings,filterRows,groupHierarchy,groupNameExists,groupSections,moveSandbox,rowsFrom,settingsFromSnapshot,type Entry,type Filter,type GroupSection,type Row,type Settings} from '../models/sandbox';
 
 import SandboxEditor from '../components/SandboxEditor';
+import useInventory from '../hooks/useInventory';
 import useResizableColumns from '../hooks/useResizableColumns';
 import useTheme from '../hooks/useTheme';
 import useStartupWindow from '../hooks/useStartupWindow';
@@ -35,13 +36,10 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   const ready = preferencesLoaded&&!preferencesError;
   const themeState=useTheme(initialTheme,ready,initialThemeSave);
   const {theme,toggleTheme,errors:themeErrors}=themeState;
-  const [items,setItems]=useState<Sandbox[]>([]),[settings,setSettings]=useState(initialSettings ?? emptySettings);
+  const [settings,setSettings]=useState(initialSettings ?? emptySettings);
   const [filter,setFilter]=useState<Filter>({kind:'all'}),[search,setSearch]=useState(''),[selected,setSelected]=useState('');
-  const [collapsed,setCollapsed]=useState<Record<string,boolean>>({}),[error,setErrorValue]=useState<unknown>(''),[message,setMessage]=useState('');
-  const [inventoryErrorSequence,setInventoryErrorSequence]=useState(0);
+  const [collapsed,setCollapsed]=useState<Record<string,boolean>>({}),[message,setMessage]=useState('');
   const [actionError,setActionError]=useState<ActionFailure|null>(null);
-  const [missingSandboxErrors,setMissingSandboxErrors]=useState(()=>new Map<string,FeedbackError>());
-  const missingSandboxErrorsRef=useRef(missingSandboxErrors);
   const [selectFirstAfterRefresh,setSelectFirstAfterRefresh]=useState(false);
   const [groupCreateError,setGroupCreateError]=useState<FeedbackError|null>(null);
   const [groupDeleteErrors,setGroupDeleteErrors]=useState(()=>new Map<string,FeedbackError>());
@@ -52,22 +50,25 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   const addGroupButton=useRef<HTMLButtonElement>(null);
   const groupNameInput=useRef<HTMLInputElement>(null);
   const startCommandInput=useRef<HTMLInputElement>(null),shellCommandInput=useRef<HTMLInputElement>(null);
-  const [busy,setBusy]=useState(false),[loading,setLoading]=useState(true);
-  const [refreshing,setRefreshing]=useState(true);
+  const [busy,setBusy]=useState(false);
   const [newGroup,setNewGroup]=useState(''),[parentGroup,setParentGroup]=useState<string|null>(null);
   const [editingGroups,setEditingGroups]=useState(false);
   const [groupToDelete,setGroupToDelete]=useState<string|null>(null);
   const [draggedSandbox,setDraggedSandbox]=useState<Row|null>(null);
   const [dropTarget,setDropTarget]=useState<string|null>(null);
-  const [updatedAt,setUpdatedAt]=useState<number|null>(null),[sidebar,setSidebar]=useState(true);
+  const [sidebar,setSidebar]=useState(true);
   function setPreferencesError(value:AppError|null){
     const sequence=value?nextFailureSequence():0;
     setPreferencesErrorValue(value);setPreferencesErrorSequence(previous=>value?previous||sequence:0);
   }
-  function setError(value:unknown){
-    const sequence=value?nextFailureSequence():0;
-    setErrorValue(value);setInventoryErrorSequence(previous=>value?previous||sequence:0);
-  }
+  const onInventoryRefreshed=useCallback((hadMissingSandboxes:boolean)=>{
+    setMessage('');
+    if(hadMissingSandboxes)setSelectFirstAfterRefresh(true);
+  },[]);
+  const {
+    items,loading,refreshing,updatedAt,error,refresh,
+    missingSandboxErrors,rememberMissing,isMissing,
+  }=useInventory(onInventoryRefreshed);
   const inventoryUnusable=isInventoryTimeout(error)||isInvalidInventoryResponse(error)||errorCode(error)==='COMMAND_FAILED'||errorCode(error)==='INTERNAL'||errorCode(error)==='DATA_DIRECTORY_UNAVAILABLE';
   const preferencesUnreadable=isPreferencesReadError(preferencesError);
   const sbxUnavailable=isSbxUnavailable(error)||isSbxVersionUnsupported(error)||isSbxVersionUnknown(error)||isDockerUnavailable(error)||(inventoryUnusable&&updatedAt===null)||(preferencesUnreadable&&!preferencesLoaded);
@@ -94,29 +95,6 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
       setPreferencesError({code:entry.code,message:entry.details});
     }
   },[columns.error,themeErrors]);
-  useEffect(()=>{
-    let active=true; let inFlight=false; let failed=false;
-    async function refresh(){
-      if(inFlight)return;
-      inFlight=true;setRefreshing(true);
-      const missingAtStart=missingSandboxErrorsRef.current;
-      try{
-        const data=await api.inventory();
-        if(active){
-          failed=false;setItems(data);setUpdatedAt(Date.now());setError('');setMessage('');
-          if(missingAtStart.size){
-            const remaining=new Map(missingSandboxErrorsRef.current);
-            for(const [name,issue] of missingAtStart)if(remaining.get(name)===issue)remaining.delete(name);
-            missingSandboxErrorsRef.current=remaining;setMissingSandboxErrors(remaining);
-            setSelectFirstAfterRefresh(true);
-          }
-        }
-      }catch(e){if(active){failed=true;setError(e||'Unbekannter Fehler bei der Sandbox-Abfrage.');}}
-      finally{inFlight=false;if(active){setLoading(false);setRefreshing(false);}}
-    }
-    void refresh();const timer=window.setInterval(()=>{if(!failed)void refresh();},appConfig.sbx.refreshIntervalMs);const listener=()=>void refresh();window.addEventListener('sbx-refresh',listener);
-    return ()=>{active=false;window.clearInterval(timer);window.removeEventListener('sbx-refresh',listener);};
-  },[]);
   const rows=useMemo(()=>rowsFrom(items,settings),[items,settings]);
   const groups=useMemo(()=>groupHierarchy(settings),[settings]);
   const visible=useMemo(()=>filterRows(rows,filter,search,groups),[rows,filter,search,groups]);
@@ -148,7 +126,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   const running=rows.filter(r=>r.status.toLowerCase()==='running').length;
   async function perform(task:()=>Promise<void>,kind:FailureKind='save',sandbox?:string,commandKind?:'start'|'shell',previousError?:FeedbackError){
     if(busy||(kind==='save'&&!ready))return;
-    if(sandbox&&(kind==='terminal'||kind==='shell')&&missingSandboxErrorsRef.current.has(sandbox))return;
+    if(sandbox&&(kind==='terminal'||kind==='shell')&&isMissing(sandbox))return;
     const previous=previousError??(actionError?.sandbox===sandbox&&actionError?.commandKind===commandKind?actionError?.error:undefined);
     setBusy(true);setMessage('');setActionError(null);
     try{await task();}
@@ -157,8 +135,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
       else{
         const issue=keepFailureOrder(failure(kind,e),previous);
         if(issue.id==='sandbox-missing'&&sandbox){
-          const next=new Map(missingSandboxErrorsRef.current).set(sandbox,issue);
-          missingSandboxErrorsRef.current=next;setMissingSandboxErrors(next);
+          rememberMissing(sandbox,issue);
         }else setActionError({error:issue,retry:()=>void perform(task,kind,sandbox,commandKind,issue),sandbox,commandKind});
       }
     }
@@ -374,7 +351,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
       description:'Bereits geladene Gruppen, Favoriten, Anzeigenamen und Hinweise sowie die aktuelle Darstellung werden übernommen.',
     }:undefined});
   if(recreateError)notices.push({id:'preferences-create-feedback',error:recreateError});
-  if(error)notices.push({id:'inventory-feedback',error:failure('inventory',error,{hasData:updatedAt!==null,sequence:inventoryErrorSequence}),onRetry:()=>window.dispatchEvent(new Event('sbx-refresh')),retryLabel:inventoryBlocked?'Erneut prüfen':undefined});
+  if(error)notices.push({id:'inventory-feedback',error:failure('inventory',error,{hasData:updatedAt!==null,sequence:error.sequence}),onRetry:refresh,retryLabel:inventoryBlocked?'Erneut prüfen':undefined});
   if(columns.error&&!(preferencesError&&errorCode(columns.error)===preferencesError.code))notices.push({id:'columns-feedback',error:columns.error,onRetry:columns.retry});
   for(const entry of themeErrors)if(!(preferencesError&&entry.code===preferencesError.code))notices.push({id:`${entry.id}-feedback`,error:entry,onRetry:entry.id==='theme'?themeState.retryStorage:themeState.retryWindow});
   const actionInDetails=Boolean(!sbxUnavailable&&actionError?.sandbox&&actionError.sandbox===row?.name);
@@ -387,7 +364,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   const missingFeedbackId=(name:string)=>`sandbox-missing-feedback-${name}`;
   for(const [name,issue] of missingSandboxErrors)notices.push({id:missingFeedbackId(name),
     error:missingInDetails&&row?.name===name?issue:{...issue,title:`${issue.title}: ${name}`},
-    onRetry:()=>window.dispatchEvent(new Event('sbx-refresh')),retryLabel:'Liste aktualisieren'});
+    onRetry:refresh,retryLabel:'Liste aktualisieren'});
   if(groupCreateError)notices.push({id:'group-create-feedback',error:groupCreateError,onRetry:groupCreateError.id==='group-name'?undefined:()=>void saveNewGroup()});
   for(const [groupId,issue] of groupDeleteErrors)notices.push({id:groupDeleteFeedbackId(groupId),error:issue,onRetry:()=>void removeGroup(groupId)});
   const organizationInDetails=Boolean(!sbxUnavailable&&row&&preferencesLoaded);
@@ -408,7 +385,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     : busy ? 'Vorgang wird ausgeführt …'
     : message || (updatedAt ? `Aktualisiert ${new Date(updatedAt).toLocaleTimeString('de-DE')}` : 'Bereit');
   return <div ref={columns.appRef} style={columns.style} data-resizing={columns.resizing||undefined} data-sbx-unavailable={sbxUnavailable||undefined} data-inventory-suspended={inventorySuspended||undefined} className={'app'+(!sidebar?' sidebar-hidden':'')+(columns.detailsBelow?' details-below':'')}>
-    <header className="topbar"><div className="brand"><img className="brand-icon" src={logo} alt="" width={36} height={36}/><div><strong>SBX Launcher</strong></div></div><div className="top-actions"><button className="icon-btn" title={theme==='dark'?'Helle Ansicht aktivieren':'Dunkle Ansicht aktivieren'} aria-label="Dunkle Ansicht" aria-pressed={theme==='dark'} onClick={toggleTheme}>{theme==='dark'?<Sun size={18}/>:<Moon size={18}/>}</button><button className="icon-btn" title="Seitenleiste umschalten" aria-label="Seitenleiste umschalten" onClick={()=>setSidebar(x=>!x)}><PanelLeft size={18}/></button><button onClick={()=>window.dispatchEvent(new Event('sbx-refresh'))}><RefreshCw size={15}/> Aktualisieren</button></div></header>
+    <header className="topbar"><div className="brand"><img className="brand-icon" src={logo} alt="" width={36} height={36}/><div><strong>SBX Launcher</strong></div></div><div className="top-actions"><button className="icon-btn" title={theme==='dark'?'Helle Ansicht aktivieren':'Dunkle Ansicht aktivieren'} aria-label="Dunkle Ansicht" aria-pressed={theme==='dark'} onClick={toggleTheme}>{theme==='dark'?<Sun size={18}/>:<Moon size={18}/>}</button><button className="icon-btn" title="Seitenleiste umschalten" aria-label="Seitenleiste umschalten" onClick={()=>setSidebar(x=>!x)}><PanelLeft size={18}/></button><button onClick={refresh}><RefreshCw size={15}/> Aktualisieren</button></div></header>
     <aside id="sidebar" className="sidebar" inert={inventorySuspended||undefined} aria-disabled={inventorySuspended||undefined}>
       <button className={'nav '+(filter.kind==='all'?'active':'')} disabled={inventoryBlocked} onClick={()=>nav({kind:'all'})}><Layers size={17}/> Alle Sandboxes <span>{rows.length}</span></button>
       <button className={'nav '+(filter.kind==='favorites'?'active':'')} disabled={inventoryBlocked} onClick={()=>nav({kind:'favorites'})}><Star size={17}/> Favoriten <span>{rows.filter(x=>x.favorite).length}</span></button>
@@ -468,7 +445,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
       <div className="detail-status">{status(row)}</div>
     </div><div className="detail-body"><div className="meta"><span>Agent</span><strong>{row.agent||'Unbekannt'}</strong></div><div className="meta"><span>Gruppe</span><strong>{groupLabel(row.group)||'Ohne Gruppe'}</strong></div>
       {terminalFeedbackAboveButtons&&actionError&&<Feedback id="action-feedback" error={actionError.error} onRetry={actionError.retry} disabled={busy}/>}
-      {missingInDetails&&<Feedback id={missingFeedbackId(row.name)} error={missingInDetails} onRetry={()=>window.dispatchEvent(new Event('sbx-refresh'))} retryLabel="Liste aktualisieren" disabled={refreshing}/>}
+      {missingInDetails&&<Feedback id={missingFeedbackId(row.name)} error={missingInDetails} onRetry={refresh} retryLabel="Liste aktualisieren" disabled={refreshing}/>}
       {<div className="launch-buttons"><button disabled={busy||Boolean(missingInDetails)} className="primary" onClick={()=>start(row,'start')}><Terminal size={17}/> Öffnen <ArrowUpRight size={15}/></button><button disabled={busy||Boolean(missingInDetails)} onClick={()=>start(row,'shell')}>Linux-Shell</button></div>}
       {!terminalFeedbackAboveButtons&&actionInDetails&&actionError&&<Feedback id="action-feedback" error={actionError.error} compact={compactClipboardFeedback} onRetry={compactClipboardFeedback?undefined:actionError.retry} disabled={busy}/>}
       <label className="command-label">Startbefehl</label><div className="command"><input ref={startCommandInput} readOnly aria-label="Startbefehl" aria-describedby={actionInDetails&&compactClipboardFeedback&&actionError?.commandKind==='start'?'action-feedback':undefined} value={command(row.name)} onFocus={e=>e.target.select()}/><button title="Startbefehl kopieren" aria-label="Startbefehl kopieren" disabled={busy} onClick={()=>copy(row,'start')}><Copy size={16}/></button></div>

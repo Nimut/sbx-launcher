@@ -41,3 +41,20 @@ for(const atStartup of [true,false]){
     await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
   });
 }
+
+test('Während einer laufenden Abfrage starten Klicks und Timer keine weitere Aktualisierung',async({page,baseURL},testInfo)=>{
+  await page.clock.install();
+  const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name});
+  const refresh=page.getByRole('button',{name:'Aktualisieren',exact:true});
+  await page.evaluate(()=>{window.__SBX_SCREENSHOTS__.loading=true;});
+  await refresh.click();
+  await expect.poll(()=>inventoryCalls(page)).toBe(2);
+  await refresh.click();
+  await page.clock.fastForward(refreshIntervalMs);
+  expect(await inventoryCalls(page)).toBe(2);
+  await page.evaluate(()=>window.__SBX_SCREENSHOTS__.finishLoading());
+  await expect(page.locator('footer .feedback-success-icon')).toBeVisible();
+  await page.clock.fastForward(refreshIntervalMs);
+  await expect.poll(()=>inventoryCalls(page)).toBe(3);
+  await assertHealthyPage(page,{theme:testInfo.project.name,runtimeErrors});
+});
