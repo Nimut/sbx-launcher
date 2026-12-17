@@ -2,6 +2,7 @@
 mod commands;
 mod config;
 mod error;
+mod host_directory;
 mod models;
 mod paths;
 mod preferences;
@@ -29,6 +30,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             commands::show_main_window,
             commands::inventory,
+            commands::select_host_directory,
             commands::create_sandbox,
             commands::load_preferences,
             commands::update_sandbox_entry,

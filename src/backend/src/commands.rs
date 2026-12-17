@@ -16,6 +16,11 @@ pub async fn inventory(app: tauri::AppHandle) -> Result<Vec<Sandbox>> {
     }).await.map_err(|e| AppError::internal(e.to_string()))?
 }
 #[tauri::command]
+pub async fn select_host_directory(window: tauri::Window, initial_directory: Option<std::path::PathBuf>) -> Result<Option<String>> {
+    tauri::async_runtime::spawn_blocking(move || crate::host_directory::select(&window, initial_directory))
+        .await.map_err(|e| AppError::internal(e.to_string()))?
+}
+#[tauri::command]
 pub async fn create_sandbox(request: sbx::CreateSandbox) -> Result<()> {
     tauri::async_runtime::spawn_blocking(move || sbx::create_sandbox(request))
         .await.map_err(|e| AppError::internal(e.to_string()))?
