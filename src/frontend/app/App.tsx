@@ -15,6 +15,7 @@ import useStartupWindow from '../hooks/useStartupWindow';
 import Feedback,{type FeedbackAction} from '../components/Feedback';
 import {failure,keepFailureOrder,nextFailureSequence,isInvalidPreferences,isPreferencesReadError,type FailureKind,type FeedbackError} from '../models/feedback';
 import {appError,errorCode,type AppError} from '../models/errors';
+import {inventoryAvailability} from '../models/inventoryAvailability';
 import type {Theme,ViewSettings} from '../models/view';
 
 const sandboxDragType='application/x-sbx-sandbox';
@@ -69,10 +70,12 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     items,loading,refreshing,updatedAt,error,refresh,
     missingSandboxErrors,rememberMissing,isMissing,
   }=useInventory(onInventoryRefreshed);
-  const preferencesUnreadable=isPreferencesReadError(preferencesError);
-  const inventoryBlocked=error!==null||preferencesUnreadable;
-  const sbxUnavailable=(error!==null&&updatedAt===null)||(preferencesUnreadable&&!preferencesLoaded);
-  const inventorySuspended=inventoryBlocked&&!sbxUnavailable;
+  const availability=inventoryAvailability({
+    inventoryError:error,inventoryLoaded:updatedAt!==null,preferencesError,preferencesLoaded,
+  });
+  const inventoryBlocked=availability!=='available';
+  const inventoryHidden=availability==='unavailable';
+  const inventorySuspended=availability==='suspended';
   const columns=useResizableColumns(sidebar,initialView.columns,ready);
   const groupCreateInSidebar=sidebar&&!inventoryBlocked;
   useEffect(()=>{
@@ -353,20 +356,20 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   if(error)notices.push({id:'inventory-feedback',error:failure('inventory',error,{hasData:updatedAt!==null,sequence:error.sequence}),onRetry:refresh,retryLabel:'Erneut prüfen'});
   if(columns.error&&!(preferencesError&&errorCode(columns.error)===preferencesError.code))notices.push({id:'columns-feedback',error:columns.error,onRetry:columns.retry});
   for(const entry of themeErrors)if(!(preferencesError&&entry.code===preferencesError.code))notices.push({id:`${entry.id}-feedback`,error:entry,onRetry:entry.id==='theme'?themeState.retryStorage:themeState.retryWindow});
-  const actionInDetails=Boolean(!sbxUnavailable&&actionError?.sandbox&&actionError.sandbox===row?.name);
+  const actionInDetails=Boolean(!inventoryHidden&&actionError?.sandbox&&actionError.sandbox===row?.name);
   const terminalFeedbackAboveButtons=actionInDetails&&(actionError?.error.id==='terminal'||actionError?.error.id==='shell');
   const compactClipboardFeedback=actionError?.error.id==='clipboard';
   if(actionError)notices.push({id:'action-feedback',
     error:compactClipboardFeedback&&!actionInDetails?{...actionError.error,title:`${actionError.error.title}: ${actionError.sandbox} (${actionError.commandKind==='shell'?'Shell-Befehl':'Startbefehl'})`}:actionError.error,
     onRetry:compactClipboardFeedback?undefined:actionError.retry,compact:compactClipboardFeedback});
-  const missingInDetails=!sbxUnavailable&&row?missingSandboxErrors.get(row.name):undefined;
+  const missingInDetails=!inventoryHidden&&row?missingSandboxErrors.get(row.name):undefined;
   const missingFeedbackId=(name:string)=>`sandbox-missing-feedback-${name}`;
   for(const [name,issue] of missingSandboxErrors)notices.push({id:missingFeedbackId(name),
     error:missingInDetails&&row?.name===name?issue:{...issue,title:`${issue.title}: ${name}`},
     onRetry:refresh,retryLabel:'Liste aktualisieren'});
   if(groupCreateError)notices.push({id:'group-create-feedback',error:groupCreateError,onRetry:groupCreateError.id==='group-name'?undefined:()=>void saveNewGroup()});
   for(const [groupId,issue] of groupDeleteErrors)notices.push({id:groupDeleteFeedbackId(groupId),error:issue,onRetry:()=>void removeGroup(groupId)});
-  const organizationInDetails=Boolean(!sbxUnavailable&&row&&preferencesLoaded);
+  const organizationInDetails=Boolean(!inventoryHidden&&row&&preferencesLoaded);
   for(const [name,error] of organizationErrors){
     notices.push({id:`organization-feedback-${name}`,
       error:organizationInDetails&&row?.name===name?error:{...error,title:`${error.title}: ${name}`},
@@ -383,7 +386,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     : refreshing ? 'Sandboxes werden aktualisiert …'
     : busy ? 'Vorgang wird ausgeführt …'
     : message || (updatedAt ? `Aktualisiert ${new Date(updatedAt).toLocaleTimeString('de-DE')}` : 'Bereit');
-  return <div ref={columns.appRef} style={columns.style} data-resizing={columns.resizing||undefined} data-sbx-unavailable={sbxUnavailable||undefined} data-inventory-suspended={inventorySuspended||undefined} className={'app'+(!sidebar?' sidebar-hidden':'')+(columns.detailsBelow?' details-below':'')}>
+  return <div ref={columns.appRef} style={columns.style} data-resizing={columns.resizing||undefined} data-sbx-unavailable={inventoryHidden||undefined} data-inventory-suspended={inventorySuspended||undefined} className={'app'+(!sidebar?' sidebar-hidden':'')+(columns.detailsBelow?' details-below':'')}>
     <header className="topbar"><div className="brand"><img className="brand-icon" src={logo} alt="" width={36} height={36}/><div><strong>SBX Launcher</strong></div></div><div className="top-actions"><button className="icon-btn" title={theme==='dark'?'Helle Ansicht aktivieren':'Dunkle Ansicht aktivieren'} aria-label="Dunkle Ansicht" aria-pressed={theme==='dark'} onClick={toggleTheme}>{theme==='dark'?<Sun size={18}/>:<Moon size={18}/>}</button><button className="icon-btn" title="Seitenleiste umschalten" aria-label="Seitenleiste umschalten" onClick={()=>setSidebar(x=>!x)}><PanelLeft size={18}/></button><button onClick={refresh}><RefreshCw size={15}/> Aktualisieren</button></div></header>
     <aside id="sidebar" className="sidebar" inert={inventorySuspended||undefined} aria-disabled={inventorySuspended||undefined}>
       <button className={'nav '+(filter.kind==='all'?'active':'')} disabled={inventoryBlocked} onClick={()=>nav({kind:'all'})}><Layers size={17}/> Alle Sandboxes <span>{rows.length}</span></button>
@@ -430,8 +433,8 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
       <div className="sidebar-foot"><span className="live-dot"/> {running} laufend <span>·</span> {rows.length} gesamt</div>
     </aside>
     {sidebar&&<div className="column-resizer sidebar-resizer" {...columns.handleProps('sidebar')} inert={inventorySuspended||undefined} aria-disabled={inventorySuspended||undefined}/>}
-    <main ref={columns.mainRef} className="main"><div className="heading"><div><h1>{sbxUnavailable?'Alle Sandboxes':filterTitle}</h1><p>{visible.length} / {rows.length}</p></div></div>
-      {(!(error&&!rows.length)||inventorySuspended)&&<div className="search" inert={inventorySuspended||undefined} aria-disabled={inventorySuspended||undefined}><Search size={18}/><input aria-label="Sandboxes suchen" placeholder="Suchen …" value={search} onChange={e=>updateSearch(e.target.value)}/>{search&&<button onClick={()=>updateSearch('')} className="icon-btn" title="Suche löschen" aria-label="Suche löschen">×</button>}</div>}
+    <main ref={columns.mainRef} className="main"><div className="heading"><div><h1>{inventoryHidden?'Alle Sandboxes':filterTitle}</h1><p>{visible.length} / {rows.length}</p></div></div>
+      {!inventoryHidden&&<div className="search" inert={inventorySuspended||undefined} aria-disabled={inventorySuspended||undefined}><Search size={18}/><input aria-label="Sandboxes suchen" placeholder="Suchen …" value={search} onChange={e=>updateSearch(e.target.value)}/>{search&&<button onClick={()=>updateSearch('')} className="icon-btn" title="Suche löschen" aria-label="Suche löschen">×</button>}</div>}
       {notices.filter(notice=>!notice.id.startsWith('group-delete-feedback-')&&(notice.id!=='action-feedback'||!actionInDetails)&&!(organizationInDetails&&notice.id===`organization-feedback-${row?.name}`)&&!(missingInDetails&&notice.id===missingFeedbackId(row!.name))&&!(groupCreateInSidebar&&notice.id==='group-create-feedback')).map(notice=><Feedback key={notice.id} {...notice} disabled={notice.id==='inventory-feedback'||notice.id.startsWith('sandbox-missing-feedback-')?refreshing:busy||(notice.id==='action-feedback'&&inventoryBlocked)||(notice.id.startsWith('organization-feedback-')&&(!ready||inventoryBlocked))||(notice.id==='group-create-feedback'&&(!ready||inventoryBlocked||parentGroup===null||!newGroup.trim()))}/>)}
       {loading&&<p className="empty">Sandboxes werden geladen …</p>}
       {!loading&&!sections.length&&!error&&<div className="empty"><Box size={30}/><h3>{search?'Keine Treffer':'Keine Sandboxes'}</h3></div>}
@@ -453,7 +456,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
         draft={organizationDraft(row.name)} error={organizationErrors.get(row.name)}
         onDraftChange={entry=>setOrganizationDrafts(current=>new Map(current).set(row.name,{entry,group:row.group}))}
         onSave={entry=>void saveOrganization(row.name,entry)}/>:null}
-    </div></>:null}{(!row||sbxUnavailable)&&<div className="empty"><Box size={32}/><p>Sandbox auswählen</p></div>}</aside>
+    </div></>:null}{(!row||inventoryHidden)&&<div className="empty"><Box size={32}/><p>Sandbox auswählen</p></div>}</aside>
     <footer><span role="status" className="footer-feedback">{feedbackError?<AlertCircle className="feedback-error-icon" size={17} aria-hidden="true"/>:feedbackSuccess?<CheckCircle2 className="feedback-success-icon" size={17} aria-hidden="true"/>:null}<span className="footer-message" title={feedbackMessage}>{feedbackMessage}</span></span><span>v{version}{buildNumber&&` · Build ${buildNumber}`}</span></footer>
   </div>;
 }
