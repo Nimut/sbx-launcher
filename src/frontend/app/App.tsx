@@ -7,7 +7,7 @@ import * as api from '../services/sbxApi';
 import {createGroup,deleteGroup,filterRows,firstVisibleSandbox,groupHierarchy,groupNameExists,groupSections,moveSandbox,rowsFrom,sandboxTitle,type Entry,type Filter,type Row,type Settings} from '../models/sandbox';
 
 import CommandField from '../components/CommandField';
-import SandboxEditor from '../components/SandboxEditor';
+import SandboxOrganizationEditor from '../components/SandboxOrganizationEditor';
 import SandboxList from '../components/SandboxList';
 import SandboxStatus from '../components/SandboxStatus';
 import Toolbar from '../components/Toolbar';
@@ -389,7 +389,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
         disabled={busy} suspended={inventorySuspended}
         copyError={copyFailure?.commandKind===kind?copyFailure.error:undefined}
         onCopy={text=>copy(row.name,kind,text)}/>)}
-      {preferencesLoaded?<SandboxEditor key={row.name} row={row} groups={[...groups.values()]} disabled={busy||!ready||inventoryBlocked}
+      {preferencesLoaded?<SandboxOrganizationEditor key={row.name} row={row} groups={[...groups.values()]} disabled={busy||!ready||inventoryBlocked}
         draft={organizationDraft(row.name)} error={organizationErrors.get(row.name)}
         onDraftChange={entry=>setOrganizationDrafts(current=>new Map(current).set(row.name,{entry,group:row.group}))}
         onSave={entry=>void saveOrganization(row.name,entry)}/>:null}

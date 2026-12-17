@@ -5,7 +5,7 @@ import type {Entry, Group, Row} from '../models/sandbox';
 import type {FeedbackError} from '../models/feedback';
 import Feedback from './Feedback';
 
-export default function Editor({row,groups,disabled,draft,error,onDraftChange,onSave}:{row:Row;groups:Group[];disabled:boolean;draft?:Entry;error?:FeedbackError;onDraftChange:(entry:Entry)=>void;onSave:(entry:Entry)=>void}) {
+export default function SandboxOrganizationEditor({row,groups,disabled,draft,error,onDraftChange,onSave}:{row:Row;groups:Group[];disabled:boolean;draft?:Entry;error?:FeedbackError;onDraftChange:(entry:Entry)=>void;onSave:(entry:Entry)=>void}) {
   const formRef=useRef<HTMLFormElement>(null);
   const [entry,setEntry]=useState<Entry>(draft??{label:row.label,group:row.group,favorite:row.favorite,note:row.note});
   const [savedGroup,setSavedGroup]=useState(row.group);
