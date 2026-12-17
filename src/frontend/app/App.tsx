@@ -1,13 +1,11 @@
 /// <reference types="vite/client" />
 import {useCallback,useEffect,useMemo,useState} from 'react';
-import {Box,Search,Terminal,ArrowUpRight,AlertCircle,CheckCircle2} from 'lucide-react';
+import {Box,Search,AlertCircle,CheckCircle2} from 'lucide-react';
 import {version} from '../../backend/tauri.conf.json';
-import {filterRows,firstVisibleSandbox,groupHierarchy,groupSections,rowsFrom,sandboxTitle,type Filter,type Settings} from '../models/sandbox';
+import {filterRows,firstVisibleSandbox,groupHierarchy,groupSections,rowsFrom,type Filter,type Settings} from '../models/sandbox';
 
-import CommandField from '../components/CommandField';
-import SandboxOrganizationEditor from '../components/SandboxOrganizationEditor';
+import SandboxDetails from '../components/SandboxDetails';
 import SandboxList from '../components/SandboxList';
-import SandboxStatus from '../components/SandboxStatus';
 import Sidebar from '../components/Sidebar';
 import Toolbar from '../components/Toolbar';
 import useGroupCreation from '../hooks/useGroupCreation';
@@ -83,8 +81,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
       setSelectFirstAfterRefresh(false);
     }
   },[visible,selected,selectFirstAfterRefresh,sections,collapseState]);
-  const filterTitle=filter.kind==='group'?groupLabel(filter.group):filter.kind==='all'?'Alle Sandboxes':filter.kind==='favorites'?'Favoriten':'Ohne Gruppe';
-  function groupLabel(id:string){return groups.get(id)?.path ?? '';}
+  const filterTitle=filter.kind==='group'?(groups.get(filter.group)?.path ?? ''):filter.kind==='all'?'Alle Sandboxes':filter.kind==='favorites'?'Favoriten':'Ohne Gruppe';
   function restoreView(view:ViewSettings){
     themeState.restoreTheme(view.theme);
     columns.restoreSizes(view.columns);
@@ -111,7 +108,6 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   const feedbackError=notices.all.length>0;
   useStartupWindow(themeState.windowReady&&(!loading||feedbackError));
   const busy=preferencesBusy||terminal.busy||shell.busy||clipboard.busy;
-  const launchBlocked=inventoryBlocked||missingSandboxErrors.has(selected);
   const feedbackSuccess=!feedbackError&&!refreshing&&!busy&&(Boolean(message)||updatedAt!==null);
   const feedbackMessage=feedbackError ? notices.all.map(notice=>notice.error.title).join(' · ')
     : refreshing ? 'Sandboxes werden aktualisiert …'
@@ -136,26 +132,9 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
         onDragStart={dragAndDrop.onDragStart} onDragEnd={dragAndDrop.onDragEnd}/>
     </main>
     <div className="column-resizer details-resizer" {...columns.handleProps('details')} inert={inventorySuspended||undefined} aria-disabled={inventorySuspended||undefined}/>
-    <aside id="details" className="details" inert={inventorySuspended||undefined} aria-disabled={inventorySuspended||undefined}>{row?<><div className="detail-top">
-      <div className="detail-icon"><Box size={28} aria-hidden="true"/></div>
-      <div className="detail-name"><h2>{sandboxTitle(row)}</h2>{row.label&&row.label!==row.name&&<p>{row.name}</p>}</div>
-      <div className="detail-status"><SandboxStatus status={row.status}/></div>
-    </div><div className="detail-body"><div className="meta"><span>Agent</span><strong>{row.agent||'Unbekannt'}</strong></div><div className="meta"><span>Gruppe</span><strong>{groupLabel(row.group)||'Ohne Gruppe'}</strong></div>
-      {notices.launch.map(notice=><Feedback key={notice.id} {...notice}/>)}
-      <div className="launch-buttons">
-        <button disabled={launchBlocked||terminal.busy} className="primary" onClick={()=>void terminal.start(row.name)}><Terminal size={17}/> Öffnen <ArrowUpRight size={15}/></button>
-        <button disabled={launchBlocked||shell.busy} onClick={()=>void shell.start(row.name)}>Linux-Shell</button>
-      </div>
-      {notices.clipboard&&<Feedback {...notices.clipboard}/>}
-      {(['start','shell'] as const).map(kind=><CommandField key={kind} sandbox={row.name} kind={kind}
-        disabled={clipboard.busy||inventoryBlocked} suspended={inventorySuspended}
-        copyError={notices.clipboard?.error.commandKind===kind?notices.clipboard.error:undefined}
-        onCopy={text=>void clipboard.copy(row.name,kind,text)}/>)}
-      {preferencesLoaded?<SandboxOrganizationEditor key={row.name} row={row} groups={[...groups.values()]} disabled={editing.disabled}
-        entry={organization.entryFor(row.name)} notice={notices.organization}
-        onChange={entry=>organization.update(row.name,entry)}
-        onSave={()=>void organization.save(row.name)}/>:null}
-    </div></>:null}{(!row||inventoryHidden)&&<div className="empty"><Box size={32}/><p>Sandbox auswählen</p></div>}</aside>
+    <SandboxDetails row={row} groups={groups} availability={availability} missing={missingSandboxErrors.has(selected)}
+      terminal={terminal} shell={shell} clipboard={clipboard} notices={notices}
+      organization={preferencesLoaded?organization:null} editingDisabled={editing.disabled}/>
     <footer><span role="status" className="footer-feedback">{feedbackError?<AlertCircle className="feedback-error-icon" size={17} aria-hidden="true"/>:feedbackSuccess?<CheckCircle2 className="feedback-success-icon" size={17} aria-hidden="true"/>:null}<span className="footer-message" title={feedbackMessage}>{feedbackMessage}</span></span><span>v{version}{buildNumber&&` · Build ${buildNumber}`}</span></footer>
   </div>;
 }
