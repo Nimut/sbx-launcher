@@ -49,6 +49,7 @@ fn corrupt_settings_keep_their_code_during_load_and_updates() {
     assert_eq!(load_preferences(dir.path()).unwrap_err().code, ErrorCode::PreferencesInvalid);
     assert_eq!(save_settings(dir.path(), Settings::default()).unwrap_err().code, ErrorCode::PreferencesInvalid);
     assert_eq!(update_sandbox_entry(dir.path(), "my-project", json!({"favorite": true})).unwrap_err().code, ErrorCode::PreferencesInvalid);
+    assert_eq!(create_group(dir.path(), "Web", None).unwrap_err().code, ErrorCode::PreferencesInvalid);
     assert_eq!(save_view(dir.path(), ViewSettings::default()).unwrap_err().code, ErrorCode::PreferencesInvalid);
     assert_eq!(std::fs::read(file).unwrap(), original);
 }
@@ -178,15 +179,55 @@ fn maximum_frontend_text_inputs_survive_saving_and_loading() {
     let note = input("note");
 
     let dir = tempfile::tempdir().unwrap();
-    save_settings(dir.path(), settings_with_groups(&[(WEB, &group_name)])).unwrap();
+    let settings = create_group(dir.path(), &group_name, None).unwrap();
+    let id = settings.groups.first().unwrap();
     update_sandbox_entry(dir.path(), "my-project", json!({
-        "group": WEB, "label": label, "note": note
+        "group": id, "label": label, "note": note
     })).unwrap();
     let loaded = load_preferences(dir.path()).unwrap().settings;
-    assert_eq!(loaded.group_names[WEB], group_name);
+    assert_eq!(loaded.group_names[id], group_name);
     let entry = &loaded.entries["my-project"];
     assert_eq!(entry.label, label);
     assert_eq!(entry.note, note);
+}
+
+#[test]
+fn creating_groups_preserves_existing_assignments_and_allows_equal_names_in_other_branches() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path();
+    let mut original = settings_with_groups(&[(WEB, "Web"), (WEB_BACKEND, "Backend"), (DESKTOP, "Desktop")]);
+    original.group_parents.insert(WEB_BACKEND.into(), WEB.into());
+    original.entries.insert("my-project".into(), Entry { group: WEB_BACKEND.into(), ..Default::default() });
+    save_settings(path, original.clone()).unwrap();
+
+    let next = create_group(path, "  Backend  ", Some(DESKTOP)).unwrap();
+    let id = next.groups.difference(&original.groups).next().unwrap();
+    assert_eq!(next.group_names[id], "Backend");
+    assert_eq!(next.group_parents[id], DESKTOP);
+    assert_eq!(next.entries, original.entries);
+    assert_eq!(json!(next), json!(load_preferences(path).unwrap().settings));
+    create_group(path, "Web", Some(WEB)).unwrap();
+    create_group(path, "Backend", None).unwrap();
+}
+
+#[test]
+fn invalid_group_creation_never_replaces_the_saved_settings() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path();
+    let settings = create_group(path, "Web", None).unwrap();
+    let parent = settings.groups.first().unwrap().as_str();
+    create_group(path, "Backend", Some(parent)).unwrap();
+    let file = path.join("settings.json");
+    let original = std::fs::read(&file).unwrap();
+    for (name, parent, code) in [
+        (" Web ", None, ErrorCode::GroupNameConflict),
+        ("Backend", Some(parent), ErrorCode::GroupNameConflict),
+        ("Tools", Some(DESKTOP), ErrorCode::ValidationFailed),
+        ("  ", None, ErrorCode::ValidationFailed),
+    ] {
+        assert_eq!(create_group(path, name, parent).unwrap_err().code, code);
+        assert_eq!(std::fs::read(&file).unwrap(), original);
+    }
 }
 
 #[test]
@@ -211,10 +252,9 @@ fn subgroup_settings_roundtrip_and_validate_parents() {
 fn group_and_view_saves_preserve_each_other() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path();
-    let settings = settings_with_groups(&[(WEB, "Web")]);
     let columns = ColumnSizes { sidebar: 250, details: 400, details_height: 300 };
     std::thread::scope(|scope| {
-        scope.spawn(|| save_settings(path, settings).unwrap());
+        scope.spawn(|| create_group(path, "Web", None).unwrap());
         scope.spawn(|| save_view(path, ViewSettings { theme: Some(Theme::Light), columns: None }).unwrap());
         scope.spawn(|| save_view(path, ViewSettings { theme: None, columns: Some(columns) }).unwrap());
     });
@@ -225,7 +265,7 @@ fn group_and_view_saves_preserve_each_other() {
     }).is_err());
 
     let saved = load_preferences(path).unwrap();
-    assert!(saved.settings.groups.contains(WEB));
+    assert_eq!(saved.settings.group_names.values().next().unwrap(), "Web");
     assert_eq!(saved.view, ViewSettings { theme: Some(Theme::Light), columns: Some(columns) });
 }
 
@@ -292,6 +332,7 @@ fn settings_read_errors_include_path_and_prevent_overwriting_until_readable() {
     assert_eq!(load_preferences(dir.path()).unwrap_err().code, ErrorCode::PreferencesRead);
     assert_eq!(save_settings(dir.path(), Settings::default()).unwrap_err().code, ErrorCode::PreferencesRead);
     assert_eq!(update_sandbox_entry(dir.path(), "my-project", json!({"favorite": true})).unwrap_err().code, ErrorCode::PreferencesRead);
+    assert_eq!(create_group(dir.path(), "Web", None).unwrap_err().code, ErrorCode::PreferencesRead);
     assert_eq!(save_view(dir.path(), ViewSettings::default()).unwrap_err().code, ErrorCode::PreferencesRead);
     assert!(file.is_dir());
     std::fs::remove_dir(&file).unwrap();

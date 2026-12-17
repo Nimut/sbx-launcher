@@ -1,11 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createContext,runInContext} from 'node:vm';
-import {createGroup} from '../models/sandbox.ts';
 import {fixtureData,fixtureDataForPlatform,installFixtures} from './ui/fixtures.mjs';
 
 function fixtureApi(failures={},fixtures=fixtureData){
-  const context=createContext({structuredClone,fixtures,options:{failures}});
+  const context=createContext({structuredClone,crypto,fixtures,options:{failures}});
   runInContext('window=globalThis',context);
   runInContext(`(${installFixtures.toString()})({theme:'dark',fixtures,options});`,context);
   return context.__TAURI_INTERNALS__.invoke;
@@ -19,9 +18,9 @@ test('UI fixtures support the current settings.json interface',async()=>{
 
 test('saving settings and view preferences preserves both changes',async()=>{
   const invoke=fixtureApi();
-  const {view,...current}=await invoke('load_preferences');
-  const settings=createGroup(current,'New group');
-  await invoke('save_preferences',{settings});
+  const {view}=await invoke('load_preferences');
+  const settings=await invoke('create_group',{name:'New group'});
+  assert.ok(Object.values(settings.groupNames).includes('New group'));
   await invoke('save_view_preferences',{view:{theme:'light'}});
   assert.deepEqual(structuredClone(await invoke('load_preferences')),{...settings,view:{...view,theme:'light'}});
 });
@@ -38,6 +37,7 @@ test('settings failures use the diagnostics defined for settings.json',async()=>
     [{preferences:'invalid'},'load_preferences',fixtureData.errors.load_preferences.invalid],
     [{viewSave:true},'save_view_preferences',fixtureData.errors.save_view_preferences],
     [{save:true},'save_preferences',fixtureData.errors.save_preferences],
+    [{save:true},'create_group',fixtureData.errors.save_preferences],
   ]){
     assert.match(diagnostic.message,/settings\.json/);
     await assert.rejects(fixtureApi(failures)(command),error=>{assert.deepEqual(structuredClone(error),diagnostic);return true;});

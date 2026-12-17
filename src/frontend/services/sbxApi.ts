@@ -20,6 +20,7 @@ export function saveViewPreferences(view:ViewSettings):Promise<void> {
 }
 export const savePreferences=(settings:Settings)=>call<void>('save_preferences','PREFERENCES_WRITE',{settings});
 export const updateSandboxEntry=(name:string,changes:Partial<Entry>)=>call<Settings>('update_sandbox_entry','PREFERENCES_WRITE',{name,changes});
+export const createGroup=(name:string,parent:string)=>call<Settings>('create_group','PREFERENCES_WRITE',parent?{name,parent}:{name});
 export const launch=(name:string,kind:'start'|'shell')=>call<void>('launch_sandbox','TERMINAL_START_FAILED',{name,kind});
 export async function copy(value:string):Promise<void> {
   try{await writeText(value);}

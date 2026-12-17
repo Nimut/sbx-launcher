@@ -1,6 +1,6 @@
 use super::ViewSettings;
 use crate::{
-    error::{AppError, Result},
+    error::{AppError, ErrorCode, Result},
     models::{valid_name, Settings},
 };
 use std::collections::BTreeSet;
@@ -49,7 +49,8 @@ fn validate_group_hierarchy(settings: &Settings) -> Result<()> {
     for (id, name) in &settings.group_names {
         let parent = settings.group_parents.get(id).map(String::as_str).unwrap_or("");
         if !siblings.insert((parent, name)) {
-            return Err(AppError::validation(
+            return Err(AppError::new(
+                ErrorCode::GroupNameConflict,
                 "Gruppenname unter dieser übergeordneten Gruppe bereits vorhanden",
             ));
         }

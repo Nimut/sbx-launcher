@@ -69,7 +69,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   const organization=useSandboxOrganization(sandboxEditing);
   const move=useSandboxMove(sandboxEditing);
   const dragAndDrop=useSandboxDragAndDrop(editing.disabled,move.moveToGroup);
-  const groupCreation=useGroupCreation(editing);
+  const groupCreation=useGroupCreation({...editing,addGroup:preferences.addGroup});
   const {parent:parentGroup,error:groupCreateError,nameConflict}=groupCreation;
   const groups=useMemo(()=>groupHierarchy(settings),[settings]);
   const groupDeletion=useGroupDeletion({...editing,groups,setFilter,setCollapsed,setSearchCollapsed});

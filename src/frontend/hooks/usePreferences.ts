@@ -3,7 +3,7 @@ import type {AppError} from '../models/errors';
 import {failure,isInvalidPreferences,isPreferencesReadError,keepFailureOrder,type FeedbackError} from '../models/feedback';
 import {emptySettings,settingsFromSnapshot,type Entry,type Sandbox,type Settings} from '../models/sandbox';
 import type {ViewSettings} from '../models/view';
-import {loadPreferences,recreatePreferences,savePreferences,updateSandboxEntry} from '../services/sbxApi';
+import {createGroup,loadPreferences,recreatePreferences,savePreferences,updateSandboxEntry} from '../services/sbxApi';
 
 export type PreferenceEditOptions = {
   settings:Settings;
@@ -60,6 +60,10 @@ export default function usePreferences({initialSettings,initialError,busy,setBus
     });
   }
 
+  function addGroup(name:string,parent:string) {
+    return saveChange(()=>createGroup(name,parent));
+  }
+
   function updateEntry(name:string,changes:Partial<Entry>) {
     return saveChange(()=>updateSandboxEntry(name,changes));
   }
@@ -99,5 +103,5 @@ export default function usePreferences({initialSettings,initialError,busy,setBus
     }
   }
 
-  return {settings,loaded,ready,error,recreateError,save,updateEntry,retry,recreate,reportReadError};
+  return {settings,loaded,ready,error,recreateError,save,addGroup,updateEntry,retry,recreate,reportReadError};
 }

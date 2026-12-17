@@ -24,17 +24,6 @@ export function rowsFrom(items:Sandbox[],settings:Settings):Row[] {
 export function groupNameExists(settings:Settings,name:string,parent=''):boolean {
   return settings.groups.some(id=>settings.groupNames[id]===name&&(settings.groupParents?.[id]??'')===parent);
 }
-export function createGroup(settings:Settings,name:string,parent=''):Settings {
-  name=name.trim();
-  if(!name)throw Error('Gruppenname fehlt');
-  if(parent&&!settings.groups.includes(parent))throw Error('Übergeordnete Gruppe existiert nicht');
-  if(groupNameExists(settings,name,parent))throw Error('Dieser Gruppenname ist bereits vergeben. Wähle einen anderen Namen.');
-  let id=`group-${crypto.randomUUID()}`;
-  while(settings.groups.includes(id))id=`group-${crypto.randomUUID()}`;
-  return {...settings,groups:[...settings.groups,id],
-    groupNames:{...settings.groupNames,[id]:name},
-    ...(parent?{groupParents:{...settings.groupParents,[id]:parent}}:{})};
-}
 export function groupHierarchy(settings:Settings):Map<string,Group> {
   const children = new Map<string,string[]>();
   const parents = settings.groupParents ?? {};

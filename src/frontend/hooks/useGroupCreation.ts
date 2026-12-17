@@ -1,9 +1,14 @@
 import {useState} from 'react';
 import {failure,keepFailureOrder,type FeedbackError} from '../models/feedback';
-import {createGroup,groupNameExists,type Filter} from '../models/sandbox';
+import {errorCode} from '../models/errors';
+import {groupNameExists,type Filter} from '../models/sandbox';
 import type {PreferenceEditOptions} from './usePreferences';
 
-export default function useGroupCreation({settings,savePreferences,disabled,setBusy,setMessage}:PreferenceEditOptions) {
+type Options = PreferenceEditOptions & {
+  addGroup:(name:string,parent:string)=>Promise<boolean>;
+};
+
+export default function useGroupCreation({settings,addGroup,disabled,setBusy,setMessage}:Options) {
   const [parent,setParent] = useState<string|null>(null);
   const [name,setName] = useState('');
   const [error,setError] = useState<FeedbackError|null>(null);
@@ -25,7 +30,7 @@ export default function useGroupCreation({settings,savePreferences,disabled,setB
 
   function changeName(value:string) {
     setName(value);
-    if(nameConflict&&parent!==null&&!groupNameExists(settings,value.trim(),parent))setError(null);
+    if(nameConflict&&value.trim()!==trimmedName&&parent!==null&&!groupNameExists(settings,value.trim(),parent))setError(null);
   }
 
   async function save() {
@@ -38,9 +43,9 @@ export default function useGroupCreation({settings,savePreferences,disabled,setB
     setBusy(true);
     setMessage('');
     try {
-      if(await savePreferences(createGroup(settings,trimmedName,parent)))cancel();
+      if(await addGroup(trimmedName,parent))cancel();
     } catch(cause) {
-      const issue = failure('group-create',cause);
+      const issue = errorCode(cause)==='GROUP_NAME_CONFLICT' ? failure('group-name') : failure('group-create',cause);
       setError(previous=>keepFailureOrder(issue,previous));
     } finally {
       setBusy(false);

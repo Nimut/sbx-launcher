@@ -51,21 +51,30 @@ pub fn save_settings(dir: &Path, settings: Settings) -> Result<()> {
     save_json(&dir.join(SETTINGS_FILE), &preferences)
 }
 
-pub fn update_sandbox_entry(dir: &Path, name: &str, changes: serde_json::Value) -> Result<Settings> {
-    if !valid_name(name) {
-        return Err(AppError::new(ErrorCode::InvalidSandboxName, "Ungültiger Sandbox-Name"));
-    }
+pub(super) fn update_settings(dir: &Path, change: impl FnOnce(&mut Settings) -> Result<bool>) -> Result<Settings> {
     let _guard = SETTINGS_LOCK.lock().map_err(|error| AppError::new(ErrorCode::PreferencesRead, error.to_string()))?;
     let mut preferences = read_preferences(dir)?;
-    let default = Entry::default();
-    let current = preferences.settings.entries.get(name).unwrap_or(&default);
-    let updated = current.with_changes(changes)?;
-    if &updated != current {
-        preferences.settings.entries.insert(name.to_owned(), updated);
+    if change(&mut preferences.settings)? {
         validate_settings(&preferences.settings)?;
         save_json(&dir.join(SETTINGS_FILE), &preferences)?;
     }
     Ok(preferences.settings)
+}
+
+pub fn update_sandbox_entry(dir: &Path, name: &str, changes: serde_json::Value) -> Result<Settings> {
+    if !valid_name(name) {
+        return Err(AppError::new(ErrorCode::InvalidSandboxName, "Ungültiger Sandbox-Name"));
+    }
+    update_settings(dir, |settings| {
+        let default = Entry::default();
+        let current = settings.entries.get(name).unwrap_or(&default);
+        let updated = current.with_changes(changes)?;
+        if &updated == current {
+            return Ok(false);
+        }
+        settings.entries.insert(name.to_owned(), updated);
+        Ok(true)
+    })
 }
 
 pub fn save_view(dir: &Path, view: ViewSettings) -> Result<()> {

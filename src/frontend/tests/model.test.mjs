@@ -1,53 +1,39 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {command,createGroup,groupNameExists,validName,deleteGroup,filterRows,firstVisibleSandbox,groupHierarchy,groupSections,canMoveSandbox,rowsFrom,emptySettings,emptyEntry,settingsFromSnapshot} from '../models/sandbox.ts';
+import {command,groupNameExists,validName,deleteGroup,filterRows,firstVisibleSandbox,groupHierarchy,groupSections,canMoveSandbox,rowsFrom,emptySettings,emptyEntry,settingsFromSnapshot} from '../models/sandbox.ts';
 import {fixtureData,groupIds} from './ui/fixtures.mjs';
 
-test('group names are unique among siblings while existing identities and assignments are retained',()=>{
-  const {view,...settings}=structuredClone(fixtureData.responses.load_preferences);
-  const before=structuredClone(settings);
+function withGroup(settings,name,parent){
+  const id='group-'+crypto.randomUUID();
+  return {...settings,groups:[...settings.groups,id],groupNames:{...settings.groupNames,[id]:name},
+    ...(parent?{groupParents:{...settings.groupParents,[id]:parent}}:{})};
+}
+
+test('group name conflicts are scoped to siblings',()=>{
+  const settings=fixtureData.responses.load_preferences;
   assert.equal(groupNameExists(settings,'Backend',groupIds.Web),true);
   assert.equal(groupNameExists(settings,'Backend',groupIds.Desktop),false);
-  assert.throws(()=>createGroup(settings,'Backend',groupIds.Web),/bereits vergeben/);
-  const added=createGroup(settings,'Backend',groupIds.Desktop);
-  const id=added.groups.find(id=>!settings.groups.includes(id));
-  assert.match(id,/^group-[0-9a-f-]{36}$/);
-  assert.equal(added.groupNames[id],'Backend');
-  assert.equal(added.groupParents[id],groupIds.Desktop);
-  assert.equal(added.entries['api-service'].group,groupIds.Backend);
-  assert.deepEqual(settings,before);
-  assert.equal(groupNameExists(added,'Backend',groupIds.Desktop),true);
-  assert.throws(()=>createGroup(added,'Backend',groupIds.Desktop),/bereits vergeben/);
-});
-
-test('recreating a deleted group with the same name creates a new identity',()=>{
-  const first=createGroup(emptySettings,'Project','');
-  const oldId=first.groups[0];
-  const removed=deleteGroup(first,oldId);
-  const next=createGroup(removed,'Project','');
-  assert.notEqual(next.groups[0],oldId);
-  assert.equal(next.groupNames[next.groups[0]],'Project');
-  assert.equal(canMoveSandbox(next,'my-project',oldId),false);
+  assert.equal(groupNameExists(settings,'Backend'),false);
+  assert.equal(groupNameExists(settings,'Web'),true);
 });
 
 test('root and child groups can share names without cycles or identity collisions',()=>{
   const {view,...settings}=structuredClone(fixtureData.responses.load_preferences);
-  const child=createGroup(settings,'Web',groupIds.Web);
+  const child=withGroup(settings,'Web',groupIds.Web);
   const childId=child.groups.find(id=>!settings.groups.includes(id));
   assert.equal(groupHierarchy(child).get(childId).path,'Web › Web');
-  const root=createGroup(child,'Backend','');
+  const root=withGroup(child,'Backend','');
   const rootId=root.groups.find(id=>!child.groups.includes(id));
   assert.equal(groupHierarchy(root).get(rootId).path,'Backend');
   assert.equal(groupHierarchy(root).get(groupIds.Backend).path,'Web › Backend');
-  assert.throws(()=>createGroup(root,'Backend',''),/bereits vergeben/);
 });
 
 function sharedBranches(){
-  const web=createGroup(emptySettings,'Web');
-  const roots=createGroup(web,'Desktop');
+  const web=withGroup(emptySettings,'Web');
+  const roots=withGroup(web,'Desktop');
   const [webId,desktopId]=roots.groups;
-  const first=createGroup(roots,'Backend',webId);
-  const settings=createGroup(first,'Backend',desktopId);
+  const first=withGroup(roots,'Backend',webId);
+  const settings=withGroup(first,'Backend',desktopId);
   const [,,webChild,desktopChild]=settings.groups;
   return {settings,webId,desktopId,webChild,desktopChild};
 }
@@ -69,7 +55,7 @@ test('filtering and sections distinguish identical display names by their identi
 
 test('deleting one same-named branch preserves the other branch and its metadata',()=>{
   const {settings,webId,desktopId,webChild,desktopChild}=sharedBranches();
-  const nested=createGroup(settings,'Tools',webChild);
+  const nested=withGroup(settings,'Tools',webChild);
   nested.entries={
     'project-a':{...emptyEntry,group:nested.groups.at(-1),favorite:true,note:'Keep this note'},
     'project-b':{...emptyEntry,group:desktopChild,label:'Keep this label'},
@@ -84,9 +70,9 @@ test('deleting one same-named branch preserves the other branch and its metadata
 });
 
 test('snapshot recreation retains group names and parent identities',()=>{
-  const settings=createGroup(emptySettings,'constructor');
+  const settings=withGroup(emptySettings,'constructor');
   assert.equal(groupNameExists(settings,'constructor',''),true);
-  const next=createGroup(settings,'constructor',settings.groups[0]);
+  const next=withGroup(settings,'constructor',settings.groups[0]);
   const recreated=settingsFromSnapshot([],next);
   assert.deepEqual(recreated.groupNames,next.groupNames);
   assert.deepEqual(recreated.groupParents,next.groupParents);
@@ -116,7 +102,7 @@ test('new settings without a loaded snapshot contain only known sandbox names an
 test('safe command strings',()=>{assert.equal(command('my-project'),'sbx run --name my-project');assert.equal(command('my-project','shell'),'sbx exec -it my-project bash');for(const n of ['--help','a;b','a & b','../../x','default','a..b','a"b']){assert.equal(validName(n),false);assert.throws(()=>command(n));}});
 
 test('filter favorites, groups and text',()=>{
-  const settings=createGroup(emptySettings,'Work');
+  const settings=withGroup(emptySettings,'Work');
   const [work]=settings.groups;
   settings.entries={'project-a':{group:work,favorite:true,label:'Analyse',note:''}};
   const rows=rowsFrom([{name:'project-a',agent:'codex',status:'running'},{name:'project-b',agent:'codex',status:'stopped'}],settings);
@@ -129,7 +115,7 @@ test('filter favorites, groups and text',()=>{
 });
 
 test('group metadata persists in rows and search includes notes',()=>{
-  const settings=createGroup(emptySettings,'Work');
+  const settings=withGroup(emptySettings,'Work');
   settings.entries={'my-project':{group:settings.groups[0],favorite:true,label:'Projekt',note:'Notiz'}};
   const rows=rowsFrom([{name:'my-project',agent:'codex',status:'running'}],settings);
   const groups=groupHierarchy(settings);
@@ -139,13 +125,13 @@ test('group metadata persists in rows and search includes notes',()=>{
 });
 
 function workWithInfra(){
-  const root=createGroup(emptySettings,'Work');
-  return createGroup(root,'Infra',root.groups[0]);
+  const root=withGroup(emptySettings,'Work');
+  return withGroup(root,'Infra',root.groups[0]);
 }
 
 test('subgroups appear under their parents and are included in parent filters',()=>{
   const base=workWithInfra();
-  const settings=createGroup(createGroup(base,'Containers',base.groups[1]),'Other');
+  const settings=withGroup(withGroup(base,'Containers',base.groups[1]),'Other');
   const [work,infra,containers,other]=settings.groups;
   settings.entries={'project-a':{group:containers},'project-b':{group:other}};
   const groups = groupHierarchy(settings);
@@ -169,7 +155,7 @@ test('a sandbox can only move to a different existing group or leave its current
 });
 
 test('list sections nest matching sandboxes under their ancestor groups',()=>{
-  const settings=createGroup(workWithInfra(),'Empty');
+  const settings=withGroup(workWithInfra(),'Empty');
   const [work,infra]=settings.groups;
   settings.entries={
     'project-a':{group:infra,favorite:true},'project-b':{group:work,favorite:false},
@@ -192,7 +178,7 @@ test('list sections nest matching sandboxes under their ancestor groups',()=>{
 
 test('automatic selection visits nested groups before direct entries and skips collapsed branches',()=>{
   const base=workWithInfra();
-  const settings=createGroup(createGroup(base,'Tools',base.groups[1]),'Empty');
+  const settings=withGroup(withGroup(base,'Tools',base.groups[1]),'Empty');
   const [work,infra,tools]=settings.groups;
   settings.entries={'parent-app':{group:work},'child-app':{group:infra},'nested-app':{group:tools}};
   const rows=rowsFrom([{name:'parent-app'},{name:'child-app'},{name:'nested-app'}],settings);
@@ -216,9 +202,9 @@ test('automatic selection skips collapsed ungrouped rows and returns nothing for
 
 test('deleting a group removes its whole branch and preserves sandbox metadata',()=>{
   const base=workWithInfra();
-  const tools=createGroup(base,'Tools',base.groups[1]);
-  const branches=createGroup(createGroup(tools,'Shell',tools.groups[2]),'Other');
-  const settings=createGroup(branches,'Docs',branches.groups.at(-1));
+  const tools=withGroup(base,'Tools',base.groups[1]);
+  const branches=withGroup(withGroup(tools,'Shell',tools.groups[2]),'Other');
+  const settings=withGroup(branches,'Docs',branches.groups.at(-1));
   const [work,infra,,shell,other,docs]=settings.groups;
   const entry = {group:infra,label:'Projekt',favorite:true,note:'Notiz'};
   const nested = {...entry,group:shell};
