@@ -1755,6 +1755,12 @@ test('Doppelter Gruppenname markiert und fokussiert die Eingabe ohne Schreibaufr
   const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario});
   await scenario.run(page);
   await assertGroupNameConflict(page);
+  const toggle=page.getByRole('button',{name:'Seitenleiste umschalten',exact:true});
+  await toggle.click();
+  await expect(page.locator('.main #group-create-feedback')).toBeVisible();
+  await toggle.click();
+  await expect(page.locator('.main #group-create-feedback')).toHaveCount(0);
+  await assertGroupNameConflict(page);
   expect(await page.evaluate(()=>window.__SBX_SCREENSHOTS__.calls.filter(command=>command==='create_group'))).toEqual([]);
   const input=page.getByRole('textbox',{name:'Gruppenname',exact:true});
   const name=fixtureData.variants.groupCreate.correctedName;

@@ -1,15 +1,15 @@
 /// <reference types="vite/client" />
-import {Fragment,useCallback,useEffect,useMemo,useRef,useState} from 'react';
-import {Box,Layers,Star,Folder,FolderPlus,Search,Terminal,ArrowUpRight,Pencil,Trash2,AlertCircle,CheckCircle2} from 'lucide-react';
+import {useCallback,useEffect,useMemo,useState} from 'react';
+import {Box,Search,Terminal,ArrowUpRight,AlertCircle,CheckCircle2} from 'lucide-react';
 import {version} from '../../backend/tauri.conf.json';
 import * as api from '../services/sbxApi';
 import {filterRows,firstVisibleSandbox,groupHierarchy,groupSections,rowsFrom,sandboxTitle,type Filter,type Row,type Settings} from '../models/sandbox';
 
 import CommandField from '../components/CommandField';
-import GroupCreationForm from '../components/GroupCreationForm';
 import SandboxOrganizationEditor from '../components/SandboxOrganizationEditor';
 import SandboxList from '../components/SandboxList';
 import SandboxStatus from '../components/SandboxStatus';
+import Sidebar,{groupDeleteFeedbackId} from '../components/Sidebar';
 import Toolbar from '../components/Toolbar';
 import useGroupCreation from '../hooks/useGroupCreation';
 import useGroupDeletion from '../hooks/useGroupDeletion';
@@ -26,8 +26,6 @@ import {failure,keepFailureOrder,isInvalidPreferences,type FeedbackError} from '
 import {errorCode,type AppError} from '../models/errors';
 import {inventoryAvailability} from '../models/inventoryAvailability';
 import type {Theme,ViewSettings} from '../models/view';
-
-const groupDeleteFeedbackId=(id:string)=>`group-delete-feedback-${id}`;
 
 const buildNumber=import.meta.env.VITE_BUILD_NUMBER;
 
@@ -46,9 +44,6 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   const [actionError,setActionError]=useState<ActionFailure|null>(null);
   const [selectFirstAfterRefresh,setSelectFirstAfterRefresh]=useState(false);
   const [searchCollapsed,setSearchCollapsed]=useState<Record<string,boolean>>({});
-  const addGroupButton=useRef<HTMLButtonElement>(null);
-  const groupNameInput=useRef<HTMLInputElement>(null);
-  const [editingGroups,setEditingGroups]=useState(false);
   const [sidebar,setSidebar]=useState(true);
   const onInventoryRefreshed=useCallback((hadMissingSandboxes:boolean)=>{
     setMessage('');
@@ -70,34 +65,12 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   const move=useSandboxMove(sandboxEditing);
   const dragAndDrop=useSandboxDragAndDrop(editing.disabled,move.moveToGroup);
   const groupCreation=useGroupCreation({...editing,addGroup:preferences.addGroup});
-  const {parent:parentGroup,error:groupCreateError,nameConflict}=groupCreation;
+  const {error:groupCreateError,nameConflict}=groupCreation;
   const groups=useMemo(()=>groupHierarchy(settings),[settings]);
   const groupDeletion=useGroupDeletion({...editing,removeGroup:preferences.removeGroup,groups,setFilter,setCollapsed,setSearchCollapsed});
-  const {pendingId:groupToDelete,errors:groupDeleteErrors,lastFailedId}=groupDeletion;
   const columns=useResizableColumns(sidebar,initialView.columns,ready,reportReadError);
-  const groupCreateInSidebar=sidebar&&!inventoryBlocked;
-  useEffect(()=>{
-    if(groupCreateError&&groupCreateInSidebar){
-      columns.appRef.current?.querySelector('#group-create-feedback')?.scrollIntoView({block:'nearest',inline:'nearest'});
-      if(nameConflict)groupNameInput.current?.focus();
-    }
-  },[groupCreateError,groupCreateInSidebar,nameConflict]);
-  useEffect(()=>{
-    if(lastFailedId&&sidebar){
-      columns.appRef.current?.querySelector(`[id="${groupDeleteFeedbackId(lastFailedId)}"]`)?.scrollIntoView({block:'nearest',inline:'nearest'});
-    }
-  },[groupDeleteErrors,lastFailedId,sidebar]);
   const rows=useMemo(()=>rowsFrom(items,settings),[items,settings]);
   const visible=useMemo(()=>filterRows(rows,filter,search,groups),[rows,filter,search,groups]);
-  const counts=useMemo(()=>{
-    const totals=new Map<string,number>();
-    for (const row of rows) {
-      for (const name of [row.group,...(groups.get(row.group)?.ancestors ?? [])]) {
-        totals.set(name,(totals.get(name) ?? 0)+1);
-      }
-    }
-    return totals;
-  },[rows,groups]);
   const sections=useMemo(()=>groupSections(groups,visible,filter,search),[groups,visible,filter,search]);
   const collapseState=search.trim()?searchCollapsed:collapsed;
   const setCollapseState=search.trim()?setSearchCollapsed:setCollapsed;
@@ -110,8 +83,6 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   },[visible,selected,selectFirstAfterRefresh,sections,collapseState]);
   const filterTitle=filter.kind==='group'?groupLabel(filter.group):filter.kind==='all'?'Alle Sandboxes':filter.kind==='favorites'?'Favoriten':'Ohne Gruppe';
   function groupLabel(id:string){return groups.get(id)?.path ?? '';}
-  const groupCount=(g:string)=>counts.get(g) ?? 0;
-  const running=rows.filter(r=>r.status.toLowerCase()==='running').length;
   async function perform(task:()=>Promise<void>,kind:'terminal'|'shell'|'clipboard',sandbox:string,commandKind?:'start'|'shell',previousError?:FeedbackError){
     if(busy)return;
     if(sandbox&&(kind==='terminal'||kind==='shell')&&isMissing(sandbox))return;
@@ -130,10 +101,6 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     themeState.restoreTheme(view.theme);
     columns.restoreSizes(view.columns);
   }
-  function toggleGroupForm(){
-    if(parentGroup===null)groupDeletion.cancel();
-    groupCreation.toggle(filter);
-  }
   function start(r:Row,kind:'start'|'shell'){void perform(async()=>{await api.launch(r.name,kind);setMessage(kind==='shell'?'Shellstart angefordert.':'Terminalstart angefordert.');},kind==='shell'?'shell':'terminal',r.name);}
   function copy(sandbox:string,kind:'start'|'shell',text:string){
     void perform(async()=>{await api.copy(text);setMessage('Kopiert.');},'clipboard',sandbox,kind);
@@ -142,15 +109,10 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     setSearch(value);
     setSearchCollapsed({});
   }
-  function nav(f:Filter){setFilter(f);updateSearch('');if(!groupCreateError&&!busy)groupCreation.cancel();groupDeletion.cancel();}
-  const groupFormProps={
-    inputRef:groupNameInput,name:groupCreation.name,busy,canSave:groupCreation.canSave,nameConflict,
-    onNameChange:groupCreation.changeName,onSave:groupCreation.save,
-    onCancel:()=>{
-      groupCreation.cancel();
-      addGroupButton.current?.focus();
-    },
-  };
+  function navigate(next:Filter){
+    setFilter(next);
+    updateSearch('');
+  }
   const notices:{id:string;error:FeedbackError;onRetry?:()=>void;retryLabel?:string;action?:FeedbackAction;compact?:boolean}[]=[];
   if(preferencesError)notices.push({id:'preferences-feedback',error:preferencesError,onRetry:()=>void preferences.retry(restoreView),retryLabel:'Erneut prüfen',
     action:isInvalidPreferences(preferencesError)?{
@@ -175,7 +137,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     error:missingInDetails&&row?.name===name?issue:{...issue,title:`${issue.title}: ${name}`},
     onRetry:refresh,retryLabel:'Liste aktualisieren'});
   if(groupCreateError)notices.push({id:'group-create-feedback',error:groupCreateError,onRetry:nameConflict?undefined:groupCreation.save});
-  for(const [groupId,issue] of groupDeleteErrors)notices.push({id:groupDeleteFeedbackId(groupId),error:issue,onRetry:()=>void groupDeletion.retry(groupId)});
+  for(const [groupId,issue] of groupDeletion.errors)notices.push({id:groupDeleteFeedbackId(groupId),error:issue,onRetry:()=>void groupDeletion.retry(groupId)});
   const organizationInDetails=Boolean(!inventoryHidden&&row&&preferencesLoaded);
   for(const [name,error] of organization.errors){
     notices.push({id:`organization-feedback-${name}`,
@@ -183,6 +145,9 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
       onRetry:()=>void organization.save(name)});
   }
   notices.sort((a,b)=>b.error.sequence-a.error.sequence);
+  function isSidebarNotice({id}:{id:string}){
+    return id.startsWith('group-delete-feedback-')||(id==='group-create-feedback'&&sidebar&&!inventoryBlocked);
+  }
   useStartupWindow(themeState.windowReady&&(!loading||notices.length>0));
   const feedbackError=notices.length>0;
   const feedbackSuccess=!feedbackError&&!refreshing&&!busy&&(Boolean(message)||updatedAt!==null);
@@ -193,48 +158,13 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   return <div ref={columns.appRef} style={columns.style} data-resizing={columns.resizing||undefined} data-sbx-unavailable={inventoryHidden||undefined} data-inventory-suspended={inventorySuspended||undefined} className={'app'+(!sidebar?' sidebar-hidden':'')+(columns.detailsBelow?' details-below':'')}>
     <Toolbar theme={theme} onToggleTheme={toggleTheme}
       onToggleSidebar={()=>setSidebar(current=>!current)} onRefresh={refresh}/>
-    <aside id="sidebar" className="sidebar" inert={inventorySuspended||undefined} aria-disabled={inventorySuspended||undefined}>
-      <button className={'nav '+(filter.kind==='all'?'active':'')} disabled={inventoryBlocked} onClick={()=>nav({kind:'all'})}><Layers size={17}/> Alle Sandboxes <span>{rows.length}</span></button>
-      <button className={'nav '+(filter.kind==='favorites'?'active':'')} disabled={inventoryBlocked} onClick={()=>nav({kind:'favorites'})}><Star size={17}/> Favoriten <span>{rows.filter(x=>x.favorite).length}</span></button>
-      <button className={'nav '+(filter.kind==='ungrouped'?'active':'')} disabled={inventoryBlocked} onClick={()=>nav({kind:'ungrouped'})} {...dragAndDrop.dropProps('')}><Box size={17}/> Ohne Gruppe <span>{groupCount('')}</span></button>
-      <div className="side-section groups-heading">GRUPPEN
-        <div className="group-actions">
-          <button className="icon-btn" title={editingGroups?'Bearbeitung beenden':'Gruppen bearbeiten'}
-            aria-label="Gruppen bearbeiten" aria-pressed={editingGroups}
-            disabled={!ready||busy||(!editingGroups&&!groups.size)}
-            onClick={()=>{setEditingGroups(!editingGroups);groupDeletion.cancel();}}><Pencil size={16}/></button>
-          <button ref={addGroupButton} className="icon-btn" title="Neue Gruppe" aria-label="Neue Gruppe" aria-expanded={parentGroup!==null}
-            disabled={!ready||busy} onClick={toggleGroupForm}><FolderPlus size={17}/></button>
-        </div>
-      </div>
-      {notices.filter(notice=>(groupCreateInSidebar&&notice.id==='group-create-feedback')||notice.id.startsWith('group-delete-feedback-')).map(notice=><Feedback key={notice.id} {...notice}
-        disabled={notice.id==='group-create-feedback'?!groupCreation.canSave:editing.disabled}/>)}
-      {parentGroup===''&&<GroupCreationForm {...groupFormProps} depth={0}/>}
-      {[...groups.values()].map(g=><Fragment key={g.id}>
-        <div className="sidebar-group">
-          <button title={g.path} aria-label={g.path} style={{paddingInlineStart:10+Math.min(g.ancestors.length,6)*12}}
-            className={'nav '+(filter.kind==='group'&&filter.group===g.id?'active':'')}
-            onClick={()=>nav({kind:'group',group:g.id})} {...dragAndDrop.dropProps(g.id)}>
-            <Folder size={17}/><span className="group-label">{g.name}</span><span>{groupCount(g.id)}</span>
-          </button>
-          {editingGroups&&<button className="icon-btn group-delete"
-            title={groupToDelete===g.id?'Erneut klicken, um Gruppe und Untergruppen zu löschen':'Gruppe löschen'}
-            aria-label={groupToDelete===g.id?`Löschen von ${g.path} und allen Untergruppen bestätigen`:`Gruppe ${g.path} löschen`}
-            data-confirm-delete={groupToDelete===g.id||undefined}
-            disabled={!ready||busy}
-            onBlur={()=>groupDeletion.cancel(g.id)}
-            onKeyDown={event=>{if(event.key==='Escape')groupDeletion.cancel();}}
-            onClick={()=>{groupCreation.cancel();groupDeletion.request(g.id);}}><Trash2 size={15}/></button>}
-        </div>
-        {parentGroup===g.id&&<GroupCreationForm {...groupFormProps} depth={g.ancestors.length+1}/>}
-      </Fragment>)}
-      {!settings.groups.length&&parentGroup===null&&<p className="side-empty">Noch keine Gruppen.</p>}
-      <div className="sidebar-foot"><span className="live-dot"/> {running} laufend <span>·</span> {rows.length} gesamt</div>
-    </aside>
+    <Sidebar rows={rows} groups={groups} filter={filter} onNavigate={navigate}
+      dropProps={dragAndDrop.dropProps} groupCreation={groupCreation} groupDeletion={groupDeletion}
+      notices={notices.filter(isSidebarNotice)} visible={sidebar} availability={availability} ready={ready} busy={busy}/>
     {sidebar&&<div className="column-resizer sidebar-resizer" {...columns.handleProps('sidebar')} inert={inventorySuspended||undefined} aria-disabled={inventorySuspended||undefined}/>}
     <main ref={columns.mainRef} className="main"><div className="heading"><div><h1>{inventoryHidden?'Alle Sandboxes':filterTitle}</h1><p>{visible.length} / {rows.length}</p></div></div>
       {!inventoryHidden&&<div className="search" inert={inventorySuspended||undefined} aria-disabled={inventorySuspended||undefined}><Search size={18}/><input aria-label="Sandboxes suchen" placeholder="Suchen …" value={search} onChange={e=>updateSearch(e.target.value)}/>{search&&<button onClick={()=>updateSearch('')} className="icon-btn" title="Suche löschen" aria-label="Suche löschen">×</button>}</div>}
-      {notices.filter(notice=>!notice.id.startsWith('group-delete-feedback-')&&(notice.id!=='action-feedback'||!actionInDetails)&&!(organizationInDetails&&notice.id===`organization-feedback-${row?.name}`)&&!(missingInDetails&&notice.id===missingFeedbackId(row!.name))&&!(groupCreateInSidebar&&notice.id==='group-create-feedback')).map(notice=><Feedback key={notice.id} {...notice} disabled={notice.id==='inventory-feedback'||notice.id.startsWith('sandbox-missing-feedback-')?refreshing:busy||(notice.id==='action-feedback'&&inventoryBlocked)||((notice.id==='move-feedback'||notice.id.startsWith('organization-feedback-'))&&editing.disabled)||(notice.id==='group-create-feedback'&&!groupCreation.canSave)}/>)}
+      {notices.filter(notice=>!isSidebarNotice(notice)&&(notice.id!=='action-feedback'||!actionInDetails)&&!(organizationInDetails&&notice.id===`organization-feedback-${row?.name}`)&&!(missingInDetails&&notice.id===missingFeedbackId(row!.name))).map(notice=><Feedback key={notice.id} {...notice} disabled={notice.id==='inventory-feedback'||notice.id.startsWith('sandbox-missing-feedback-')?refreshing:busy||(notice.id==='action-feedback'&&inventoryBlocked)||((notice.id==='move-feedback'||notice.id.startsWith('organization-feedback-'))&&editing.disabled)||(notice.id==='group-create-feedback'&&!groupCreation.canSave)}/>)}
       {loading&&<p className="empty">Sandboxes werden geladen …</p>}
       {!loading&&!sections.length&&!error&&<div className="empty"><Box size={30}/><h3>{search?'Keine Treffer':'Keine Sandboxes'}</h3></div>}
       <SandboxList sections={sections} selected={selected} collapsed={collapseState}
