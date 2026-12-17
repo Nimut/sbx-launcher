@@ -1,11 +1,12 @@
 /// <reference types="vite/client" />
 import {Fragment,useCallback,useEffect,useMemo,useRef,useState,type DragEvent,type FormEvent} from 'react';
-import {Box,Layers,Star,Folder,FolderPlus,Search,Terminal,Copy,ArrowUpRight,Check,Pencil,Trash2,AlertCircle,CheckCircle2} from 'lucide-react';
+import {Box,Layers,Star,Folder,FolderPlus,Search,Terminal,ArrowUpRight,Check,Pencil,Trash2,AlertCircle,CheckCircle2} from 'lucide-react';
 import {version} from '../../backend/tauri.conf.json';
 import appConfig from '../../app-config.json' with {type:'json'};
 import * as api from '../services/sbxApi';
-import {command,createGroup,deleteGroup,emptySettings,filterRows,firstVisibleSandbox,groupHierarchy,groupNameExists,groupSections,moveSandbox,rowsFrom,sandboxTitle,settingsFromSnapshot,type Entry,type Filter,type Row,type Settings} from '../models/sandbox';
+import {createGroup,deleteGroup,emptySettings,filterRows,firstVisibleSandbox,groupHierarchy,groupNameExists,groupSections,moveSandbox,rowsFrom,sandboxTitle,settingsFromSnapshot,type Entry,type Filter,type Row,type Settings} from '../models/sandbox';
 
+import CommandField from '../components/CommandField';
 import SandboxEditor from '../components/SandboxEditor';
 import SandboxList from '../components/SandboxList';
 import SandboxStatus from '../components/SandboxStatus';
@@ -50,7 +51,6 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   const [searchCollapsed,setSearchCollapsed]=useState<Record<string,boolean>>({});
   const addGroupButton=useRef<HTMLButtonElement>(null);
   const groupNameInput=useRef<HTMLInputElement>(null);
-  const startCommandInput=useRef<HTMLInputElement>(null),shellCommandInput=useRef<HTMLInputElement>(null);
   const [busy,setBusy]=useState(false);
   const [newGroup,setNewGroup]=useState(''),[parentGroup,setParentGroup]=useState<string|null>(null);
   const [editingGroups,setEditingGroups]=useState(false);
@@ -113,11 +113,6 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   const collapseState=search.trim()?searchCollapsed:collapsed;
   const setCollapseState=search.trim()?setSearchCollapsed:setCollapsed;
   const row=rows.find(r=>r.name===selected);
-  useEffect(()=>{
-    if(inventoryBlocked||actionError?.error.id!=='clipboard'||actionError.sandbox!==selected)return;
-    const input=actionError.commandKind==='shell'?shellCommandInput.current:startCommandInput.current;
-    input?.focus();input?.select();
-  },[actionError,selected,inventoryBlocked]);
   useEffect(()=>{
     if(selectFirstAfterRefresh||!visible.some(r=>r.name===selected)){
       setSelected(firstVisibleSandbox(sections,collapseState)?.name??'');
@@ -300,7 +295,9 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     };
   }
   function start(r:Row,kind:'start'|'shell'){void perform(async()=>{await api.launch(r.name,kind);setMessage(kind==='shell'?'Shellstart angefordert.':'Terminalstart angefordert.');},kind==='shell'?'shell':'terminal',r.name);}
-  function copy(r:Row,kind:'start'|'shell'){void perform(async()=>{await api.copy(command(r.name,kind));setMessage('Kopiert.');},'clipboard',r.name,kind);}
+  function copy(sandbox:string,kind:'start'|'shell',text:string){
+    void perform(async()=>{await api.copy(text);setMessage('Kopiert.');},'clipboard',sandbox,kind);
+  }
   function updateSearch(value:string){
     setSearch(value);
     setSearchCollapsed({});
@@ -337,6 +334,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   const actionInDetails=Boolean(!inventoryHidden&&actionError?.sandbox&&actionError.sandbox===row?.name);
   const terminalFeedbackAboveButtons=actionInDetails&&(actionError?.error.id==='terminal'||actionError?.error.id==='shell');
   const compactClipboardFeedback=actionError?.error.id==='clipboard';
+  const copyFailure=actionInDetails&&compactClipboardFeedback?actionError:null;
   if(actionError)notices.push({id:'action-feedback',
     error:compactClipboardFeedback&&!actionInDetails?{...actionError.error,title:`${actionError.error.title}: ${actionError.sandbox} (${actionError.commandKind==='shell'?'Shell-Befehl':'Startbefehl'})`}:actionError.error,
     onRetry:compactClipboardFeedback?undefined:actionError.retry,compact:compactClipboardFeedback});
@@ -433,8 +431,10 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
       {missingInDetails&&<Feedback id={missingFeedbackId(row.name)} error={missingInDetails} onRetry={refresh} retryLabel="Liste aktualisieren" disabled={refreshing}/>}
       {<div className="launch-buttons"><button disabled={busy||Boolean(missingInDetails)} className="primary" onClick={()=>start(row,'start')}><Terminal size={17}/> Öffnen <ArrowUpRight size={15}/></button><button disabled={busy||Boolean(missingInDetails)} onClick={()=>start(row,'shell')}>Linux-Shell</button></div>}
       {!terminalFeedbackAboveButtons&&actionInDetails&&actionError&&<Feedback id="action-feedback" error={actionError.error} compact={compactClipboardFeedback} onRetry={compactClipboardFeedback?undefined:actionError.retry} disabled={busy}/>}
-      <label className="command-label">Startbefehl</label><div className="command"><input ref={startCommandInput} readOnly aria-label="Startbefehl" aria-describedby={actionInDetails&&compactClipboardFeedback&&actionError?.commandKind==='start'?'action-feedback':undefined} value={command(row.name)} onFocus={e=>e.target.select()}/><button title="Startbefehl kopieren" aria-label="Startbefehl kopieren" disabled={busy} onClick={()=>copy(row,'start')}><Copy size={16}/></button></div>
-      <label className="command-label">Shell-Befehl</label><div className="command"><input ref={shellCommandInput} readOnly aria-label="Shell-Befehl" aria-describedby={actionInDetails&&compactClipboardFeedback&&actionError?.commandKind==='shell'?'action-feedback':undefined} value={command(row.name,'shell')} onFocus={e=>e.target.select()}/><button title="Shell-Befehl kopieren" aria-label="Shell-Befehl kopieren" disabled={busy} onClick={()=>copy(row,'shell')}><Copy size={16}/></button></div>
+      {(['start','shell'] as const).map(kind=><CommandField key={kind} sandbox={row.name} kind={kind}
+        disabled={busy} suspended={inventorySuspended}
+        copyError={copyFailure?.commandKind===kind?copyFailure.error:undefined}
+        onCopy={text=>copy(row.name,kind,text)}/>)}
       {preferencesLoaded?<SandboxEditor key={row.name} row={row} groups={[...groups.values()]} disabled={busy||!ready||inventoryBlocked}
         draft={organizationDraft(row.name)} error={organizationErrors.get(row.name)}
         onDraftChange={entry=>setOrganizationDrafts(current=>new Map(current).set(row.name,{entry,group:row.group}))}
