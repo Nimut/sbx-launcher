@@ -6,7 +6,7 @@ import {saveViewPreferences} from '../services/sbxApi';
 import {applyTheme} from '../services/theme';
 import {failure,keepFailureOrder,type FeedbackError} from '../models/feedback';
 
-export default function useTheme(initialTheme:Theme, persist:boolean, initialThemeSave?:Promise<void>) {
+export default function useTheme(initialTheme:Theme, persist:boolean, reportReadError:(cause:unknown)=>void, initialThemeSave?:Promise<void>) {
   const [theme,setTheme] = useState(initialTheme);
   const [storageError,setStorageError] = useState<FeedbackError|null>(null);
   const latestSave = useRef(initialThemeSave);
@@ -37,12 +37,13 @@ export default function useTheme(initialTheme:Theme, persist:boolean, initialThe
       if (latestSave.current!==save) return;
       const issue=failure('theme',error);
       setStorageError(previous=>keepFailureOrder(issue,previous));
+      reportReadError(error);
     });
   }
 
   useEffect(()=>{
     if (initialThemeSave) trackSave(initialThemeSave);
-  },[initialThemeSave]);
+  },[initialThemeSave,reportReadError]);
 
   function persistTheme(next:Theme) {
     if (!persist) return;

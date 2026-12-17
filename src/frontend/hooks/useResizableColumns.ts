@@ -18,7 +18,7 @@ function fitWidths(preferred:Widths, available:number, sidebar:boolean, below:bo
   return {sidebar:preferred.sidebar-leftReduction,details:preferred.details-(excess-leftReduction)};
 }
 
-export default function useResizableColumns(sidebar:boolean,initial:ColumnSizes|undefined,persist:boolean) {
+export default function useResizableColumns(sidebar:boolean,initial:ColumnSizes|undefined,persist:boolean,reportReadError:(cause:unknown)=>void) {
   const appRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLElement>(null);
   const drag = useRef<{side:Side;pointerId:number;position:number;size:number;horizontal:boolean;original:ColumnSizes}|null>(null);
@@ -79,6 +79,7 @@ export default function useResizableColumns(sidebar:boolean,initial:ColumnSizes|
         .catch(error=>{
           const issue=failure('columns',error);
           setError(previous=>keepFailureOrder(issue,previous));
+          reportReadError(error);
         });
     }
   }

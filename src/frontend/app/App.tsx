@@ -4,7 +4,7 @@ import {Box,Layers,Star,Folder,FolderPlus,Search,Terminal,ArrowUpRight,Check,Pen
 import {version} from '../../backend/tauri.conf.json';
 import appConfig from '../../app-config.json' with {type:'json'};
 import * as api from '../services/sbxApi';
-import {createGroup,deleteGroup,emptySettings,filterRows,firstVisibleSandbox,groupHierarchy,groupNameExists,groupSections,moveSandbox,rowsFrom,sandboxTitle,settingsFromSnapshot,type Entry,type Filter,type Row,type Settings} from '../models/sandbox';
+import {createGroup,deleteGroup,filterRows,firstVisibleSandbox,groupHierarchy,groupNameExists,groupSections,moveSandbox,rowsFrom,sandboxTitle,type Entry,type Filter,type Row,type Settings} from '../models/sandbox';
 
 import CommandField from '../components/CommandField';
 import SandboxEditor from '../components/SandboxEditor';
@@ -12,12 +12,13 @@ import SandboxList from '../components/SandboxList';
 import SandboxStatus from '../components/SandboxStatus';
 import Toolbar from '../components/Toolbar';
 import useInventory from '../hooks/useInventory';
+import usePreferences from '../hooks/usePreferences';
 import useResizableColumns from '../hooks/useResizableColumns';
 import useTheme from '../hooks/useTheme';
 import useStartupWindow from '../hooks/useStartupWindow';
 import Feedback,{type FeedbackAction} from '../components/Feedback';
-import {failure,keepFailureOrder,nextFailureSequence,isInvalidPreferences,isPreferencesReadError,type FailureKind,type FeedbackError} from '../models/feedback';
-import {appError,errorCode,type AppError} from '../models/errors';
+import {failure,keepFailureOrder,isInvalidPreferences,type FailureKind,type FeedbackError} from '../models/feedback';
+import {errorCode,type AppError} from '../models/errors';
 import {inventoryAvailability} from '../models/inventoryAvailability';
 import type {Theme,ViewSettings} from '../models/view';
 
@@ -31,16 +32,14 @@ type ActionFailure = {error:FeedbackError;retry?:()=>void;sandbox?:string;comman
 type OrganizationDraft = {entry:Entry;group:string};
 
 export default function App({settings:initialSettings,initialView,initialTheme,preferencesError:initialPreferencesError,initialThemeSave}:AppProps){
-  const [preferencesLoaded,setPreferencesLoaded]=useState(initialSettings!==null);
-  const [preferencesError,setPreferencesErrorValue]=useState<AppError|null>(initialPreferencesError??null);
-  const [preferencesErrorSequence,setPreferencesErrorSequence]=useState(()=>initialPreferencesError?nextFailureSequence():0);
-  const [recreateError,setRecreateError]=useState<FeedbackError|null>(null);
-  const ready = preferencesLoaded&&!preferencesError;
-  const themeState=useTheme(initialTheme,ready,initialThemeSave);
+  const [busy,setBusy]=useState(false);
+  const [message,setMessage]=useState('');
+  const preferences=usePreferences({initialSettings,initialError:initialPreferencesError,busy,setBusy,setMessage});
+  const {settings,loaded:preferencesLoaded,ready,error:preferencesError,recreateError,reportReadError}=preferences;
+  const themeState=useTheme(initialTheme,ready,reportReadError,initialThemeSave);
   const {theme,toggleTheme,errors:themeErrors}=themeState;
-  const [settings,setSettings]=useState(initialSettings ?? emptySettings);
   const [filter,setFilter]=useState<Filter>({kind:'all'}),[search,setSearch]=useState(''),[selected,setSelected]=useState('');
-  const [collapsed,setCollapsed]=useState<Record<string,boolean>>({}),[message,setMessage]=useState('');
+  const [collapsed,setCollapsed]=useState<Record<string,boolean>>({});
   const [actionError,setActionError]=useState<ActionFailure|null>(null);
   const [selectFirstAfterRefresh,setSelectFirstAfterRefresh]=useState(false);
   const [groupCreateError,setGroupCreateError]=useState<FeedbackError|null>(null);
@@ -51,17 +50,12 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   const [searchCollapsed,setSearchCollapsed]=useState<Record<string,boolean>>({});
   const addGroupButton=useRef<HTMLButtonElement>(null);
   const groupNameInput=useRef<HTMLInputElement>(null);
-  const [busy,setBusy]=useState(false);
   const [newGroup,setNewGroup]=useState(''),[parentGroup,setParentGroup]=useState<string|null>(null);
   const [editingGroups,setEditingGroups]=useState(false);
   const [groupToDelete,setGroupToDelete]=useState<string|null>(null);
   const [draggedSandbox,setDraggedSandbox]=useState<Row|null>(null);
   const [dropTarget,setDropTarget]=useState<string|null>(null);
   const [sidebar,setSidebar]=useState(true);
-  function setPreferencesError(value:AppError|null){
-    const sequence=value?nextFailureSequence():0;
-    setPreferencesErrorValue(value);setPreferencesErrorSequence(previous=>value?previous||sequence:0);
-  }
   const onInventoryRefreshed=useCallback((hadMissingSandboxes:boolean)=>{
     setMessage('');
     if(hadMissingSandboxes)setSelectFirstAfterRefresh(true);
@@ -76,7 +70,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   const inventoryBlocked=availability!=='available';
   const inventoryHidden=availability==='unavailable';
   const inventorySuspended=availability==='suspended';
-  const columns=useResizableColumns(sidebar,initialView.columns,ready);
+  const columns=useResizableColumns(sidebar,initialView.columns,ready,reportReadError);
   const groupCreateInSidebar=sidebar&&!inventoryBlocked;
   useEffect(()=>{
     if(groupCreateError&&groupCreateInSidebar){
@@ -89,14 +83,6 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
       columns.appRef.current?.querySelector(`[id="${groupDeleteFeedbackId(groupDeleteFocus.current)}"]`)?.scrollIntoView({block:'nearest',inline:'nearest'});
     }
   },[groupDeleteErrors,sidebar]);
-  const reportedReadErrors=useRef(new WeakSet<FeedbackError>());
-  useEffect(()=>{
-    for(const entry of [columns.error,...themeErrors]){
-      if(!entry||(!isPreferencesReadError(entry)&&!isInvalidPreferences(entry))||reportedReadErrors.current.has(entry))continue;
-      reportedReadErrors.current.add(entry);
-      setPreferencesError({code:entry.code,message:entry.details});
-    }
-  },[columns.error,themeErrors]);
   const rows=useMemo(()=>rowsFrom(items,settings),[items,settings]);
   const groups=useMemo(()=>groupHierarchy(settings),[settings]);
   const visible=useMemo(()=>filterRows(rows,filter,search,groups),[rows,filter,search,groups]);
@@ -130,17 +116,13 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     setBusy(true);setMessage('');setActionError(null);
     try{await task();}
     catch(e){
-      if(kind==='save'&&(isInvalidPreferences(e)||isPreferencesReadError(e)))setPreferencesError(appError(e));
-      else{
-        const issue=keepFailureOrder(failure(kind,e),previous);
-        if(issue.id==='sandbox-missing'&&sandbox){
-          rememberMissing(sandbox,issue);
-        }else setActionError({error:issue,retry:()=>void perform(task,kind,sandbox,commandKind,issue),sandbox,commandKind});
-      }
+      const issue=keepFailureOrder(failure(kind,e),previous);
+      if(issue.id==='sandbox-missing'&&sandbox){
+        rememberMissing(sandbox,issue);
+      }else setActionError({error:issue,retry:()=>void perform(task,kind,sandbox,commandKind,issue),sandbox,commandKind});
     }
     finally{setBusy(false);}
   }
-  async function persist(next:Settings){await api.savePreferences(next);setSettings(next);setMessage('Gespeichert.');}
   function organizationDraft(name:string):Entry|undefined{
     const draft=organizationDrafts.get(name);
     if(!draft)return;
@@ -153,42 +135,21 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     setBusy(true);setMessage('');
     setOrganizationDrafts(current=>new Map(current).set(name,{entry,group:settings.entries[name]?.group??''}));
     try{
-      await persist({...settings,entries:{...settings.entries,[name]:entry}});
+      if(!await preferences.save({...settings,entries:{...settings.entries,[name]:entry}}))return;
       setOrganizationErrors(current=>{const next=new Map(current);next.delete(name);return next;});
       setOrganizationDrafts(current=>{
         if(current.get(name)?.entry!==entry)return current;
         const next=new Map(current);next.delete(name);return next;
       });
     }catch(e){
-      if(isInvalidPreferences(e)||isPreferencesReadError(e))setPreferencesError(appError(e));
-      else{
-        const issue=failure('organization',e);
-        setOrganizationErrors(current=>new Map(current).set(name,keepFailureOrder(issue,current.get(name))));
-      }
+      const issue=failure('organization',e);
+      setOrganizationErrors(current=>new Map(current).set(name,keepFailureOrder(issue,current.get(name))));
     }
     finally{setBusy(false);}
   }
-  async function retryPreferences(){
-    if(busy)return;
-    setBusy(true);setRecreateError(null);
-    try{
-      const {view,...loaded}=await api.loadPreferences();
-      themeState.restoreTheme(view.theme);
-      columns.restoreSizes(view.columns);
-      setSettings(loaded);setPreferencesLoaded(true);setPreferencesError(null);setMessage('Einstellungen geladen.');
-    }catch(e){setPreferencesError(appError(e,'PREFERENCES_READ'));}
-    finally{setBusy(false);}
-  }
-  async function recreatePreferences(){
-    if(busy)return;
-    const previous=recreateError;
-    setBusy(true);setRecreateError(null);
-    const snapshot=settingsFromSnapshot(items,settings);
-    try{
-      await api.recreatePreferences(snapshot,{theme,columns:columns.sizes});
-      setSettings(snapshot);setPreferencesLoaded(true);setPreferencesError(null);setMessage('Einstellungen neu erstellt.');
-    }catch(e){setRecreateError(keepFailureOrder(failure('recreate',e),previous));}
-    finally{setBusy(false);}
+  function restoreView(view:ViewSettings){
+    themeState.restoreTheme(view.theme);
+    columns.restoreSizes(view.columns);
   }
   function cancelGroupForm(){
     setNewGroup('');
@@ -218,14 +179,10 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     }
     setBusy(true);setMessage('');
     try{
-      await persist(createGroup(settings,name,parentGroup));
-      cancelGroupForm();
+      if(await preferences.save(createGroup(settings,name,parentGroup)))cancelGroupForm();
     }catch(e){
-      if(isInvalidPreferences(e)||isPreferencesReadError(e))setPreferencesError(appError(e));
-      else{
-        const issue=failure('group-create',e);
-        setGroupCreateError(previous=>keepFailureOrder(issue,previous));
-      }
+      const issue=failure('group-create',e);
+      setGroupCreateError(previous=>keepFailureOrder(issue,previous));
     }
     finally{setBusy(false);}
   }
@@ -244,7 +201,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     }
     setBusy(true);setMessage('');
     try{
-      await persist(next);
+      if(!await preferences.save(next))return;
       setGroupDeleteErrors(current=>new Map([...current].filter(([id])=>remaining.has(id))));
       setFilter(current=>current.kind==='group'&&!remaining.has(current.group)
         ? parent&&remaining.has(parent) ? {kind:'group',group:parent} : {kind:'all'}
@@ -252,12 +209,9 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
       setCollapsed(keepRemaining);
       setSearchCollapsed(keepRemaining);
     }catch(e){
-      if(isInvalidPreferences(e)||isPreferencesReadError(e))setPreferencesError(appError(e));
-      else{
-        const issue=failure('group-delete',e);
-        groupDeleteFocus.current=groupId;
-        setGroupDeleteErrors(current=>new Map(current).set(groupId,keepFailureOrder({...issue,title:`${issue.title}: ${groupLabel(groupId)}`},current.get(groupId))));
-      }
+      const issue=failure('group-delete',e);
+      groupDeleteFocus.current=groupId;
+      setGroupDeleteErrors(current=>new Map(current).set(groupId,keepFailureOrder({...issue,title:`${issue.title}: ${groupLabel(groupId)}`},current.get(groupId))));
     }
     finally{setBusy(false);}
   }
@@ -290,7 +244,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
         event.preventDefault();
         endSandboxDrag();
         const next=moveSandbox(settings,draggedSandbox.name,group);
-        if(next!==settings)void perform(()=>persist(next));
+        if(next!==settings)void perform(async()=>{await preferences.save(next);});
       },
     };
   }
@@ -322,9 +276,9 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     </form>;
   }
   const notices:{id:string;error:FeedbackError;onRetry?:()=>void;retryLabel?:string;action?:FeedbackAction;compact?:boolean}[]=[];
-  if(!ready)notices.push({id:'preferences-feedback',error:failure('preferences',preferencesError,{sequence:preferencesErrorSequence}),onRetry:()=>void retryPreferences(),retryLabel:'Erneut prüfen',
+  if(preferencesError)notices.push({id:'preferences-feedback',error:preferencesError,onRetry:()=>void preferences.retry(restoreView),retryLabel:'Erneut prüfen',
     action:isInvalidPreferences(preferencesError)?{
-      label:'Einstellungen neu erstellen',onClick:()=>void recreatePreferences(),
+      label:'Einstellungen neu erstellen',onClick:()=>void preferences.recreate(items,{theme,columns:columns.sizes}),
       description:'Bereits geladene Gruppen, Favoriten, Anzeigenamen und Hinweise sowie die aktuelle Darstellung werden übernommen.',
     }:undefined});
   if(recreateError)notices.push({id:'preferences-create-feedback',error:recreateError});
