@@ -116,9 +116,9 @@ function SidebarContent({
         <button className="icon-btn" title={editingGroups?'Bearbeitung beenden':'Gruppen bearbeiten'}
           aria-label="Gruppen bearbeiten" aria-pressed={editingGroups}
           disabled={groupActionsDisabled||(!editingGroups&&!groups.size)}
-          onClick={()=>{setEditingGroups(!editingGroups);groupDeletion.cancel();}}><Pencil size={16}/></button>
+          onClick={()=>{setEditingGroups(!editingGroups);groupDeletion.cancel();}}><Pencil size={18}/></button>
         <button ref={addGroupButton} className="icon-btn" title="Neue Gruppe" aria-label="Neue Gruppe" aria-expanded={parentGroup!==null}
-          disabled={groupActionsDisabled} onClick={toggleGroupForm}><FolderPlus size={17}/></button>
+          disabled={groupActionsDisabled} onClick={toggleGroupForm}><FolderPlus size={18}/></button>
       </div>
     </div>
     {notices.map(notice=><Feedback key={notice.id} {...notice}/>)}
@@ -137,7 +137,7 @@ function SidebarContent({
           disabled={groupActionsDisabled}
           onBlur={()=>groupDeletion.cancel(g.id)}
           onKeyDown={event=>{if(event.key==='Escape')groupDeletion.cancel();}}
-          onClick={()=>{groupCreation.cancel();groupDeletion.request(g.id);}}><Trash2 size={15}/></button>}
+          onClick={()=>{groupCreation.cancel();groupDeletion.request(g.id);}}><Trash2 size={18}/></button>}
       </div>
       {parentGroup===g.id&&<GroupCreationForm {...groupFormProps} depth={g.ancestors.length+1}/>}
     </Fragment>)}

@@ -905,6 +905,25 @@ test('Beim Einklappen bleibt der Schalter mittig im 42-Pixel-Streifen und die ge
   await assertHealthyPage(page,{theme,runtimeErrors});
 });
 
+test('Gruppenaktionen sind am rechten Rand des Seitenleistenschalters ausgerichtet',async({page,baseURL},testInfo)=>{
+  const theme=testInfo.project.name;
+  const runtimeErrors=await openApp(page,{url:baseURL,theme});
+  const panel=page.getByRole('complementary',{name:'Sandboxes'});
+  const iconRight=button=>button.locator('svg').evaluate(icon=>icon.getBoundingClientRect().right);
+  const toggle=panel.getByRole('button',{name:'Seitenleiste umschalten'});
+  const add=panel.getByRole('button',{name:'Neue Gruppe'});
+  await panel.getByRole('button',{name:'Gruppen bearbeiten'}).click();
+  for(const width of [1180,800]){
+    await page.setViewportSize({width,height:width===800?520:780});
+    await add.click();
+    await panel.getByRole('textbox',{name:'Gruppenname'}).press('Escape');
+    const right=await iconRight(toggle);
+    expect(await iconRight(add)).toBe(right);
+    for(const remove of await panel.locator('.group-delete').all())expect(await iconRight(remove)).toBe(right);
+  }
+  await assertHealthyPage(page,{theme,runtimeErrors});
+});
+
 test('Im schmalen Fenster bleibt die bevorzugte Detailbreite beim Ändern der Seitenleiste erhalten',async({page,baseURL},testInfo)=>{
   const wide={width:1180,height:780};
   const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario:{viewport:wide}});
