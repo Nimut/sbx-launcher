@@ -1,5 +1,5 @@
 import type {DragEvent} from 'react';
-import {Box,ChevronDown,ChevronRight,Folder,Star} from 'lucide-react';
+import {Box,ChevronDown,ChevronRight,Star} from 'lucide-react';
 import {isSectionExpanded,sandboxTitle,type GroupSection,type Row} from '../models/sandbox';
 import SandboxStatus from './SandboxStatus';
 
@@ -22,12 +22,13 @@ export default function SandboxList({
 }:SandboxListProps) {
   function renderSection(section:GroupSection,depth:number) {
     const {id,name,rows,children,count}=section;
+    const label=name||'Ohne Gruppe';
     const expanded=isSectionExpanded(id,collapsed);
     return <section key={id} className="group-section">
       <button className="section-title" aria-expanded={expanded} onClick={()=>onCollapseChange(id,expanded)}>
         {expanded?<ChevronDown size={16}/>:<ChevronRight size={16}/>}
-        <Folder size={16}/>
-        <span className="section-label">{name||'Ohne Gruppe'}</span>
+        <span className="section-label" title={label}>{label}</span>
+        <span className="section-rule" aria-hidden="true"/>
         <span className="count">{count}</span>
       </button>
       {expanded&&<div className="section-content" data-deep={depth>=5 || undefined}>

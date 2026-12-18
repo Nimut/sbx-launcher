@@ -178,16 +178,34 @@ html, body {
 .group-delete { flex-shrink: 0; color: var(--muted); }
 .group-delete[data-confirm-delete] { background: #882e35; color: #fff; }
 .group-delete[data-confirm-delete]:hover:not(:disabled) { background: #a63c45; }
-.group-section { border: 1px solid var(--border); border-radius: 8px; background: var(--panel); }
-.group-section>.section-title { padding: 8px; text-align: left; }
+.group-section>.section-title {
+  /* Let sandbox rows determine the intrinsic list width, even with long group names. */
+  contain: inline-size;
+  padding: 6px 0;
+  text-align: left;
+  font-size: 13px;
+  letter-spacing: normal;
+}
 .section-title svg { flex-shrink: 0; }
-.section-label { white-space: nowrap; }
-.section-content { padding: 0 6px; }
-.section-content:not(:empty) { padding-bottom: 6px; }
+.section-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.section-rule { flex: 1 0 12px; height: 1px; margin-inline: 5px; background: var(--border); }
+.section-title .count {
+  flex: none;
+  min-width: 22px;
+  padding-inline: 6px;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--section-text) 12%, var(--panel));
+  color: var(--section-text);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 18px;
+  text-align: center;
+}
+/* Indent only the leading edge so nested counts stay aligned. */
+.section-content:not([data-deep])>.group-section { padding-inline-start: 16px; }
 .section-content>.group-section { margin: 4px 0 6px; }
 .section-content>.sandbox:last-child { margin-bottom: 0; }
-
-.section-content[data-deep] { padding-inline: 0; }
 
 /* Preserve the intrinsic list width while the outer columns are resized. */
 .list { min-width: max-content; }
