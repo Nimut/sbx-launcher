@@ -1,4 +1,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+mod about;
 mod commands;
 mod config;
 mod error;
@@ -30,6 +31,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             commands::show_main_window,
             commands::inventory,
+            commands::system_info,
+            commands::third_party_licenses,
             commands::select_host_directory,
             commands::create_sandbox,
             commands::load_preferences,

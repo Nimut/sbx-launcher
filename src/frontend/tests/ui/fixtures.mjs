@@ -53,6 +53,12 @@ export function installFixtures({theme,fixtures,options={}}) {
   window.isTauri=true;
   window.__TAURI_INTERNALS__={metadata:{currentWindow:{label:'main'},currentWebview:{label:'main'}},invoke:async(command,args={})=>{
     state.calls.push(command);state.requests.push({command,args:structuredClone(args)});
+    if(command==='system_info'||command==='third_party_licenses'){
+      if(state.failures[command])reject({code:'INTERNAL',message:'Unavailable'});
+      if(command==='system_info'&&state.failures.inventory==='missing')
+        return {...fixtures.responses.system_info,sbxVersion:null,sbxPath:null};
+      return fixtures.responses[command];
+    }
     if(command==='load_preferences'){
       if(state.preferencesLoading)await new Promise(resolve=>{state.finishPreferencesLoading=()=>{state.preferencesLoading=false;resolve();};});
       if(state.failures.preferences)reject(fixtures.errors.load_preferences[state.failures.preferences]);

@@ -1,9 +1,8 @@
-use super::{validate_settings, validate_view, Preferences, ViewChanges, ViewSettings};
+use super::{validate_settings, validate_view, Preferences, ViewChanges, ViewSettings, SETTINGS_FILE};
 use crate::{error::{AppError, ErrorCode, Result}, models::{valid_name, Entry, Settings}};
 use serde::Serialize;
 use std::{fs, io::Write, path::Path, sync::Mutex};
 
-const SETTINGS_FILE: &str = "settings.json";
 static SETTINGS_LOCK: Mutex<()> = Mutex::new(());
 
 fn read_json<T: serde::de::DeserializeOwned>(dir: &Path, name: &str) -> Result<Option<T>> {

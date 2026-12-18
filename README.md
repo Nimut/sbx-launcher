@@ -60,6 +60,17 @@ Breiten zurück. Der Listenbereich bleibt mindestens so breit, dass seine sichtb
 Zeilenumbruch erscheinen. Falls nötig, kannst du horizontal scrollen. Die fokussierten Trennlinien lassen sich auch
 mit den Pfeiltasten verschieben; ein Doppelklick setzt die jeweilige Größe auf ihren Standardwert zurück.
 
+## Systeminformationen und Drittanbieterlizenzen
+
+Klicke unten rechts auf die Versionsnummer, um Systeminformationen für einen Fehlerbericht zu öffnen.
+„Kopieren“ übernimmt die Diagnosewerte einschließlich eines aktuellen Fehlercodes. Lokale Pfade kannst du
+separat einblenden. Sie bleiben beim Kopieren außen vor. Das Öffnen löst keine weitere SBX-Abfrage aus.
+
+Darunter findest du die Drittanbieterlizenzen in alphabetischer Reihenfolge. Suche nach Paketname, Version
+oder Lizenz und klappe einen Eintrag auf, um die Quelladresse und die mitgelieferten Lizenztexte zu sehen.
+Bei einer Lizenzwahl zeigt der Launcher die für diesen Build gewählte Lizenz an. Für manche kompilierten
+Pakete genügt die Angabe von Paket, Version, Lizenz und Quelle.
+
 ## Sandboxes öffnen und finden
 
 Ein Doppelklick auf eine Sandbox oder ein Klick auf **Öffnen** startet `sbx run --name NAME`. Über **Linux-Shell**
@@ -158,6 +169,10 @@ Rust und Frontend lesen die benötigten Werte aus dieser Datei. Die Konfiguratio
 
 Mit `npm run tauri build -- --bundles nsis -- --locked` erstellst du die Windows-Anwendung und den Installer. Die EXE
 liegt unter `target/release/sbx-launcher.exe`, der Installer unter `target/release/bundle/nsis/`.
+
+Beim Rust-Build ermittelt `src/tooling/licenses.mjs` die npm-Laufzeitpakete und die Rust-Abhängigkeiten für
+die Zielplattform. Führe deshalb auch vor dem ersten `cargo test` ein `npm ci` aus. Fehlende Lizenztexte aus
+den jeweiligen Quellprojekten liegen unter `src/tooling/licenses/`. Die App enthält den erzeugten Katalog.
 
 Die CI verwendet `npm ci` und Cargo mit `--locked`, damit die Builds die in den Lockdateien festgelegten
 Abhängigkeiten verwenden. GitHub Actions speichert npm-Downloads und bereits kompilierte Rust-Abhängigkeiten

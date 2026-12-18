@@ -1,6 +1,21 @@
 {
   "clock": "2026-12-12T10:30:00.000Z",
   "responses": {
+    "system_info": {
+      "os": "Windows NT 10.0.26100.3476", "arch": "x86_64", "cpus": 12,
+      "tauri": "2.11.0", "webview": "145.0.3800.58", "sbxVersion": "0.48.0",
+      "sbxPath": "$sbxPath", "settingsPath": "C:\\Users\\Jörg Müller\\AppData\\Local\\SBX-Launcher\\settings.json"
+    },
+    "third_party_licenses": {
+      "packages": [
+        {"name":"clipboard-win","version":"5.5.0","license":"BSL-1.0","source":"https://crates.io/crates/clipboard-win/5.5.0","texts":[]},
+        {"name":"dpi","version":"0.1.2","license":"Apache-2.0 AND MIT","source":"https://crates.io/crates/dpi/0.1.2","texts":[2,1]},
+        {"name":"lucide-react","version":"0.468.0","license":"ISC","source":"https://www.npmjs.com/package/lucide-react","texts":[0]},
+        {"name":"option-ext","version":"0.2.0","license":"MPL-2.0","source":"https://crates.io/api/v1/crates/option-ext/0.2.0/download","texts":[3]},
+        {"name":"react","version":"19.0.0","license":"MIT","source":"https://www.npmjs.com/package/react","texts":[1]}
+      ],
+      "texts": ["ISC fixture text","MIT fixture text","Apache fixture text","MPL fixture text"]
+    },
     "load_preferences": {
       "groups": [
         "group-00000000-0000-4000-8000-000000000001",

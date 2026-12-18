@@ -1,4 +1,6 @@
 /// <reference types="vite/client" />
+import {useState} from 'react';
+import AboutDialog from './AboutDialog';
 import {AlertCircle,CheckCircle2,Moon,Sun} from 'lucide-react';
 import {version} from '../../backend/tauri.conf.json';
 import type {RefreshSource} from '../hooks/useInventory';
@@ -8,6 +10,7 @@ import type {Theme} from '../models/view';
 import type {CommandKind} from '../models/sandbox';
 
 const buildNumber=import.meta.env.VITE_BUILD_NUMBER;
+const versionLabel=`v${version}${buildNumber?` · Build ${buildNumber}`:''}`;
 
 type FooterProps = {
   theme:Theme;
@@ -57,18 +60,24 @@ function footerStatus({
 }
 
 export default function Footer(props:FooterProps) {
+  const [aboutOpen,setAboutOpen]=useState(false);
   const {kind,text}=footerStatus(props);
   const dark=props.theme==='dark';
-  return <footer>
-    <span role="status" className="footer-feedback">
-      {kind==='error'&&<AlertCircle className="feedback-error-icon" size={17} aria-hidden="true"/>}
-      {kind==='success'&&<CheckCircle2 className="feedback-success-icon" size={17} aria-hidden="true"/>}
-      <span className="footer-message" title={text}>{text}</span>
-    </span>
-    <button className="icon-btn" title={dark?'Helle Ansicht aktivieren':'Dunkle Ansicht aktivieren'}
-      aria-label="Dunkle Ansicht" aria-pressed={dark} onClick={props.onToggleTheme}>
-      {dark?<Sun size={16}/>:<Moon size={16}/>}
-    </button>
-    <span>v{version}{buildNumber&&` · Build ${buildNumber}`}</span>
-  </footer>;
+  return <>
+    <footer>
+      <span role="status" className="footer-feedback">
+        {kind==='error'&&<AlertCircle className="feedback-error-icon" size={17} aria-hidden="true"/>}
+        {kind==='success'&&<CheckCircle2 className="feedback-success-icon" size={17} aria-hidden="true"/>}
+        <span className="footer-message" title={text}>{text}</span>
+      </span>
+      <button className="icon-btn" title={dark?'Helle Ansicht aktivieren':'Dunkle Ansicht aktivieren'}
+        aria-label="Dunkle Ansicht" aria-pressed={dark} onClick={props.onToggleTheme}>
+        {dark?<Sun size={16}/>:<Moon size={16}/>}
+      </button>
+      <button className="version-button" title="Über SBX Launcher" aria-haspopup="dialog"
+        onClick={()=>setAboutOpen(true)}>{versionLabel}</button>
+    </footer>
+    {aboutOpen&&<AboutDialog version={versionLabel} updatedAt={props.updatedAt}
+      errorCode={props.latestNotice?.error.code} onClose={()=>setAboutOpen(false)}/>}
+  </>;
 }

@@ -10,6 +10,8 @@ use validation::validate_view;
 use crate::models::{ColumnSizes, Settings};
 use serde::{Deserialize, Serialize};
 
+pub(crate) const SETTINGS_FILE: &str = "settings.json";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Theme {

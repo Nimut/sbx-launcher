@@ -4,6 +4,7 @@ mod executable;
 mod process;
 mod version;
 
+pub(crate) use version::cli_info;
 pub use create::{create_sandbox, CreateSandbox};
 use serde_json::Value;
 use std::{collections::BTreeMap, time::Duration};

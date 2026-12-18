@@ -8,6 +8,17 @@ pub async fn show_main_window(app: tauri::AppHandle) -> Result<()> {
 }
 
 #[tauri::command]
+pub async fn system_info() -> Result<crate::about::SystemInfo> {
+    tauri::async_runtime::spawn_blocking(crate::about::system_info)
+        .await.map_err(|e| AppError::internal(e.to_string()))
+}
+
+#[tauri::command]
+pub fn third_party_licenses() -> tauri::ipc::Response {
+    tauri::ipc::Response::new(crate::about::LICENSES.to_owned())
+}
+
+#[tauri::command]
 pub async fn inventory(app: tauri::AppHandle) -> Result<Vec<Sandbox>> {
     tauri::async_runtime::spawn_blocking(move || {
         let startup = app.state::<StartupWindow>();

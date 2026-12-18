@@ -36,21 +36,33 @@ fn validate(version: Version) -> Result<()> {
 #[derive(Default)]
 struct VersionCheck {
     executable: Option<PathBuf>,
+    version: Option<Version>,
 }
 
-static VERSION_CHECK: Mutex<VersionCheck> = Mutex::new(VersionCheck { executable: None });
+static VERSION_CHECK: Mutex<VersionCheck> = Mutex::new(VersionCheck { executable: None, version: None });
+
+// Inspect the last check without starting SBX or waiting for a running query.
+pub(crate) fn cli_info() -> (Option<String>, Option<String>) {
+    let Ok(check) = VERSION_CHECK.try_lock() else { return (None, None); };
+    (check.version.as_ref().map(ToString::to_string),
+        check.executable.as_ref().map(|path| path.display().to_string()))
+}
 
 impl VersionCheck {
     fn executable(&mut self, resolve: impl FnOnce() -> Result<PathBuf>,
         mut query: impl FnMut(&Path, &[&str]) -> Result<String>) -> Result<PathBuf> {
         if let Some(executable) = &self.executable { return Ok(executable.clone()); }
+        self.version = None;
         let executable = resolve()?;
         match query(&executable, &["version"]) {
             Ok(output) => parse_version_output(&output),
             Err(error) if matches!(error.code, ErrorCode::CommandFailed | ErrorCode::InvalidResponse) =>
                 Err(AppError::new(ErrorCode::SbxVersionUnknown, error.message)),
             Err(error) => Err(error),
-        }.and_then(validate).map_err(|error| error.with_sbx_path(&executable))?;
+        }.and_then(|version| {
+            self.version = Some(version.clone());
+            validate(version)
+        }).map_err(|error| error.with_sbx_path(&executable))?;
         self.executable = Some(executable.clone());
         Ok(executable)
     }
@@ -124,6 +136,7 @@ mod tests {
         for _ in 0..4 {
             assert_eq!(check.executable(&mut resolve, &mut query).unwrap(), first);
         }
+        assert_eq!(check.version.unwrap().to_string(), "0.35.0");
         assert_eq!(resolutions, 1);
         assert_eq!(calls, 1);
     }
@@ -135,9 +148,11 @@ mod tests {
         let updated = std::env::temp_dir().join("updated SBX").join("sbx.exe");
         let error = check.executable(|| Ok(old.clone()), |_, _| Ok(response("v0.34.0"))).unwrap_err();
         assert_eq!(error.code, ErrorCode::SbxVersionUnsupported);
+        assert_eq!(check.version.as_ref().unwrap().to_string(), "0.34.0");
         assert_eq!(error.sbx_path.as_deref(), Some(old.to_string_lossy().as_ref()));
         let error = check.executable(|| Ok(old.clone()), |_, _| Ok("{}".into())).unwrap_err();
         assert_eq!(error.code, ErrorCode::SbxVersionUnknown);
+        assert!(check.version.is_none());
         assert_eq!(error.sbx_path.as_deref(), Some(old.to_string_lossy().as_ref()));
         assert_eq!(check.executable(|| Ok(updated.clone()), |_, _| Ok(response("v0.56.0"))).unwrap(), updated);
         assert_eq!(check.executable(|| panic!("Path must remain pinned"), |_, _| panic!("Version must remain verified")).unwrap(), updated);
