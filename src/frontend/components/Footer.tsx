@@ -15,6 +15,7 @@ type FooterProps = {
   latestNotice?:Notice;
   refreshSource:RefreshSource|null;
   preferenceActivity:PreferenceActivity|null;
+  creating?:string;
   terminalBusy:boolean;
   shellBusy:boolean;
   copying:CommandKind|null;
@@ -36,7 +37,7 @@ const preferenceMessages:Record<PreferenceActivity,string>={
 
 function footerStatus({
   latestNotice,refreshSource,preferenceActivity,terminalBusy,shellBusy,copying,
-  savingTheme,applyingWindow,savingColumns,message,updatedAt,
+  savingTheme,applyingWindow,savingColumns,creating,message,updatedAt,
 }:FooterProps) {
   const refreshText='Sandboxes werden aktualisiert …';
   if(refreshSource==='manual')return {kind:'pending',text:refreshText};
@@ -47,6 +48,7 @@ function footerStatus({
   if(savingTheme)return {kind:'pending',text:'Darstellung wird gespeichert …'};
   if(applyingWindow)return {kind:'pending',text:'Fensterrahmen wird angepasst …'};
   if(savingColumns)return {kind:'pending',text:'Spaltengrößen werden gespeichert …'};
+  if(creating!==undefined)return {kind:'pending',text:creating?`Sandbox „${creating}“ wird angelegt …`:'Sandbox wird angelegt …'};
   if(latestNotice)return {kind:'error',text:latestNotice.error.title};
   if(refreshSource==='automatic')return {kind:'pending',text:refreshText};
   if(message)return {kind:'success',text:message};

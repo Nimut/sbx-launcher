@@ -1,0 +1,14 @@
+button.progress-button { position: relative; display: inline-grid; overflow: hidden; }
+.progress-button[aria-busy="true"] { opacity: 1; cursor: progress; }
+.progress-label { position: relative; grid-area: 1 / 1; display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
+.progress-label[aria-hidden="true"] { visibility: hidden; }
+.progress-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: color-mix(in srgb, currentColor 19%, transparent);
+  transition: width 300ms linear;
+}
+.progress-fill[data-complete] { opacity: 0; transition: width 300ms linear, opacity 180ms 300ms; }
+@media (prefers-reduced-motion: reduce) {
+  .progress-fill, .progress-fill[data-complete] { transition: none; }
+}

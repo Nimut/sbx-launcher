@@ -39,6 +39,7 @@ type NoticeSources = {
   move:{error?:FeedbackError;retry:()=>void};
   launches:readonly {error:CommandFailure|null;retry:()=>void}[];
   clipboardError:CommandFailure|null;
+  sandboxCreation?:{error:FeedbackError|null;open:()=>void};
   groupCreation:{error:FeedbackError|null;canSave:boolean;nameConflict:boolean;save:()=>void};
   groupDeletion:{errors:ErrorsById;retry:(id:string)=>void};
   organization:{errors:ErrorsById;save:(name:string)=>void};
@@ -48,7 +49,7 @@ export const groupDeleteFeedbackId=(id:string)=>`group-delete-feedback-${id}`;
 
 export function buildNotices({
   availability,selectedSandbox,editingDisabled,preferences,inventory,
-  theme,columns,move,launches,clipboardError,groupCreation,groupDeletion,organization,
+  theme,columns,move,launches,clipboardError,sandboxCreation,groupCreation,groupDeletion,organization,
 }:NoticeSources) {
   const all:Notice[]=[];
   const detailsSandbox=availability==='unavailable'?undefined:selectedSandbox;
@@ -112,6 +113,10 @@ export function buildNotices({
     });
   }
 
+  if(sandboxCreation?.error)all.push({
+    target:'main',id:'sandbox-create-feedback',error:sandboxCreation.error,
+    onRetry:sandboxCreation.open,retryLabel:'Bearbeiten',disabled:availability!=='available',
+  });
   if(groupCreation.error)all.push({
     target:'sidebar',id:'group-create-feedback',error:groupCreation.error,
     onRetry:groupCreation.nameConflict?undefined:groupCreation.save,disabled:!groupCreation.canSave,

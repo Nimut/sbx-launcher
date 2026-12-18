@@ -4,7 +4,7 @@ import appConfig from '../../app-config.json' with {type:'json'};
 const {minimumVersion}=appConfig.sbx;
 export {errorDetails} from './errors.ts';
 
-export type FailureKind = 'inventory' | 'preferences' | 'recreate' | 'organization' | 'group-create' | 'group-delete' | 'save' | 'terminal' | 'shell' | 'sandbox-missing' | 'clipboard' | 'theme' | 'window' | 'columns' | 'group-name';
+export type FailureKind = 'inventory' | 'preferences' | 'recreate' | 'organization' | 'group-create' | 'group-delete' | 'save' | 'terminal' | 'shell' | 'sandbox-missing' | 'clipboard' | 'theme' | 'window' | 'columns' | 'group-name' | 'directory' | 'sandbox-create';
 export type FeedbackError = {id:FailureKind;code:ErrorCode;title:string;message:string;details?:string;sbxPath?:string;sequence:number};
 
 export type CommandFailure = FeedbackError & {sandbox:string;commandKind:CommandKind};
@@ -31,7 +31,7 @@ const fallbackCodes:Record<FailureKind,ErrorCode>={
   organization:'PREFERENCES_WRITE','group-create':'PREFERENCES_WRITE','group-delete':'PREFERENCES_WRITE',save:'PREFERENCES_WRITE',
   terminal:'TERMINAL_START_FAILED',shell:'TERMINAL_START_FAILED','sandbox-missing':'SANDBOX_MISSING',
   clipboard:'CLIPBOARD_WRITE_FAILED',theme:'PREFERENCES_WRITE',window:'WINDOW_THEME_FAILED',columns:'PREFERENCES_WRITE',
-  'group-name':'GROUP_NAME_CONFLICT',
+  'group-name':'GROUP_NAME_CONFLICT',directory:'INTERNAL','sandbox-create':'COMMAND_FAILED',
 };
 
 export function failure(kind:FailureKind,cause?:unknown,options:{hasData?:boolean;sequence?:number}={}):FeedbackError {
@@ -52,6 +52,8 @@ export function failure(kind:FailureKind,cause?:unknown,options:{hasData?:boolea
     theme:['Darstellung nicht gespeichert','Die gewählte Darstellung ist aktiv, konnte aber nicht für den nächsten Start gespeichert werden. Prüfe den Schreibzugriff auf das Datenverzeichnis und versuche es erneut.'],
     window:['Fensterrahmen nicht angepasst','Die gewählte Darstellung ist aktiv. Der Fensterrahmen konnte nicht angepasst werden. Versuche es erneut oder starte die App neu.'],
     columns:['Spaltengrößen nicht gespeichert','Die gewählten Größen gelten für diese Sitzung, konnten aber nicht für den nächsten Start gespeichert werden. Prüfe den Schreibzugriff auf das Datenverzeichnis und versuche es erneut.'],
+    'sandbox-create':['Sandbox nicht angelegt','Prüfe die technischen Details. Über „Bearbeiten“ kannst du deine Eingaben anpassen und es erneut versuchen.'],
+    directory:['Ordnerauswahl fehlgeschlagen','Versuche es erneut oder gib den Pfad direkt ein.'],
     'group-name':['Gruppe bereits vorhanden','Dieser Gruppenname ist bereits vergeben. Wähle einen anderen Namen.'],
   };
   const id=(kind==='terminal'||kind==='shell')&&issue.code==='SANDBOX_MISSING'?'sandbox-missing':kind;

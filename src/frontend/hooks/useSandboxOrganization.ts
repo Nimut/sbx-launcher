@@ -40,7 +40,28 @@ export default function useSandboxOrganization({settings,updateEntry,disabled,se
   async function save(name:string) {
     const submitted = drafts.get(name);
     if(disabled||!submitted)return;
-    const entry = entryFor(name);
+    await persist(name,submitted,entryFor(name));
+  }
+
+  async function saveInitialLabel(name:string,label:string) {
+    const base=savedEntry(name);
+    if(base.label===label)return;
+    const entry={...base,label};
+    const draft={base,entry};
+    // An automatic refresh may already have exposed the sandbox for editing.
+    setDrafts(current=>{
+      const existing=current.get(name);
+      const next=new Map(current);
+      if(existing){
+        const edits=entryChanges(existing.base,existing.entry);
+        next.set(name,{base,entry:{...entry,...edits}});
+      }else next.set(name,draft);
+      return next;
+    });
+    await persist(name,draft,entry);
+  }
+
+  async function persist(name:string,submitted:Draft,entry:Entry) {
     const changes = entryChanges(savedEntry(name),entry);
     if(!Object.keys(changes).length){
       clearError(name);
@@ -68,5 +89,5 @@ export default function useSandboxOrganization({settings,updateEntry,disabled,se
     }
   }
 
-  return {entryFor,update,save,errors};
+  return {entryFor,update,save,saveInitialLabel,errors};
 }

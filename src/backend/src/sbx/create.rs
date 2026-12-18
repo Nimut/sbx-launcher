@@ -1,5 +1,5 @@
 use super::{process, verified_executable};
-use crate::{config, error::{AppError, ErrorCode, Result}, models::valid_name};
+use crate::{config, error::{AppError, Result}};
 use serde::Deserialize;
 use std::{path::{Component, Path, PathBuf}, process::Command, time::Duration};
 
@@ -7,7 +7,6 @@ use std::{path::{Component, Path, PathBuf}, process::Command, time::Duration};
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CreateSandbox {
     agent: String,
-    name: String,
     project_dir: PathBuf,
     cpus: Option<u32>,
     memory_mib: Option<u32>,
@@ -17,9 +16,6 @@ pub struct CreateSandbox {
 
 impl CreateSandbox {
     fn validate(&self) -> Result<()> {
-        if !valid_name(&self.name) {
-            return Err(AppError::new(ErrorCode::InvalidSandboxName, "Ungültiger Sandbox-Name"));
-        }
         // Only agent identifiers, never flags, kit paths or registry references.
         if !self.agent.starts_with(|c: char| c.is_ascii_lowercase())
             || !self.agent.bytes().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
@@ -45,7 +41,7 @@ impl CreateSandbox {
 
     fn command(&self, executable: &Path) -> Command {
         let mut cmd = Command::new(executable);
-        cmd.args(["create", "--name", &self.name]);
+        cmd.arg("create");
         if let Some(cpus) = self.cpus {
             cmd.arg("--cpus").arg(cpus.to_string());
         }
@@ -78,11 +74,12 @@ pub fn create_sandbox(request: CreateSandbox) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::error::ErrorCode;
     use serde_json::json;
 
     fn request(dir: &Path) -> CreateSandbox {
         serde_json::from_value(json!({
-            "name": "my.project", "agent": "docker-agent", "projectDir": dir,
+            "agent": "docker-agent", "projectDir": dir,
         })).unwrap()
     }
 
@@ -95,7 +92,7 @@ mod tests {
         form.validate().unwrap();
         let cmd = form.command(Path::new("sbx"));
         assert_eq!(cmd.get_args().collect::<Vec<_>>(),
-            ["create", "--name", "my.project", "docker-agent", project.to_str().unwrap()]);
+            ["create", "docker-agent", project.to_str().unwrap()]);
         assert_eq!(cmd.get_envs().count(), 0);
     }
 
@@ -103,12 +100,12 @@ mod tests {
     fn all_resource_values_are_forwarded_with_their_own_units() {
         let dir = tempfile::tempdir().unwrap();
         let form: CreateSandbox = serde_json::from_value(json!({
-            "name": "my.project", "agent": "codex", "projectDir": dir.path(),
+            "agent": "codex", "projectDir": dir.path(),
             "cpus": 3, "memoryMib": 1536, "rootSizeGib": 37, "dockerSizeGib": 19,
         })).unwrap();
         form.validate().unwrap();
         let cmd = form.command(Path::new("sbx"));
-        assert_eq!(cmd.get_args().collect::<Vec<_>>(), ["create", "--name", "my.project",
+        assert_eq!(cmd.get_args().collect::<Vec<_>>(), ["create",
             "--cpus", "3", "--memory", "1536m", "codex", dir.path().to_str().unwrap()]);
         let env: std::collections::BTreeMap<_, _> = cmd.get_envs().collect();
         assert_eq!(env[std::ffi::OsStr::new("DOCKER_SANDBOXES_ROOT_SIZE")].unwrap(), "37g");
@@ -127,11 +124,16 @@ mod tests {
     }
 
     #[test]
-    fn rejects_invalid_names_agents_and_project_directories_before_launch() {
+    fn sandbox_names_and_launcher_labels_are_not_creation_parameters() {
+        for field in ["name", "label"] {
+            let input = json!({"agent":"codex","projectDir":"/project",(field):"custom"});
+            assert!(serde_json::from_value::<CreateSandbox>(input).is_err());
+        }
+    }
+
+    #[test]
+    fn rejects_invalid_agents_and_project_directories_before_launch() {
         let dir = tempfile::tempdir().unwrap();
-        let mut form = request(dir.path());
-        form.name = "default".into();
-        assert_eq!(form.validate().unwrap_err().code, ErrorCode::InvalidSandboxName);
         for agent in ["", "--help", "help", "../kit", "org/kit", "foo bar"] {
             let form = CreateSandbox { agent: agent.into(), ..request(dir.path()) };
             assert_eq!(form.validate().unwrap_err().code, ErrorCode::ValidationFailed);

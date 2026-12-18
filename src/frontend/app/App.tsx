@@ -4,6 +4,7 @@ import {filterRows,firstVisibleSandbox,groupHierarchy,groupSections,rowsFrom,typ
 
 import Feedback from '../components/Feedback';
 import Footer from '../components/Footer';
+import SandboxCreationDialog from '../components/SandboxCreationDialog';
 import SandboxDetails from '../components/SandboxDetails';
 import SandboxList from '../components/SandboxList';
 import Sidebar from '../components/Sidebar';
@@ -14,6 +15,7 @@ import useInventory from '../hooks/useInventory';
 import usePreferences from '../hooks/usePreferences';
 import useResizableColumns from '../hooks/useResizableColumns';
 import useSandboxClipboard from '../hooks/useSandboxClipboard';
+import useSandboxCreation from '../hooks/useSandboxCreation';
 import useSandboxDragAndDrop from '../hooks/useSandboxDragAndDrop';
 import useSandboxLaunch from '../hooks/useSandboxLaunch';
 import useSandboxMove from '../hooks/useSandboxMove';
@@ -43,7 +45,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     if(hadMissingSandboxes)setSelectFirstAfterRefresh(true);
   },[]);
   const {
-    items,loading,refreshSource,updatedAt,error,refresh,
+    items,loading,refreshSource,updatedAt,error,refresh,refreshAfterChange,
     missingSandboxErrors,rememberMissing,isMissing,reportInventoryError,
   }=useInventory(onInventoryRefreshed);
   const availability=inventoryAvailability({
@@ -59,6 +61,10 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   const editing={settings,disabled:preferencesBusy||!ready||inventoryBlocked,setActivity:preferences.setActivity,setMessage};
   const sandboxEditing={...editing,updateEntry:preferences.updateEntry};
   const organization=useSandboxOrganization(sandboxEditing);
+  const creation=useSandboxCreation({
+    disabled:loading||inventoryBlocked,items,refreshAfterChange,reportInventoryError,setMessage,
+    editingDisabled:editing.disabled,saveInitialLabel:organization.saveInitialLabel,
+  });
   const move=useSandboxMove(sandboxEditing);
   const dragAndDrop=useSandboxDragAndDrop(editing.disabled,move.moveToGroup);
   const groupCreation=useGroupCreation({...editing,addGroup:preferences.addGroup});
@@ -99,11 +105,14 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     },
     inventory:{error,loaded:updatedAt!==null,refreshing:refreshSource!==null,refresh,missingSandboxErrors},
     theme:themeState,columns,move,launches:[terminal,shell],clipboardError:clipboard.error,
-    groupCreation,groupDeletion,organization,
+    sandboxCreation:creation,groupCreation,groupDeletion,organization,
   });
   useStartupWindow(themeState.windowReady&&(!loading||notices.all.length>0));
   return <div ref={columns.appRef} style={columns.style} data-resizing={columns.resizing||undefined} data-sbx-unavailable={inventoryHidden||undefined} data-inventory-suspended={inventorySuspended||undefined} className={'app'+(!sidebar?' sidebar-hidden':'')+(columns.detailsBelow?' details-below':'')}>
-    <Toolbar onRefresh={refresh}/>
+    <Toolbar onRefresh={refresh} onNewSandbox={creation.open} creationDisabled={creation.disabled}
+      creating={creation.creating!==undefined} creationFailed={creation.failed}/>
+    {creation.editing&&<SandboxCreationDialog draft={creation.draft} disabled={creation.disabled}
+      onClose={creation.close} onSubmit={creation.submit}/>}
     <Sidebar rows={rows} groups={groups} filter={filter} onNavigate={navigate}
       dropProps={dragAndDrop.dropProps} groupCreation={groupCreation} groupDeletion={groupDeletion}
       notices={notices.sidebar} visible={sidebar} onToggle={()=>setSidebar(current=>!current)}
@@ -126,7 +135,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
       terminal={terminal} shell={shell} clipboard={clipboard} notices={notices}
       organization={preferencesLoaded?organization:null} editingDisabled={editing.disabled}/>
     <Footer theme={theme} onToggleTheme={toggleTheme} latestNotice={notices.all[0]} message={message} updatedAt={updatedAt}
-      refreshSource={refreshSource} preferenceActivity={preferences.activity}
+      creating={creation.creating} refreshSource={refreshSource} preferenceActivity={preferences.activity}
       terminalBusy={terminal.busy} shellBusy={shell.busy} copying={clipboard.copying}
       savingTheme={themeState.saving} applyingWindow={themeState.applyingWindow} savingColumns={columns.saving}/>
   </div>;

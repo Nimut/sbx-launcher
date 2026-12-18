@@ -33,7 +33,7 @@ export function installFixtures({theme,fixtures,options={}}) {
   if(options.noFavorites)Object.values(settings.entries).forEach(entry=>{entry.favorite=false;});
   if(options.longNames)Object.assign(settings.entries['web-portal'],fixtures.variants.longNames);
   if(options.noSavedTheme)delete view.theme;
-  const state={settings,inventory,view,failures:{...options.failures},loading:options.loading??false,
+  const state={settings,inventory,view,creating:options.creating??false,failures:{...options.failures},loading:options.loading??false,
     preferencesLoading:options.preferencesLoading??false,windowApplying:options.windowApplying??false,
     windowVisible:false,windowShowing:options.windowShowing??false,
     viewSaving:options.viewSaving??false,fontsLoading:options.fontsLoading??false,
@@ -112,6 +112,17 @@ export function installFixtures({theme,fixtures,options={}}) {
       state.settings=structuredClone(args.settings);state.view=structuredClone(args.view);
       state.failures.preferences=null;
       return fixtures.responses.recreate_preferences;
+    }
+    if(command==='create_sandbox'){
+      if(state.creating)await new Promise(resolve=>{state.finishCreation=()=>{state.creating=false;resolve();};});
+      if(state.failures.creation==='sbxStopped')reject(fixtures.errors.inventory.sbxStopped);
+      if(state.failures.creation)reject({code:'VALIDATION_FAILED',message:'Der Projektordner ist nicht vorhanden.'});
+      state.inventory=[...state.inventory,{name:'sbx-assigned',agent:args.request.agent,status:'stopped'}];
+      return;
+    }
+    if(command==='select_host_directory'){
+      if(state.failures.directory)reject({code:'INTERNAL',message:'Directory selection failed'});
+      return state.selectedDirectory??null;
     }
     if(command==='launch_sandbox'){
       if(state.launching[args.kind])await new Promise(resolve=>{

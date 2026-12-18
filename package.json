@@ -16,6 +16,7 @@
     "tauri": "node src/tooling/tauri.mjs"
   },
   "dependencies": {
+    "@tanem/react-nprogress": "^7.1.16",
     "@tauri-apps/api": "^2.0.0",
     "@tauri-apps/plugin-clipboard-manager": "^2.0.0",
     "lucide-react": "^0.468.0",
