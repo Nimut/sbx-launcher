@@ -66,7 +66,6 @@ export async function assertDataUnavailable(page,feedbackId='inventory-feedback'
   await expect(page.locator('.detail-top')).toBeHidden();
   await expect(page.locator('.detail-body')).toBeHidden();
   await expect(page.locator('.details .empty')).toBeVisible();
-  await expect(page.locator('.heading p')).toBeHidden();
   await expect(page.locator('.sidebar-foot')).toBeHidden();
   await expect(page.locator(`#${feedbackId} .retry`)).toHaveText('Erneut prüfen');
   await expect(page.locator(`#${feedbackId} .feedback-message`)).not.toContainText('zuletzt geladenen Daten');
@@ -125,7 +124,7 @@ export async function assertDataSuspended(page){
     await expect(region).toHaveCSS('opacity','0.5');
   }
   await expect(page.locator('.groups-heading')).toBeVisible();
-  await expect(page.locator('.heading p')).toBeVisible();
+  await expect(page.locator('.main h1')).toBeVisible();
   if(await page.locator('.detail-body').count())await expect(page.locator('.detail-body')).toBeVisible();
   else await expect(page.locator('.details .empty')).toBeVisible();
 }
@@ -487,7 +486,8 @@ export async function verifyScenario(page,{scenario,theme,runtimeErrors}){
   }
   switch(number){
     case 1:case 12:{
-      await expect(heading).toHaveText('Alle Sandboxes');
+      await expect(page.locator('.main .heading')).toHaveText('Alle Sandboxes');
+      await expect(page.locator('.section-title .count')).toHaveText(['2','0','1','3','1']);
       await expect(rows).toHaveCount(inventory.length);
       await assertSandboxStatus(page,'web-portal','Läuft','running');
       break;

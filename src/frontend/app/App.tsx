@@ -109,7 +109,8 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
       notices={notices.sidebar} visible={sidebar} onToggle={()=>setSidebar(current=>!current)}
       availability={availability} ready={ready} busy={preferencesBusy}/>
     {sidebar&&<div className="column-resizer sidebar-resizer" {...columns.handleProps('sidebar')} inert={inventorySuspended||undefined} aria-disabled={inventorySuspended||undefined}/>}
-    <main ref={columns.mainRef} className="main"><div className="heading"><div><h1>{inventoryHidden?'Alle Sandboxes':filterTitle}</h1><p>{visible.length} / {rows.length}</p></div></div>
+    <main ref={columns.mainRef} className="main">
+      <h1 className="heading">{inventoryHidden?'Alle Sandboxes':filterTitle}</h1>
       {!inventoryHidden&&<div className="search" inert={inventorySuspended||undefined} aria-disabled={inventorySuspended||undefined}><Search size={18}/><input aria-label="Sandboxes suchen" placeholder="Suchen …" value={search} onChange={e=>updateSearch(e.target.value)}/>{search&&<button onClick={()=>updateSearch('')} className="icon-btn" title="Suche löschen" aria-label="Suche löschen">×</button>}</div>}
       {notices.main.map(notice=><Feedback key={notice.id} {...notice}/>)}
       {loading&&<p className="empty">Sandboxes werden geladen …</p>}
