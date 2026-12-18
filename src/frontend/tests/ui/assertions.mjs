@@ -659,7 +659,7 @@ export async function verifyScenario(page,{scenario,theme,runtimeErrors}){
     if(errorNumber===20)await expect(notices).toHaveCount(2);
     if(errorNumber===21)await expect(page.locator('.sidebar .nav').filter({hasText:'Web'})).toBeVisible();
     for(const details of await notices.locator('details').all())await expect(details).not.toHaveAttribute('open');
-    await expect(page.locator('footer button')).toHaveCount(0);
+    await expect(page.locator('footer button')).toHaveAccessibleName('Dunkle Ansicht');
   }
   await assertHealthyPage(page,{theme,runtimeErrors});
 }

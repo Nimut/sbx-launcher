@@ -1,5 +1,5 @@
 import {Fragment,useEffect,useMemo,useRef,useState} from 'react';
-import {Box,Folder,FolderPlus,Layers,Pencil,Star,Trash2} from 'lucide-react';
+import {Box,Folder,FolderPlus,Layers,PanelLeftClose,PanelLeftOpen,Pencil,Star,Trash2} from 'lucide-react';
 import type useGroupCreation from '../hooks/useGroupCreation';
 import type useGroupDeletion from '../hooks/useGroupDeletion';
 import type useSandboxDragAndDrop from '../hooks/useSandboxDragAndDrop';
@@ -9,7 +9,7 @@ import type {Filter,Group,Row} from '../models/sandbox';
 import Feedback from './Feedback';
 import GroupCreationForm from './GroupCreationForm';
 
-type SidebarProps = {
+type SidebarContentProps = {
   rows:readonly Row[];
   groups:ReadonlyMap<string,Group>;
   filter:Filter;
@@ -24,10 +24,24 @@ type SidebarProps = {
   busy:boolean;
 };
 
-export default function Sidebar({
+export default function Sidebar({onToggle,...props}:SidebarContentProps & {onToggle:()=>void}) {
+  const {visible}=props;
+  return <aside className="sidebar-panel" aria-label="Sandboxes">
+    <div className="sidebar-heading">
+      {visible&&<h2>Sandboxes</h2>}
+      <button className="icon-btn" title={visible?'Seitenleiste einklappen':'Seitenleiste ausklappen'}
+        aria-label="Seitenleiste umschalten" aria-controls="sidebar" aria-expanded={visible} onClick={onToggle}>
+        {visible?<PanelLeftClose size={18}/>:<PanelLeftOpen size={18}/>}
+      </button>
+    </div>
+    <SidebarContent {...props}/>
+  </aside>;
+}
+
+function SidebarContent({
   rows,groups,filter,onNavigate,dropProps,groupCreation,groupDeletion,notices,
   visible,availability,ready,busy,
-}:SidebarProps) {
+}:SidebarContentProps) {
   const sidebarRef=useRef<HTMLElement>(null);
   const addGroupButton=useRef<HTMLButtonElement>(null);
   const groupNameInput=useRef<HTMLInputElement>(null);
@@ -84,10 +98,10 @@ export default function Sidebar({
     },
   };
 
-  return <aside ref={sidebarRef} id="sidebar" className="sidebar" inert={inventorySuspended||undefined} aria-disabled={inventorySuspended||undefined}>
+  return <nav ref={sidebarRef} id="sidebar" className="sidebar" inert={inventorySuspended||undefined} aria-disabled={inventorySuspended||undefined}>
     <button className={'nav '+(filter.kind==='all'?'active':'')} disabled={inventoryBlocked}
       onClick={()=>navigate({kind:'all'})}>
-      <Layers size={17}/> Alle Sandboxes <span>{rows.length}</span>
+      <Layers size={17}/> Alle <span>{rows.length}</span>
     </button>
     <button className={'nav '+(filter.kind==='favorites'?'active':'')} disabled={inventoryBlocked}
       onClick={()=>navigate({kind:'favorites'})}>
@@ -129,5 +143,5 @@ export default function Sidebar({
     </Fragment>)}
     {!groups.size&&parentGroup===null&&<p className="side-empty">Noch keine Gruppen.</p>}
     <div className="sidebar-foot"><span className="live-dot"/> {running} laufend <span>·</span> {rows.length} gesamt</div>
-  </aside>;
+  </nav>;
 }

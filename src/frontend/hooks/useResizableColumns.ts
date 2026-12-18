@@ -8,6 +8,7 @@ type Side = 'sidebar' | 'details';
 type Widths = Record<Side,number>;
 type Dimension = keyof ColumnSizes;
 const handleWidth = 6;
+const collapsedSidebarWidth = 42;
 const {minimumListHeight} = appConfig.layout;
 
 function fitWidths(preferred:Widths, available:number, sidebar:boolean, below:boolean):Widths {
@@ -50,7 +51,7 @@ export default function useResizableColumns(sidebar:boolean,initial:ColumnSizes|
     const chromeHeight = (app.querySelector('.topbar')?.getBoundingClientRect().height ?? 62)
       +(app.querySelector('footer')?.getBoundingClientRect().height ?? 34);
     return {
-      available:app.clientWidth-minMain-handleWidth*(sidebar ? 2 : 1),
+      available:app.clientWidth-minMain-handleWidth-(sidebar ? handleWidth : collapsedSidebarWidth),
       bodyHeight:app.clientHeight-chromeHeight-handleWidth,
     };
   }
@@ -185,6 +186,7 @@ export default function useResizableColumns(sidebar:boolean,initial:ColumnSizes|
   }
 
   const style = {
+    '--collapsed-sidebar-width':`${collapsedSidebarWidth}px`,
     '--sidebar-width':`${widths.sidebar}px`,'--details-width':`${widths.details}px`,'--details-height':`${detailsHeight}px`,
   } as CSSProperties;
   return {appRef,mainRef,style,resizing,saving:pendingSaves>0,error,retry:()=>void saveSizes([...failed.current]),restoreSizes,detailsBelow,handleProps,sizes:preferred};

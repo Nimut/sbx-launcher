@@ -872,6 +872,39 @@ test('Erfolgreiche Anpassung des Fensterrahmens entfernt einen unabhängigen Sch
 const columnWrites=page=>page.evaluate(()=>window.__SBX_SCREENSHOTS__.requests
   .filter(request=>request.command==='save_view_preferences').map(request=>request.args.view.columns));
 
+test('Beim Einklappen bleibt der Schalter mittig im 42-Pixel-Streifen und die gewählte Breite erhalten',async({page,baseURL},testInfo)=>{
+  const theme=testInfo.project.name;
+  const runtimeErrors=await openApp(page,{url:baseURL,theme});
+  const panel=page.getByRole('complementary',{name:'Sandboxes'});
+  const toggle=panel.getByRole('button',{name:'Seitenleiste umschalten'});
+  const title=panel.getByRole('heading',{name:'Sandboxes',exact:true});
+  const resize=page.getByRole('separator',{name:'Breite der Seitenleiste'});
+  await resize.press('Shift+ArrowRight');
+  const width=fixtureData.responses.load_preferences.view.columns.sidebar+40;
+  await expect(panel).toHaveCSS('width',width+'px');
+  await expect(title).toBeVisible();
+  const button=await toggle.boundingBox();
+  const heading=await title.boundingBox();
+  expect(button.x).toBeGreaterThan(heading.x+heading.width);
+  const rightGap=width-button.x-button.width;
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-expanded','false');
+  await expect(title).toBeHidden();
+  await expect(resize).toBeHidden();
+  await expect(panel).toHaveCSS('width','42px');
+  const collapsed=await toggle.boundingBox();
+  expect(collapsed.x+collapsed.width/2).toBe(21);
+  expect(42-collapsed.x-collapsed.width).toBe(rightGap);
+  expect(collapsed.y).toBe(button.y);
+  await toggle.press('Enter');
+  await expect(toggle).toHaveAttribute('aria-expanded','true');
+  await expect(title).toBeVisible();
+  await expect(panel).toHaveCSS('width',width+'px');
+  expect(await toggle.boundingBox()).toEqual(button);
+  expect(await columnWrites(page)).toEqual([{sidebar:width}]);
+  await assertHealthyPage(page,{theme,runtimeErrors});
+});
+
 test('Im schmalen Fenster bleibt die bevorzugte Detailbreite beim Ändern der Seitenleiste erhalten',async({page,baseURL},testInfo)=>{
   const wide={width:1180,height:780};
   const runtimeErrors=await openApp(page,{url:baseURL,theme:testInfo.project.name,scenario:{viewport:wide}});
@@ -2000,7 +2033,7 @@ test('Eine Gruppe darf wie ihr Elternknoten heißen und ein bisheriger Untergrup
   await page.getByRole('button',{name:'Gruppe speichern',exact:true}).click();
   await expect(page.locator('.group-form')).toHaveCount(0);
   await expect(page.getByRole('button',{name:`${parent} › ${parent}`,exact:true})).toBeVisible();
-  await page.locator('.sidebar .nav').filter({hasText:'Alle Sandboxes'}).click();
+  await page.locator('#sidebar').getByRole('button',{name:/^Alle \d+$/}).click();
   await page.getByRole('button',{name:'Neue Gruppe',exact:true}).click();
   const name=fixtureData.variants.sharedGroup.name;
   await page.getByRole('textbox',{name:'Gruppenname',exact:true}).fill(name);
@@ -2026,7 +2059,7 @@ test('Filter, Suche und Löschen unterscheiden gleichnamige Gruppen und erhalten
   await page.getByRole('button',{name:'Desktop › Backend',exact:true}).click();
   await expect(page.locator('.sandbox')).toHaveCount(1);
   await expect(page.locator('.sandbox')).toContainText(group.sandbox);
-  await page.locator('.sidebar .nav').filter({hasText:'Alle Sandboxes'}).click();
+  await page.locator('#sidebar').getByRole('button',{name:/^Alle \d+$/}).click();
   const search=page.getByRole('textbox',{name:'Sandboxes suchen',exact:true});
   await search.fill('Desktop › Backend');
   await expect(page.locator('.sandbox')).toHaveCount(1);

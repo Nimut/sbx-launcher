@@ -103,11 +103,11 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
   });
   useStartupWindow(themeState.windowReady&&(!loading||notices.all.length>0));
   return <div ref={columns.appRef} style={columns.style} data-resizing={columns.resizing||undefined} data-sbx-unavailable={inventoryHidden||undefined} data-inventory-suspended={inventorySuspended||undefined} className={'app'+(!sidebar?' sidebar-hidden':'')+(columns.detailsBelow?' details-below':'')}>
-    <Toolbar theme={theme} onToggleTheme={toggleTheme}
-      onToggleSidebar={()=>setSidebar(current=>!current)} onRefresh={refresh}/>
+    <Toolbar onRefresh={refresh}/>
     <Sidebar rows={rows} groups={groups} filter={filter} onNavigate={navigate}
       dropProps={dragAndDrop.dropProps} groupCreation={groupCreation} groupDeletion={groupDeletion}
-      notices={notices.sidebar} visible={sidebar} availability={availability} ready={ready} busy={preferencesBusy}/>
+      notices={notices.sidebar} visible={sidebar} onToggle={()=>setSidebar(current=>!current)}
+      availability={availability} ready={ready} busy={preferencesBusy}/>
     {sidebar&&<div className="column-resizer sidebar-resizer" {...columns.handleProps('sidebar')} inert={inventorySuspended||undefined} aria-disabled={inventorySuspended||undefined}/>}
     <main ref={columns.mainRef} className="main"><div className="heading"><div><h1>{inventoryHidden?'Alle Sandboxes':filterTitle}</h1><p>{visible.length} / {rows.length}</p></div></div>
       {!inventoryHidden&&<div className="search" inert={inventorySuspended||undefined} aria-disabled={inventorySuspended||undefined}><Search size={18}/><input aria-label="Sandboxes suchen" placeholder="Suchen …" value={search} onChange={e=>updateSearch(e.target.value)}/>{search&&<button onClick={()=>updateSearch('')} className="icon-btn" title="Suche löschen" aria-label="Suche löschen">×</button>}</div>}
@@ -124,7 +124,7 @@ export default function App({settings:initialSettings,initialView,initialTheme,p
     <SandboxDetails row={row} groups={groups} availability={availability} missing={missingSandboxErrors.has(selected)}
       terminal={terminal} shell={shell} clipboard={clipboard} notices={notices}
       organization={preferencesLoaded?organization:null} editingDisabled={editing.disabled}/>
-    <Footer latestNotice={notices.all[0]} message={message} updatedAt={updatedAt}
+    <Footer theme={theme} onToggleTheme={toggleTheme} latestNotice={notices.all[0]} message={message} updatedAt={updatedAt}
       refreshSource={refreshSource} preferenceActivity={preferences.activity}
       terminalBusy={terminal.busy} shellBusy={shell.busy} copying={clipboard.copying}
       savingTheme={themeState.saving} applyingWindow={themeState.applyingWindow} savingColumns={columns.saving}/>
