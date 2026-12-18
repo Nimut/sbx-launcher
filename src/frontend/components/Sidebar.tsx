@@ -31,7 +31,7 @@ export default function Sidebar({onToggle,...props}:SidebarContentProps & {onTog
       {visible&&<h2>Sandboxes</h2>}
       <button className="icon-btn" title={visible?'Seitenleiste einklappen':'Seitenleiste ausklappen'}
         aria-label="Seitenleiste umschalten" aria-controls="sidebar" aria-expanded={visible} onClick={onToggle}>
-        {visible?<PanelLeftClose size={18}/>:<PanelLeftOpen size={18}/>}
+        {visible?<PanelLeftClose size={20}/>:<PanelLeftOpen size={20}/>}
       </button>
     </div>
     <SidebarContent {...props}/>

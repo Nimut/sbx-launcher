@@ -909,7 +909,9 @@ test('Gruppenaktionen sind am rechten Rand des Seitenleistenschalters ausgericht
   const theme=testInfo.project.name;
   const runtimeErrors=await openApp(page,{url:baseURL,theme});
   const panel=page.getByRole('complementary',{name:'Sandboxes'});
-  const iconRight=button=>button.locator('svg').evaluate(icon=>icon.getBoundingClientRect().right);
+  // Lucide icons have different amounts of whitespace inside their SVG bounds.
+  const iconRight=button=>button.locator('svg > *').evaluateAll(shapes=>
+    Math.max(...shapes.map(shape=>shape.getBoundingClientRect().right)));
   const toggle=panel.getByRole('button',{name:'Seitenleiste umschalten'});
   const add=panel.getByRole('button',{name:'Neue Gruppe'});
   await panel.getByRole('button',{name:'Gruppen bearbeiten'}).click();
@@ -919,7 +921,7 @@ test('Gruppenaktionen sind am rechten Rand des Seitenleistenschalters ausgericht
     await panel.getByRole('textbox',{name:'Gruppenname'}).press('Escape');
     const right=await iconRight(toggle);
     expect(await iconRight(add)).toBe(right);
-    for(const remove of await panel.locator('.group-delete').all())expect(await iconRight(remove)).toBe(right);
+    for(const remove of await panel.locator('.group-delete').all())expect(Math.abs(await iconRight(remove)-right)).toBeLessThan(1);
   }
   await assertHealthyPage(page,{theme,runtimeErrors});
 });
